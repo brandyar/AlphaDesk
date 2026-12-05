@@ -123,9 +123,10 @@ export default function App() {
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     const id = Date.now();
     setToast({ id, message, type });
+    const duration = type === 'error' ? 8000 : 4500;
     setTimeout(() => {
       setToast((curr) => (curr?.id === id ? null : curr));
-    }, 4500);
+    }, duration);
   };
 
   // Core Data State
@@ -807,14 +808,33 @@ export default function App() {
   ) => {
     try {
       const updated = await reassignCustomer(customerId, marketerId, marketerName, days);
-      setCustomers((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-      setCustomerModalCache((prev) => (prev[updated.id] ? { ...prev, [updated.id]: updated } : prev));
-      window.dispatchEvent(new CustomEvent('crm_customer_saved', { detail: updated }));
+      const updatedId = String(updated.id || customerId);
+      const existingCached =
+        customerModalCache[updatedId] || customers.find((c) => String(c.id) === updatedId);
+      const mergedUpdated: Customer = {
+        ...(existingCached || {}),
+        ...updated,
+        id: updatedId,
+        contacts: Array.isArray(updated.contacts)
+          ? updated.contacts
+          : existingCached?.contacts || [],
+        reports: Array.isArray(updated.reports)
+          ? updated.reports
+          : existingCached?.reports || [],
+      };
+      setCustomers((prev) =>
+        prev.map((c) => (String(c.id) === updatedId ? mergedUpdated : c))
+      );
+      setCustomerModalCache((prev) =>
+        prev[updatedId] ? { ...prev, [updatedId]: mergedUpdated } : prev
+      );
+      window.dispatchEvent(new CustomEvent('crm_customer_saved', { detail: mergedUpdated }));
       fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
       fetchBffStatus().then(setBffStatus).catch(() => {});
-      showToast('مشتری با موفقیت به بازاریاب جدید واگذار شد.', 'success');
+      showToast('پرونده مشتری با موفقیت به همکار جدید واگذار شد.', 'success');
     } catch (err: any) {
-      showToast('خطا در واگذاری مجدد مشتری: ' + (err.message || 'خطای نامشخص'), 'error');
+      showToast('خطا در تغییر همکار پرونده: ' + (err?.message || 'خطای نامشخص'), 'error');
+      throw err;
     }
   };
 
@@ -1357,9 +1377,9 @@ export default function App() {
           onAuthSuccess={handleAuthSuccess}
         />
         {toast && (
-          <div className="fixed top-[calc(var(--safe-area-top)+1rem)] left-1/2 -translate-x-1/2 z-[100] max-w-md w-full px-4 animate-in slide-in-from-top-4 duration-200">
+          <div className="fixed top-[calc(var(--safe-area-top)+1rem)] left-1/2 -translate-x-1/2 z-[100] max-w-lg w-full px-4 animate-in slide-in-from-top-4 duration-200">
             <div
-              className={`p-3.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border ${
+              className={`p-3.5 rounded-2xl shadow-2xl flex items-start justify-between gap-3 border ${
                 toast.type === 'success'
                   ? 'bg-emerald-50 border-emerald-500/40 text-emerald-950 dark:bg-[#141414]/95 dark:border-[#1DB954]/50 dark:text-white shadow-emerald-500/10 dark:shadow-[#1DB954]/10'
                   : toast.type === 'error'
@@ -1367,11 +1387,11 @@ export default function App() {
                   : 'bg-white border-slate-200 text-slate-900 dark:bg-[#222222]/95 dark:border-[#444] dark:text-white shadow-slate-900/10 dark:shadow-black/40'
               } backdrop-blur-md`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {toast.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-[#1DB954] flex-shrink-0" />}
-                {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-red-400 flex-shrink-0" />}
-                {toast.type === 'info' && <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />}
-                <span className="text-xs font-semibold leading-relaxed truncate">{toast.message}</span>
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                {toast.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-[#1DB954] flex-shrink-0 mt-0.5" />}
+                {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-red-400 flex-shrink-0 mt-0.5" />}
+                {toast.type === 'info' && <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />}
+                <span className="text-xs font-semibold leading-relaxed break-words whitespace-pre-wrap">{toast.message}</span>
               </div>
               <button
                 onClick={() => setToast(null)}
@@ -2049,9 +2069,9 @@ export default function App() {
 
       {/* Floating System Toast Notifications */}
       {toast && (
-        <div className="fixed top-[calc(var(--safe-area-top)+1rem)] left-1/2 -translate-x-1/2 z-[100] max-w-md w-full px-4 animate-in slide-in-from-top-4 duration-200">
+        <div className="fixed top-[calc(var(--safe-area-top)+1rem)] left-1/2 -translate-x-1/2 z-[100] max-w-lg w-full px-4 animate-in slide-in-from-top-4 duration-200">
           <div
-            className={`p-3.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border ${
+            className={`p-3.5 rounded-2xl shadow-2xl flex items-start justify-between gap-3 border ${
               toast.type === 'success'
                 ? 'bg-emerald-50 border-emerald-500/40 text-emerald-950 dark:bg-[#141414]/95 dark:border-[#1DB954]/50 dark:text-white shadow-emerald-500/10 dark:shadow-[#1DB954]/10'
                 : toast.type === 'error'
@@ -2059,11 +2079,11 @@ export default function App() {
                 : 'bg-white border-slate-200 text-slate-900 dark:bg-[#222222]/95 dark:border-[#444] dark:text-white shadow-slate-900/10 dark:shadow-black/40'
             } backdrop-blur-md`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              {toast.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-[#1DB954] flex-shrink-0" />}
-              {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-red-400 flex-shrink-0" />}
-              {toast.type === 'info' && <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />}
-              <span className="text-xs font-semibold leading-relaxed truncate">{toast.message}</span>
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              {toast.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-[#1DB954] flex-shrink-0 mt-0.5" />}
+              {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-red-400 flex-shrink-0 mt-0.5" />}
+              {toast.type === 'info' && <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />}
+              <span className="text-xs font-semibold leading-relaxed break-words whitespace-pre-wrap">{toast.message}</span>
             </div>
             <button
               onClick={() => setToast(null)}

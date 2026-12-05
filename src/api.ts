@@ -332,11 +332,20 @@ async function handleResponse<T>(res: globalThis.Response, defaultErrorMsg: stri
     let errorMsg = defaultErrorMsg;
     let errCode = '';
     try {
-      const data = await res.json();
-      errorMsg = data.message || data.error || defaultErrorMsg;
-      errCode = data.error || '';
+      const rawText = await res.text();
+      if (rawText) {
+        try {
+          const data = JSON.parse(rawText);
+          errorMsg = data.message || data.error || defaultErrorMsg;
+          errCode = data.error || '';
+        } catch {
+          errorMsg = `${defaultErrorMsg} (کد خطا: ${res.status})`;
+        }
+      } else {
+        errorMsg = `${defaultErrorMsg} (کد خطا: ${res.status})`;
+      }
     } catch {
-      // ignore
+      errorMsg = `${defaultErrorMsg} (کد خطا: ${res.status})`;
     }
 
     if (

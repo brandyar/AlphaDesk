@@ -1636,6 +1636,163 @@ router.delete('/:id', async (req: Request, res: Response) => {
   res.status(204).send();
 });
 
+router.post('/:id/reassign', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const userCtx = getRequestUser(req);
+
+  if (!userCtx.isAuthenticated) {
+    return res.status(401).json({
+      error: 'UNAUTHORIZED',
+      message: 'برای تغییر همکار پرونده باید وارد حساب کاربری خود شوید.',
+    });
+  }
+
+  if (!userCtx.isAdmin && !userCtx.isPersonnelAdmin) {
+    return res.status(403).json({
+      error: 'FORBIDDEN',
+      message: 'فقط مدیر سیستم یا مدیر فروش مجاز به تغییر همکار پرونده است.',
+    });
+  }
+
+  const { new_marketer_id, new_marketer_name, duration_days } = req.body || {};
+  const days = Math.max(1, parseInt(String(duration_days ?? 7), 10) || 7);
+
+  if (!new_marketer_id && !new_marketer_name) {
+    return res.status(400).json({
+      error: 'INVALID_MARKETER',
+      message: 'لطفاً همکار جدید را برای تخصیص پرونده انتخاب کنید.',
+    });
+  }
+
+  const resolved = await resolvePersonnelId(new_marketer_id, new_marketer_name);
+  const safeFkId =
+    directusUrl && directusAdminToken
+      ? await getSafeDirectusPersonnelForeignKey(
+          resolved.personnelId || new_marketer_id,
+          resolved.personnelName || new_marketer_name
+        )
+      : resolved.personnelId || (new_marketer_id ? String(new_marketer_id).trim() : null);
+
+  const targetMarketerId = safeFkId || resolved.personnelId || null;
+  const targetMarketerName = (
+    resolved.personnelName ||
+    new_marketer_name ||
+    'کارشناس فروش'
+  ).trim();
+
+  if (!targetMarketerId && directusUrl && directusAdminToken) {
+    return res.status(400).json({
+      error: 'PERSONNEL_NOT_FOUND',
+      message: `همکار انتخاب‌شده («${targetMarketerName}») در پایگاه داده پرسنل یافت نشد.`,
+    });
+  }
+
+  const nowTime = new Date();
+  const nowIso = nowTime.toISOString();
+  const deadline = addDays(nowTime, days);
+
+  const patchData = {
+    assigned_marketer_id: targetMarketerId,
+    assigned_marketer_name: targetMarketerName,
+    assignment_deadline: deadline,
+    assignment_duration_days: days,
+    is_expired: false,
+    date_updated: nowIso,
+  };
+
+  if (directusUrl && directusAdminToken) {
+    try {
+      const patchedRes = await directusFetch(`/items/customers/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patchData),
+      });
+
+      const [reportsRes, contactsRes] = await Promise.all([
+        directusFetch(
+          `/items/customer_reports?filter[customer_id][_eq]=${encodeURIComponent(id)}&sort=-date_created`
+        ).catch(() => null),
+        directusFetch(
+          `/items/customer_contacts?filter[customer_id][_eq]=${encodeURIComponent(id)}`
+        ).catch(() => null),
+      ]);
+
+      const customerReports =
+        reportsRes?.data && Array.isArray(reportsRes.data)
+          ? reportsRes.data.sort(
+              (a: any, b: any) =>
+                new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime()
+            )
+          : undefined;
+      const customerContacts =
+        contactsRes?.data && Array.isArray(contactsRes.data) ? contactsRes.data : undefined;
+
+      const mergedRaw: any = {
+        ...(patchedRes?.data || { id, ...patchData }),
+      };
+      if (customerReports !== undefined) {
+        mergedRaw.reports = customerReports;
+        if (customerReports.length > 0) {
+          mergedRaw.next_followup_date = customerReports[0].next_followup_date || null;
+        }
+      }
+      if (customerContacts !== undefined) {
+        mergedRaw.contacts = customerContacts;
+      }
+
+      const finalCust = computeCustomerExpiration(mergedRaw);
+
+      upsertCustomerInCache(finalCust);
+      const memIdx = customersData.findIndex((c) => String(c.id) === String(id));
+      if (memIdx !== -1) {
+        customersData[memIdx] = { ...customersData[memIdx], ...finalCust };
+      }
+
+      invalidateCustomersCache();
+      invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
+
+      return res.json(finalCust);
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg !== 'DIRECTUS_UNREACHABLE_FALLBACK' && msg !== 'DIRECTUS_URL_NOT_CONFIGURED') {
+        console.error(`Reassign customer ${id} Directus error:`, msg);
+        return res.status(500).json({
+          error: 'DIRECTUS_REASSIGN_ERROR',
+          message: `خطا در ثبت تغییر همکار در پایگاه داده: ${msg}`,
+        });
+      }
+    }
+  }
+
+  const idx = customersData.findIndex((c) => String(c.id) === String(id));
+  if (idx === -1) {
+    return res.status(404).json({
+      error: 'NOT_FOUND',
+      message: 'پرونده مشتری مورد نظر در سامانه یافت نشد.',
+    });
+  }
+
+  const foundReports = reportsData
+    .filter((r) => String(r.customer_id) === String(id))
+    .sort((a, b) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime());
+  const foundContacts = contactsData.filter((ct) => String(ct.customer_id) === String(id));
+
+  const updatedCustomer = computeCustomerExpiration({
+    ...customersData[idx],
+    ...patchData,
+    reports: foundReports,
+    contacts: foundContacts,
+  });
+
+  customersData[idx] = updatedCustomer;
+  upsertCustomerInCache(updatedCustomer);
+  invalidateCustomersCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
+
+  return res.json(updatedCustomer);
+});
+
 router.post('/:id/claim-free', async (req: Request, res: Response) => {
   const { userId, personnelId, userName, isAdmin, isPersonnelAdmin } = getRequestUser(req);
   const canAssignOthers = Boolean(isAdmin || isPersonnelAdmin);

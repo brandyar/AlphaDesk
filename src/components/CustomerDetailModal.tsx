@@ -269,12 +269,27 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   };
 
   // Reassignment state
-  const activePersonnelList = (Array.isArray(personnelList) ? personnelList : []).filter((p) => isPersonnelActive(p));
+  const activePersonnelList = React.useMemo(
+    () => (Array.isArray(personnelList) ? personnelList : []).filter((p) => isPersonnelActive(p)),
+    [personnelList]
+  );
   const [showReassignBox, setShowReassignBox] = useState(false);
   const [selectedMarketerId, setSelectedMarketerId] = useState(activePersonnelList[0]?.id || '');
   const [reassignDays, setReassignDays] = useState(7);
   const [reassigning, setReassigning] = useState(false);
+  const [reassignError, setReassignError] = useState<string | null>(null);
   const [copiedVal, setCopiedVal] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!activePersonnelList.length) return;
+    const isValid = activePersonnelList.some((p) => String(p.id) === String(selectedMarketerId));
+    if (!isValid) {
+      const differentColleague = activePersonnelList.find(
+        (p) => String(p.id) !== String(customer?.assigned_marketer_id || '')
+      );
+      setSelectedMarketerId((differentColleague || activePersonnelList[0]).id);
+    }
+  }, [activePersonnelList, selectedMarketerId, customer?.assigned_marketer_id, showReassignBox]);
 
   if (!isOpen || !customer) return null;
 
@@ -378,15 +393,24 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   };
 
   const handleReassignSubmit = async () => {
-    const marketer = personnelList.find((p) => p.id === selectedMarketerId);
-    if (!marketer) return;
+    setReassignError(null);
+    const effectiveId = selectedMarketerId || activePersonnelList[0]?.id || '';
+    const marketer =
+      activePersonnelList.find((p) => String(p.id) === String(effectiveId)) ||
+      personnelList.find((p) => String(p.id) === String(effectiveId));
+
+    if (!marketer) {
+      setReassignError('لطفاً یک همکار معتبر از لیست انتخاب کنید.');
+      return;
+    }
 
     setReassigning(true);
     try {
       await onReassign(customer.id, marketer.id, marketer.name, reassignDays);
+      setReassignError(null);
       setShowReassignBox(false);
     } catch (err: any) {
-      alert('خطا در تخصیص مجدد: ' + err.message);
+      setReassignError('خطا در تغییر همکار: ' + (err?.message || 'خطای نامشخص در ارتباط با سرور'));
     } finally {
       setReassigning(false);
     }
@@ -570,11 +594,14 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
               {/* Reassign action (Admin only) */}
               {userIsAdmin && (
                 <button
-                  onClick={() => setShowReassignBox(!showReassignBox)}
+                  onClick={() => {
+                    setReassignError(null);
+                    setShowReassignBox(!showReassignBox);
+                  }}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-800 dark:bg-[#282828] dark:hover:bg-[#333333] text-xs font-semibold dark:text-white transition-all hover:scale-105 border border-slate-300 dark:border-[#3e3e3e] shadow-xs cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
-                  <span>تغییر بازاریاب</span>
+                  <span>تغییر همکار</span>
                 </button>
               )}
             </div>
@@ -626,7 +653,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <RefreshCw className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
-                  <span>تخصیص مشتری به بازاریاب دیگر با مهلت زمانی جدید</span>
+                  <span>تخصیص مشتری به همکار دیگر با مهلت زمانی جدید</span>
                 </div>
                 <button
                   type="button"
@@ -637,12 +664,21 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                   {reassigning ? 'در حال ثبت...' : 'تأیید تخصیص و ریست مهلت'}
                 </button>
               </div>
+              {reassignError && (
+                <div className="p-3 rounded-lg bg-rose-50 dark:bg-red-950/60 border border-rose-300 dark:border-red-500/40 text-rose-800 dark:text-red-200 text-xs font-medium leading-relaxed flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                  <span className="break-words whitespace-pre-wrap">{reassignError}</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-600 dark:text-[#A7A7A7] mb-1">انتخاب بازاریاب جدید</label>
+                  <label className="block text-[11px] text-slate-600 dark:text-[#A7A7A7] mb-1">انتخاب همکار جدید</label>
                   <select
                     value={selectedMarketerId}
-                    onChange={(e) => setSelectedMarketerId(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedMarketerId(e.target.value);
+                      setReassignError(null);
+                    }}
                     className="w-full h-9 px-2.5 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   >
                     {activePersonnelList.map((p) => (
@@ -670,7 +706,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                     type="button"
                     disabled={reassigning}
                     onClick={handleReassignSubmit}
-                    className="w-full h-9 rounded bg-[#1DB954] hover:bg-[#1ED760] text-black font-bold text-xs transition-colors shadow-sm"
+                    className="w-full h-9 rounded bg-[#1DB954] hover:bg-[#1ED760] text-black font-bold text-xs transition-colors shadow-sm cursor-pointer disabled:opacity-50"
                   >
                     {reassigning ? 'در حال ثبت...' : 'تأیید تخصیص و ریست مهلت'}
                   </button>
