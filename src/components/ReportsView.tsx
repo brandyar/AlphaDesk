@@ -32,6 +32,8 @@ import {
   formatStatusLabel,
   NEGOTIATION_STATUS_OPTIONS,
   isPersonnelActive,
+  isPersonnelNeverExpiring,
+  isCustomerNeverExpiring,
 } from '../utils';
 import { PaginationControl } from './PaginationControl';
 import { fetchCustomerReportsPaginated } from '../api';
@@ -90,6 +92,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         currentUser?.app_role === 'admin' ||
         currentUser?.app_role === 'sales_manager'
   );
+
+  const hideExpiryForViewer = !userIsAdmin && isPersonnelNeverExpiring(currentPersonnel);
 
   // Active category filter
   const [adminFilter, setAdminFilter] = useState<AdminFilterType>('all');
@@ -156,6 +160,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Helper to check if customer is expired
   const isExpired = (c?: Partial<Customer> | null): boolean => {
     if (!c) return false;
+    if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
     if (c.is_expired) return true;
     if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
     if (c.assignment_deadline) {
@@ -543,10 +548,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       label: 'مشتریان ارجاعی پیگیری نشده',
       badge: unfollowedReferralCustomers.length,
     },
-    { id: 'due_less_3_days' as StaffFilterType, label: 'نزدیک سررسید < ۳ روز' },
-    { id: 'due_less_7_days' as StaffFilterType, label: 'نزدیک سررسید < ۷ روز' },
-    { id: 'due_less_10_days' as StaffFilterType, label: 'نزدیک سررسید < ۱۰ روز' },
-    { id: 'expired' as StaffFilterType, label: 'منقضی شده' },
+    ...(!hideExpiryForViewer
+      ? [
+          { id: 'due_less_3_days' as StaffFilterType, label: 'نزدیک سررسید < ۳ روز' },
+          { id: 'due_less_7_days' as StaffFilterType, label: 'نزدیک سررسید < ۷ روز' },
+          { id: 'due_less_10_days' as StaffFilterType, label: 'نزدیک سررسید < ۱۰ روز' },
+          { id: 'expired' as StaffFilterType, label: 'منقضی شده' },
+        ]
+      : []),
   ];
 
   return (
@@ -565,6 +574,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <p className="text-xs text-slate-500 dark:text-[#A7A7A7] mt-1">
             {userIsAdmin
               ? 'پایش، ثبت و فیلتر دقیق گزارش‌های مذاکره و موعدهای پیگیری تمامی کارشناسان به ترتیب زمانی دقیق'
+              : hideExpiryForViewer
+              ? 'پایش موعدهای پیگیری، مشتریان ارجاعی و ثبت مذاکرات روزانه شما'
               : 'پایش موعدهای پیگیری، مشتریان ارجاعی، مهلت‌های سررسید و ثبت مذاکرات روزانه شما'}
           </p>
         </div>

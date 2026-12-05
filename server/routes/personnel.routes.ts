@@ -5,10 +5,11 @@ import {
   directusAdminToken,
   personnelData,
   setPersonnelData,
+  customersData,
   DIRECTUS_STAFF_ROLE_ID,
 } from '../config.ts';
-import { directusFetch, isDirectusCircuitOpen } from '../directus/client.ts';
-import { invalidateCustomersCache } from '../directus/cache.ts';
+import { directusFetch, directusSafeBatchPatch, isDirectusCircuitOpen } from '../directus/client.ts';
+import { invalidateCustomersCache, updateExpirationFlags } from '../directus/cache.ts';
 import { resolveDirectusTenantId } from '../directus/sync.ts';
 import {
   getRequestTenantId,
@@ -67,15 +68,22 @@ export function enrichPersonnel(p: any): any {
     p.active !== '0' &&
     !isInactiveStatus;
 
+  const neverExpireCustomers =
+    p.never_expire_customers !== undefined && p.never_expire_customers !== null
+      ? p.never_expire_customers === true || p.never_expire_customers === 1 || p.never_expire_customers === 'true'
+      : Boolean(p.permissions?.never_expire_customers);
+
   return {
     ...p,
     id: String(p.id),
     tenant_id: tid,
     tenant_name: tName,
     allowed_tenant_ids: allowed,
+    never_expire_customers: neverExpireCustomers,
     permissions: {
       ...(p.permissions || {}),
       allowed_tenant_ids: allowed,
+      never_expire_customers: neverExpireCustomers,
     },
     active: isActiveFlag,
     avatar: formattedAvatar,
@@ -220,6 +228,10 @@ router.post('/', async (req: Request, res: Response) => {
     ? payload.allowed_tenant_ids
     : [targetTenantId];
 
+  const neverExpireFlag = Boolean(
+    payload.never_expire_customers ?? payload.permissions?.never_expire_customers
+  );
+
   const newPersonnel: Personnel = {
     id: newPId,
     tenant_id: targetTenantId,
@@ -234,6 +246,7 @@ router.post('/', async (req: Request, res: Response) => {
     emergency_contact_phone: (payload.emergency_contact_phone || '').trim(),
     emergency_contact_relation: (payload.emergency_contact_relation || '').trim(),
     family_contacts: payload.family_contacts || null,
+    never_expire_customers: neverExpireFlag,
     permissions: {
       allowed_menus: payload.permissions?.allowed_menus || [
         'dashboard',
@@ -255,6 +268,7 @@ router.post('/', async (req: Request, res: Response) => {
       can_approve_bonuses: Boolean(payload.permissions?.can_approve_bonuses),
       can_manage_personnel: Boolean(payload.permissions?.can_manage_personnel),
       can_manage_tenants: Boolean(payload.permissions?.can_manage_tenants),
+      never_expire_customers: neverExpireFlag,
       report_view_scope: payload.permissions?.report_view_scope || 'own_only',
       visible_report_personnel_ids: payload.permissions?.visible_report_personnel_ids || [],
     },
@@ -269,14 +283,24 @@ router.post('/', async (req: Request, res: Response) => {
 
   if (directusUrl && directusAdminToken) {
     try {
-      const directusPayload = {
+      const directusPayload: Record<string, any> = {
         ...newPersonnel,
         tenant_id: resolvedTenantNum,
       };
-      const createdP = await directusFetch('/items/personnel', {
-        method: 'POST',
-        body: JSON.stringify(directusPayload),
-      });
+      let createdP: any = null;
+      try {
+        createdP = await directusFetch('/items/personnel', {
+          method: 'POST',
+          body: JSON.stringify(directusPayload),
+        });
+      } catch (firstErr: any) {
+        const retryPayload = { ...directusPayload };
+        delete retryPayload.never_expire_customers;
+        createdP = await directusFetch('/items/personnel', {
+          method: 'POST',
+          body: JSON.stringify(retryPayload),
+        });
+      }
       if (createdP?.data) {
         const item = enrichPersonnel({
           ...newPersonnel,
@@ -304,7 +328,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
   }
 
   const { id } = req.params;
-  const patch = req.body;
+  const patch = { ...(req.body || {}) };
 
   if (patch.status) {
     patch.active = patch.status !== 'inactive';
@@ -312,10 +336,68 @@ router.patch('/:id', async (req: Request, res: Response) => {
     patch.status = patch.active ? 'active' : 'inactive';
   }
 
+  const hasNeverExpireUpdate =
+    patch.never_expire_customers !== undefined ||
+    (patch.permissions && patch.permissions.never_expire_customers !== undefined);
+
+  const resolvedNeverExpire = hasNeverExpireUpdate
+    ? Boolean(
+        patch.never_expire_customers !== undefined
+          ? patch.never_expire_customers
+          : patch.permissions?.never_expire_customers
+      )
+    : undefined;
+
   const idx = personnelData.findIndex((p) => String(p.id) === String(id));
+
+  if (hasNeverExpireUpdate && resolvedNeverExpire !== undefined) {
+    patch.never_expire_customers = resolvedNeverExpire;
+    const existingPerms = idx !== -1 ? personnelData[idx]?.permissions || { allowed_menus: [] } : { allowed_menus: [] };
+    patch.permissions = {
+      ...existingPerms,
+      ...(patch.permissions || {}),
+      never_expire_customers: resolvedNeverExpire,
+    };
+  }
+
   if (idx !== -1) {
     personnelData[idx] = enrichPersonnel({ ...personnelData[idx], ...patch });
   }
+
+  const syncNeverExpireSideEffects = async () => {
+    if (!hasNeverExpireUpdate) return;
+    updateExpirationFlags();
+    invalidateCustomersCache();
+    invalidateDashboardSummaryCache();
+    invalidateAnalyticsCache();
+
+    if (resolvedNeverExpire === true) {
+      for (const c of customersData) {
+        if (String(c.assigned_marketer_id || '') === String(id)) {
+          c.is_expired = false;
+          c.never_expires = true;
+        }
+      }
+      if (directusUrl && directusAdminToken) {
+        try {
+          const expRes = await directusFetch(
+            `/items/customers?filter[assigned_marketer_id][_eq]=${encodeURIComponent(id)}&filter[is_expired][_eq]=true&fields=id&limit=5000`
+          ).catch(() => null);
+          if (expRes?.data && Array.isArray(expRes.data) && expRes.data.length > 0) {
+            const patchMap = new Map<string, any>();
+            for (const row of expRes.data) {
+              if (row?.id) {
+                patchMap.set(String(row.id), { id: row.id, is_expired: false });
+              }
+            }
+            if (patchMap.size > 0) {
+              await directusSafeBatchPatch('customers', patchMap, 50).catch(() => {});
+            }
+          }
+        } catch {}
+      }
+    }
+  };
 
   if (directusUrl && directusAdminToken) {
     try {
@@ -335,10 +417,24 @@ router.patch('/:id', async (req: Request, res: Response) => {
         }
       }
 
-      const patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(directusPatch),
-      });
+      let patched: any = null;
+      try {
+        patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(directusPatch),
+        });
+      } catch (firstErr: any) {
+        if (directusPatch.never_expire_customers !== undefined) {
+          const retryPatch = { ...directusPatch };
+          delete retryPatch.never_expire_customers;
+          patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(retryPatch),
+          });
+        } else {
+          throw firstErr;
+        }
+      }
 
       // Synchronize Directus user account status (active / suspended)
       const targetUserId = patch.user_id || (idx !== -1 ? personnelData[idx]?.user_id : null);
@@ -355,9 +451,13 @@ router.patch('/:id', async (req: Request, res: Response) => {
         const item = enrichPersonnel({
           ...(idx !== -1 ? personnelData[idx] : {}),
           ...patched.data,
+          ...(hasNeverExpireUpdate && resolvedNeverExpire !== undefined
+            ? { never_expire_customers: resolvedNeverExpire }
+            : {}),
           id: String(patched.data.id),
         });
         if (idx !== -1) personnelData[idx] = item;
+        await syncNeverExpireSideEffects();
         return res.json(item);
       }
     } catch (e: any) {
@@ -365,6 +465,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
     }
   }
 
+  await syncNeverExpireSideEffects();
   if (idx === -1) return res.status(404).json({ error: 'همکار مورد نظر یافت نشد.' });
   res.json(personnelData[idx]);
 });

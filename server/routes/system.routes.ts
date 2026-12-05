@@ -22,7 +22,12 @@ import {
 } from '../config.ts';
 import { directusFetch, directusFetchAllPages, directusSafeBatchInsert, directusSafeBatchPatch, isDirectusCircuitOpen } from '../directus/client.ts';
 import { getRequestUser, getRequestTenantId, extractFileId, formatAvatarUrl } from '../middlewares/auth.middleware.ts';
-import { invalidateCustomersCache, invalidateReportsCache } from '../directus/cache.ts';
+import {
+  invalidateCustomersCache,
+  invalidateReportsCache,
+  getNeverExpiringPersonnelIds,
+  isMarketerNeverExpiring,
+} from '../directus/cache.ts';
 import {
   resolveDirectusTenantId,
   buildDirectusTenantFilter,
@@ -178,14 +183,27 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
         return out;
       };
 
+      const neverExpIds = getNeverExpiringPersonnelIds();
+      const excludeNeverExpClause =
+        neverExpIds.length > 0
+          ? `&filter[_and][__IDX__][_or][0][assigned_marketer_id][_null]=true&filter[_and][__IDX__][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`
+          : '';
+
       const baseCustFilter = buildCustFilter();
-      const expiredCustFilter = buildCustFilter([`&filter[_and][__IDX__][is_expired][_eq]=true`]);
+      const expiredCustFilter = buildCustFilter(
+        excludeNeverExpClause
+          ? [`&filter[_and][__IDX__][is_expired][_eq]=true`, excludeNeverExpClause]
+          : [`&filter[_and][__IDX__][is_expired][_eq]=true`]
+      );
       const contractCustFilter = buildCustFilter([`&filter[_and][__IDX__][status][_in]=${contractStatusIn}`]);
       const baseRepFilter = buildRepFilter(false);
       const contractRepFilter = buildRepFilter(true);
 
-      const nextTenantIdx = tenantFilterAt0.consumed ? 1 : 0;
-      const freeCustFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx}][_or][1][is_expired][_eq]=true`;
+      let nextTenantIdx = tenantFilterAt0.consumed ? 1 : 0;
+      let freeCustFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx}][_or][1][is_expired][_eq]=true`;
+      if (neverExpIds.length > 0) {
+        freeCustFilter += `&filter[_and][${nextTenantIdx + 1}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx + 1}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
+      }
       const pendingStatusFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][status][_eq]=pending`;
       const leadFilter = `${tenantFilterStr}${!canViewAll && cleanPId ? `&filter[_and][${nextTenantIdx}][assigned_to][_eq]=${encodeURIComponent(cleanPId)}` : ''}`;
 
@@ -228,7 +246,8 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
 
       const totalCustomers = totalCustomersRes?.meta?.filter_count ?? totalCustomersRes?.meta?.total_count ?? 0;
       const freeCustomers = freeCustomersRes?.meta?.filter_count ?? 0;
-      const expiredCustomers = expiredCustomersRes?.meta?.filter_count ?? 0;
+      const isSelfNeverExpiring = !canViewAll && isMarketerNeverExpiring(personnelId || userId, userName);
+      const expiredCustomers = isSelfNeverExpiring ? 0 : (expiredCustomersRes?.meta?.filter_count ?? 0);
       const contractsWon = contractsWonCustomersRes?.meta?.filter_count ?? 0;
 
       let totalReports = 0;
@@ -356,6 +375,12 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
 
   const urgentExpiring = scopedCustomersLocal
     .filter((c) => {
+      if (
+        c.never_expires ||
+        isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)
+      ) {
+        return false;
+      }
       if (!c.assignment_deadline || c.is_expired || c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
       const days = Math.ceil((new Date(c.assignment_deadline).getTime() - Date.now()) / 86400000);
       return days >= 0 && days <= 3;
@@ -371,8 +396,18 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
     contracts_won_count: contractsWonCustLocal,
     contracts_reports_count: contractReportsLocal.length,
     in_negotiation_count: Math.max(0, scopedCustomersLocal.length - contractsWonCustLocal),
-    expired_customers_count: scopedCustomersLocal.filter((c) => c.is_expired).length,
-    free_customers_count: customersData.filter((c) => !c.assigned_marketer_id || c.is_expired).length,
+    expired_customers_count: scopedCustomersLocal.filter(
+      (c) =>
+        c.is_expired &&
+        !c.never_expires &&
+        !isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)
+    ).length,
+    free_customers_count: customersData.filter(
+      (c) =>
+        !c.never_expires &&
+        !isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name) &&
+        (!c.assigned_marketer_id || c.is_expired)
+    ).length,
     total_reports_count: scopedReportsLocal.length,
     total_cold_leads_count: 0,
     admin_reports_count: 0,

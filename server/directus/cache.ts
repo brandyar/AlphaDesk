@@ -5,8 +5,10 @@ import {
   setCustomersData,
   reportsData,
   tenantsData,
+  personnelData,
 } from '../config.ts';
 import { fetchAllDirectusItems, directusFetchAllPages, directusFetch } from './client.ts';
+import { normalizePersianString } from '../services/phoneNormalizer.ts';
 
 interface DataCache<T> {
   timestamp: number;
@@ -98,14 +100,72 @@ export async function ensureReportsCache(forceRefresh = false): Promise<any[]> {
   return reportsCache?.data || reportsData;
 }
 
+export function isPersonnelNeverExpiringServer(p: any): boolean {
+  if (!p) return false;
+  const topVal = p.never_expire_customers;
+  if (topVal === true || topVal === 1 || topVal === 'true') return true;
+  if (topVal === false || topVal === 0 || topVal === 'false') return false;
+  const permVal = p.permissions?.never_expire_customers;
+  return permVal === true || permVal === 1 || permVal === 'true';
+}
+
+export function getNeverExpiringPersonnelIds(): string[] {
+  const ids = new Set<string>();
+  for (const p of personnelData) {
+    if (!p || !isPersonnelNeverExpiringServer(p)) continue;
+    if (p.id) {
+      const s = String(p.id).trim();
+      ids.add(s);
+      const raw = s.replace(/^p-/i, '');
+      if (raw && raw !== s) ids.add(raw);
+    }
+    if (p.user_id) {
+      ids.add(String(p.user_id).trim());
+    }
+  }
+  return Array.from(ids);
+}
+
+export function isMarketerNeverExpiring(
+  assignedMarketerId?: string | null,
+  assignedMarketerName?: string | null
+): boolean {
+  const cleanId = assignedMarketerId ? String(assignedMarketerId).trim().toLowerCase() : '';
+  const rawId = cleanId.replace(/^p-/, '');
+  const normName = normalizePersianString(assignedMarketerName);
+
+  if (!cleanId && !normName) return false;
+
+  for (const p of personnelData) {
+    if (!p || !isPersonnelNeverExpiringServer(p)) continue;
+    const pId = p.id ? String(p.id).trim().toLowerCase() : '';
+    const rawPId = pId.replace(/^p-/, '');
+    const pUserId = p.user_id ? String(p.user_id).trim().toLowerCase() : '';
+
+    if (cleanId) {
+      if (pId && (pId === cleanId || (rawId && rawPId === rawId))) return true;
+      if (pUserId && (pUserId === cleanId || (rawId && pUserId === rawId))) return true;
+    }
+    if (normName && p.name) {
+      const pNameNorm = normalizePersianString(p.name);
+      if (pNameNorm && pNameNorm === normName) return true;
+    }
+  }
+
+  return false;
+}
+
 export function computeCustomerExpiration(c: any): any {
   if (!c) return c;
-  const isExpired = Boolean(
-    c.assignment_deadline &&
-      c.status !== 'قرارداد' &&
-      c.status !== 'لیست سیاه' &&
-      new Date().getTime() > new Date(c.assignment_deadline).getTime()
-  );
+  const neverExpires = isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name);
+  const isExpired = neverExpires
+    ? false
+    : Boolean(
+        c.assignment_deadline &&
+          c.status !== 'قرارداد' &&
+          c.status !== 'لیست سیاه' &&
+          new Date().getTime() > new Date(c.assignment_deadline).getTime()
+      );
 
   const rawTenant = c.tenant_id;
   const tId =
@@ -216,6 +276,7 @@ export function computeCustomerExpiration(c: any): any {
       : [],
     contacts: contacts,
     is_expired: isExpired,
+    never_expires: neverExpires,
     claimed_from_pool: Boolean(c.claimed_from_pool),
     claimed_from_pool_at: c.claimed_from_pool_at || null,
     tenant_id: tId,

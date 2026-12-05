@@ -89,6 +89,8 @@ import {
   getAvatarUrl,
   matchPersonnelToCustomer,
   isPersonnelActive,
+  isPersonnelNeverExpiring,
+  isCustomerNeverExpiring,
 } from '../utils';
 import {
   fetchLeaveRequests,
@@ -379,6 +381,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   });
   const [reportScope, setReportScope] = useState<'all' | 'own_only' | 'specific_personnel'>('own_only');
   const [visibleReportPersonnelIds, setVisibleReportPersonnelIds] = useState<string[]>([]);
+  const [colleagueNeverExpire, setColleagueNeverExpire] = useState<boolean>(false);
 
   const handleRoleChange = (newRole: PersonnelRole) => {
     setColleagueRole(newRole);
@@ -490,6 +493,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         can_request_bonus: Boolean(actionPermissions.can_request_bonus),
         can_approve_bonuses: Boolean(actionPermissions.can_approve_bonuses),
         can_manage_tenants: Boolean(actionPermissions.can_manage_tenants),
+        never_expire_customers: Boolean(colleagueNeverExpire),
         allowed_tenant_ids: effectiveAllowed,
         report_view_scope: reportScope,
         visible_report_personnel_ids: reportScope === 'specific_personnel' ? visibleReportPersonnelIds : [],
@@ -509,6 +513,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         family_contacts: cleanFamilyContacts.length > 0 ? cleanFamilyContacts : undefined,
         role: colleagueRole,
         permissions,
+        never_expire_customers: Boolean(colleagueNeverExpire),
         password: colleaguePassword.trim() || undefined,
         status: 'active',
       });
@@ -519,6 +524,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       setColleaguePhones([{ id: 'phone-1', label: 'موبایل اصلی', number: '' }]);
       setColleagueFamilyContacts([{ id: 'fc-1', name: '', relation: 'پدر', phone: '', phone2: '', notes: '' }]);
       setColleagueAllowedTenantIds([]);
+      setColleagueNeverExpire(false);
       setColleaguePassword('');
       setActiveSubTab('colleagues_list');
     } catch (err: any) {
@@ -549,6 +555,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [editingReportScope, setEditingReportScope] = useState<'all' | 'own_only' | 'specific_personnel'>('own_only');
   const [editingVisibleReportPersonnelIds, setEditingVisibleReportPersonnelIds] = useState<string[]>([]);
   const [editingStatus, setEditingStatus] = useState<'active' | 'inactive'>('active');
+  const [editingNeverExpire, setEditingNeverExpire] = useState<boolean>(false);
 
   const handleAddEditingFamilyContact = () => {
     setEditingFamilyContacts((prev) => [
@@ -576,6 +583,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     setEditingColleague(p);
     setEditingRole((p.role as PersonnelRole) || 'marketer');
     setEditingStatus(p.status === 'inactive' || p.active === false ? 'inactive' : 'active');
+    setEditingNeverExpire(isPersonnelNeverExpiring(p));
     const primaryTenant = p.tenant_id || 'default';
     setEditingTenantId(primaryTenant);
     
@@ -726,6 +734,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         can_request_bonus: Boolean(editingActionPermissions.can_request_bonus),
         can_approve_bonuses: Boolean(editingActionPermissions.can_approve_bonuses),
         can_manage_tenants: Boolean(editingActionPermissions.can_manage_tenants),
+        never_expire_customers: Boolean(editingNeverExpire),
         allowed_tenant_ids: effectiveAllowed,
         report_view_scope: editingReportScope,
         visible_report_personnel_ids:
@@ -746,6 +755,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         family_contacts: cleanFamilyContacts.length > 0 ? cleanFamilyContacts : undefined,
         role: editingRole,
         permissions,
+        never_expire_customers: Boolean(editingNeverExpire),
         status: editingStatus,
         active: editingStatus === 'active',
       });
@@ -1820,6 +1830,31 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                 </span>
               </div>
 
+              {/* Never-Expire Customers Option */}
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  colleagueNeverExpire
+                    ? 'bg-emerald-50/80 dark:bg-[#1DB954]/10 border-emerald-500/60 dark:border-[#1DB954]/50'
+                    : 'bg-white dark:bg-[#1a1a1a] border-slate-200 dark:border-[#2c2c2c] hover:border-slate-300 dark:hover:border-[#3a3a3a]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={colleagueNeverExpire}
+                  onChange={(e) => setColleagueNeverExpire(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded accent-emerald-600 dark:accent-[#1DB954] cursor-pointer flex-shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+                    <span>عدم انقضای پرونده‌های مشتریان (بدون محدودیت زمانی)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7] leading-relaxed">
+                    پرونده‌های مشتریان این همکار هیچ‌وقت منقضی و وارد مشتریان آزاد نمی‌شوند و تاریخ انقضایی نیز به وی نمایش داده نمی‌شود.
+                  </p>
+                </div>
+              </label>
+
               <PermissionsMatrix
                 allowedMenus={allowedMenus}
                 setAllowedMenus={setAllowedMenus}
@@ -2037,6 +2072,15 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[9px] font-medium bg-emerald-50 dark:bg-[#1a2e20]/60 text-emerald-700 dark:text-[#1DB954] border border-emerald-500/30 dark:border-[#1DB954]/30">
                                   <span>فعال</span>
+                                </span>
+                              )}
+                              {isPersonnelNeverExpiring(p) && (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30"
+                                  title="پرونده‌های این همکار هیچ‌وقت منقضی نمی‌شوند"
+                                >
+                                  <ShieldCheck className="w-3 h-3" />
+                                  <span>بدون انقضا</span>
                                 </span>
                               )}
                             </div>
@@ -2317,6 +2361,15 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                         <Eye className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                         <span>دید گزارش: {scopeLabel}</span>
                       </span>
+                      {isPersonnelNeverExpiring(p) && (
+                        <span
+                          className="px-2 py-0.5 rounded-md bg-teal-500/15 border border-teal-500/30 text-teal-700 dark:text-teal-300 font-bold flex items-center gap-1"
+                          title="پرونده‌های این همکار هیچ‌وقت منقضی نمی‌شوند"
+                        >
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>بدون انقضا</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Family Contacts Quick Action */}
@@ -2673,9 +2726,15 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-3 flex-shrink-0 font-mono text-xs">
-                      <span className={`text-[11px] px-2 py-0.5 rounded-md ${timeRem.badgeClass}`}>
-                        {timeRem.text}
-                      </span>
+                      {isCustomerNeverExpiring(c, personnelList, currentPersonnel) ? (
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 font-sans font-bold">
+                          بدون انقضا
+                        </span>
+                      ) : (
+                        <span className={`text-[11px] px-2 py-0.5 rounded-md ${timeRem.badgeClass}`}>
+                          {timeRem.text}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -2843,9 +2902,15 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2.5 flex-shrink-0 font-mono text-xs">
-                      <span className={`text-[11px] px-2 py-0.5 rounded-md ${timeRem.badgeClass}`}>
-                        {timeRem.text}
-                      </span>
+                      {isCustomerNeverExpiring(c, personnelList, currentPersonnel) ? (
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 font-sans font-bold">
+                          بدون انقضا
+                        </span>
+                      ) : (
+                        <span className={`text-[11px] px-2 py-0.5 rounded-md ${timeRem.badgeClass}`}>
+                          {timeRem.text}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -3258,6 +3323,31 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   <Shield className="w-4 h-4 text-amber-500 dark:text-amber-400" />
                   <span>سطوح دسترسی ریزدانه و اختیارات</span>
                 </div>
+
+                {/* Never-Expire Customers Option */}
+                <label
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                    editingNeverExpire
+                      ? 'bg-emerald-50/80 dark:bg-[#1DB954]/10 border-emerald-500/60 dark:border-[#1DB954]/50'
+                      : 'bg-white dark:bg-[#1a1a1a] border-slate-200 dark:border-[#2c2c2c] hover:border-slate-300 dark:hover:border-[#3a3a3a]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={editingNeverExpire}
+                    onChange={(e) => setEditingNeverExpire(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-emerald-600 dark:accent-[#1DB954] cursor-pointer flex-shrink-0"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+                      <span>عدم انقضای پرونده‌های مشتریان (بدون محدودیت زمانی)</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7] leading-relaxed">
+                      پرونده‌های مشتریان این همکار هیچ‌وقت منقضی و وارد مشتریان آزاد نمی‌شوند و تاریخ انقضایی نیز به وی نمایش داده نمی‌شود.
+                    </p>
+                  </div>
+                </label>
 
                 <PermissionsMatrix
                   allowedMenus={editingAllowedMenus}

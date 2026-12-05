@@ -1001,6 +1001,58 @@ export function matchPersonnelToCustomer(
   return false;
 }
 
+export function isPersonnelNeverExpiring(
+  personnel?: { never_expire_customers?: any; permissions?: { never_expire_customers?: any } | null } | null
+): boolean {
+  if (!personnel) return false;
+  const topVal = personnel.never_expire_customers;
+  if (topVal === true || topVal === 1 || topVal === 'true') return true;
+  if (topVal === false || topVal === 0 || topVal === 'false') return false;
+  const permVal = personnel.permissions?.never_expire_customers;
+  return permVal === true || permVal === 1 || permVal === 'true';
+}
+
+export function isCustomerNeverExpiring(
+  customer?: {
+    never_expires?: boolean;
+    assigned_marketer_id?: string | null;
+    assigned_marketer_name?: string | null;
+  } | null,
+  personnelList?: Array<{
+    id?: string | null;
+    user_id?: string | null;
+    username?: string | null;
+    name?: string | null;
+    never_expire_customers?: any;
+    permissions?: { never_expire_customers?: any } | null;
+  }>,
+  currentPersonnel?: {
+    id?: string | null;
+    user_id?: string | null;
+    username?: string | null;
+    name?: string | null;
+    never_expire_customers?: any;
+    permissions?: { never_expire_customers?: any } | null;
+  } | null
+): boolean {
+  if (!customer) return false;
+  if (customer.never_expires === true) return true;
+  if (
+    currentPersonnel &&
+    isPersonnelNeverExpiring(currentPersonnel) &&
+    matchPersonnelToCustomer(customer, currentPersonnel)
+  ) {
+    return true;
+  }
+  if (Array.isArray(personnelList) && personnelList.length > 0) {
+    const matched = personnelList.find(
+      (p) => isPersonnelNeverExpiring(p) && matchPersonnelToCustomer(customer, p)
+    );
+    if (matched) return true;
+  }
+  return false;
+}
+
 export function matchPersonnelToReport(
   report: { negotiator_name?: string | null; created_by?: string | null },
   personnel?: { id?: string | null; user_id?: string | null; username?: string | null; name?: string | null } | null,

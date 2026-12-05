@@ -49,6 +49,8 @@ import {
   toPersianDigits,
   NEGOTIATION_STATUS_OPTIONS,
   isPersonnelActive,
+  isPersonnelNeverExpiring,
+  isCustomerNeverExpiring,
 } from '../utils';
 import { fetchDeepSearch } from '../api';
 import { NavTab } from './Sidebar';
@@ -116,9 +118,12 @@ function normalizePhoneSearchDigits(digits: string): string {
   return digits;
 }
 
-function isFreePoolCustomer(c: Customer): boolean {
+function isFreePoolCustomer(c: Customer, personnelList?: Personnel[], currentPersonnel?: Personnel | null): boolean {
   if (!c) return false;
   if (c.status === 'قرارداد' || c.status === 'قرارداد / فاکتور' || c.status === 'لیست سیاه') {
+    return false;
+  }
+  if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) {
     return false;
   }
   const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
@@ -535,7 +540,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
 
     const list = Array.from(mergedMap.values()).filter((c) => {
       if (statusFilter === 'expired') {
-        if (!c.is_expired) return false;
+        if (!c.is_expired || isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
       } else if (statusFilter !== 'all') {
         if (statusFilter === 'قرارداد' || statusFilter === 'قرارداد / فاکتور') {
           const st = String(c.status);
@@ -567,10 +572,12 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     if (!rawQuery) return [];
     const mergedMap = new Map<string, DeepSearchCustomerItem>();
     for (const c of remoteFreeCustomers) {
-      if (c && c.id) mergedMap.set(String(c.id), c);
+      if (c && c.id && !isCustomerNeverExpiring(c, personnelList, currentPersonnel)) {
+        mergedMap.set(String(c.id), c);
+      }
     }
     for (const c of allCustomers) {
-      if (c && c.id && isFreePoolCustomer(c) && !mergedMap.has(String(c.id))) {
+      if (c && c.id && isFreePoolCustomer(c, personnelList, currentPersonnel) && !mergedMap.has(String(c.id))) {
         mergedMap.set(String(c.id), c);
       }
     }
@@ -578,7 +585,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     return Array.from(mergedMap.values())
       .filter((c) => !scopedIds.has(String(c.id)) && matchesCustomerSearch(c, rawQuery))
       .slice(0, 5);
-  }, [allCustomers, remoteFreeCustomers, matchedCustomers, rawQuery]);
+  }, [allCustomers, remoteFreeCustomers, matchedCustomers, rawQuery, personnelList, currentPersonnel]);
 
   // Matched Reports & Contracts
   const matchedReports = useMemo<DeepSearchReportItem[]>(() => {
@@ -952,7 +959,9 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                 className="w-full h-8 px-2 bg-white dark:bg-[#222] border border-slate-200 dark:border-[#333] rounded-lg text-xs text-slate-800 dark:text-white focus:outline-none focus:border-[#1DB954]"
               >
                 <option value="all">همه وضعیت‌ها</option>
-                <option value="expired">فقط پرونده‌های منقضی‌شده</option>
+                {(isAdmin || !isPersonnelNeverExpiring(currentPersonnel)) && (
+                  <option value="expired">فقط پرونده‌های منقضی‌شده</option>
+                )}
                 {NEGOTIATION_STATUS_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}

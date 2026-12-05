@@ -349,11 +349,14 @@ function buildDuplicateResult(expCust: any, matchedContact: any, reportsCount = 
   const isBlacklisted = statusStr === 'لیست سیاه';
   const isUnassigned =
     !expCust.assigned_marketer_id || expCust.assigned_marketer_name === 'تخصیص نیافته';
-  const isDeadlinePassed = Boolean(
-    expCust.is_expired ||
-      (expCust.assignment_deadline && Date.now() > new Date(expCust.assignment_deadline).getTime())
-  );
-  const isFreePool = !isContract && !isBlacklisted && (isDeadlinePassed || isUnassigned);
+  const neverExpires = Boolean(expCust.never_expires);
+  const isDeadlinePassed = neverExpires
+    ? false
+    : Boolean(
+        expCust.is_expired ||
+          (expCust.assignment_deadline && Date.now() > new Date(expCust.assignment_deadline).getTime())
+      );
+  const isFreePool = !isContract && !isBlacklisted && !neverExpires && (isDeadlinePassed || isUnassigned);
 
   const conflictType: 'active_marketer' | 'expired' | 'contract' = isContract
     ? 'contract'

@@ -27,7 +27,7 @@ import { checkDuplicateContact } from '../api';
 import { PersianDatePicker } from './PersianDatePicker';
 import { FreePoolDuplicateAlert } from './FreePoolDuplicateAlert';
 import { IRAN_PROVINCES } from '../data/iranProvincesCities';
-import { toPersianDigits, isPersonnelActive } from '../utils';
+import { toPersianDigits, isPersonnelActive, isPersonnelNeverExpiring } from '../utils';
 
 const isPlaceholderContactName = (name?: string | null): boolean => {
   if (!name) return false;
@@ -100,6 +100,8 @@ const CustomerModalContent: React.FC<CustomerModalProps> = ({
     currentPersonnel?.role === 'admin' ||
     currentPersonnel?.role === 'sales_manager'
   );
+
+  const hideExpiryForViewer = !userIsAdmin && isPersonnelNeverExpiring(currentPersonnel);
 
   // Form State
   const [companyName, setCompanyName] = useState(editingCustomer?.company_name || '');
@@ -868,52 +870,67 @@ const CustomerModalContent: React.FC<CustomerModalProps> = ({
               </div>
 
               {/* Row 4: Marketer Assignment & Duration */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] space-y-4">
-                <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
-                  <span>تخصیص مشتری به بازاریاب و تعیین مهلت</span>
-                </div>
+              {(() => {
+                const selectedMarketerObj = activePersonnelList.find((p) => String(p.id) === String(assignedMarketerId));
+                const selectedMarketerNeverExpires = isPersonnelNeverExpiring(selectedMarketerObj);
+                return (
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] space-y-4">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+                      <span>{hideExpiryForViewer ? 'تخصیص مشتری به همکار' : 'تخصیص مشتری به بازاریاب و تعیین مهلت'}</span>
+                    </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Marketer Field */}
-                  <div>
-                    <label className="block text-[11px] text-slate-600 dark:text-[#A7A7A7] mb-1">
-                      بازاریاب مسئول این پرونده
-                    </label>
-                    <select
-                      value={assignedMarketerId}
-                      onChange={(e) => setAssignedMarketerId(e.target.value)}
-                      disabled={!userIsAdmin}
-                      className="w-full h-10 px-3 bg-white dark:bg-[#282828] disabled:bg-slate-100 dark:disabled:bg-[#202020] disabled:text-slate-400 dark:disabled:text-[#777] disabled:border-slate-200 dark:disabled:border-[#333] disabled:cursor-not-allowed rounded-md text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-[#1DB954] border border-slate-300 dark:border-transparent transition-colors"
-                    >
-                      <option value="none">تخصیص نیافته (عمومی)</option>
-                      {activePersonnelList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.role === 'marketer' ? 'بازاریاب' : p.role === 'admin' ? 'مدیر سیستم' : 'پرسنل'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    <div className={`grid grid-cols-1 ${hideExpiryForViewer ? '' : 'md:grid-cols-2'} gap-4`}>
+                      {/* Marketer Field */}
+                      <div>
+                        <label className="block text-[11px] text-slate-600 dark:text-[#A7A7A7] mb-1">
+                          بازاریاب مسئول این پرونده
+                        </label>
+                        <select
+                          value={assignedMarketerId}
+                          onChange={(e) => setAssignedMarketerId(e.target.value)}
+                          disabled={!userIsAdmin}
+                          className="w-full h-10 px-3 bg-white dark:bg-[#282828] disabled:bg-slate-100 dark:disabled:bg-[#202020] disabled:text-slate-400 dark:disabled:text-[#777] disabled:border-slate-200 dark:disabled:border-[#333] disabled:cursor-not-allowed rounded-md text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-[#1DB954] border border-slate-300 dark:border-transparent transition-colors"
+                        >
+                          <option value="none">تخصیص نیافته (عمومی)</option>
+                          {activePersonnelList.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.role === 'marketer' ? 'بازاریاب' : p.role === 'admin' ? 'مدیر سیستم' : 'پرسنل'})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                  {/* Deadline Duration Field */}
-                  <div>
-                    <label className="block text-[11px] text-slate-600 dark:text-[#A7A7A7] mb-1">
-                      مهلت واگذاری به بازاریاب
-                    </label>
-                    <select
-                      value={assignmentDurationDays}
-                      onChange={(e) => setAssignmentDurationDays(Number(e.target.value))}
-                      disabled={!userIsAdmin}
-                      className="w-full h-10 px-3 bg-white dark:bg-[#282828] disabled:bg-slate-100 dark:disabled:bg-[#202020] disabled:text-slate-400 dark:disabled:text-[#777] disabled:border-slate-200 dark:disabled:border-[#333] disabled:cursor-not-allowed rounded-md text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-[#1DB954] border border-slate-300 dark:border-transparent transition-colors"
-                    >
-                      <option value={3}>۳ روز (پیگیری فوری)</option>
-                      <option value={7}>۷ روز (استاندارد)</option>
-                      <option value={14}>۱۴ روز (مذاکره بلندمدت)</option>
-                      <option value={30}>۳۰ روز (قراردادهای بزرگ)</option>
-                    </select>
+                      {/* Deadline Duration Field */}
+                      {!hideExpiryForViewer && (
+                        <div>
+                          <label className="block text-[11px] text-slate-600 dark:text-[#A7A7A7] mb-1">
+                            مهلت واگذاری به بازاریاب
+                          </label>
+                          {selectedMarketerNeverExpires ? (
+                            <div className="h-10 px-3 rounded-md bg-teal-500/10 border border-teal-500/30 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center gap-1.5">
+                              <ShieldCheck className="w-4 h-4 flex-shrink-0" />
+                              <span>پرونده‌های این همکار بدون انقضا هستند</span>
+                            </div>
+                          ) : (
+                            <select
+                              value={assignmentDurationDays}
+                              onChange={(e) => setAssignmentDurationDays(Number(e.target.value))}
+                              disabled={!userIsAdmin}
+                              className="w-full h-10 px-3 bg-white dark:bg-[#282828] disabled:bg-slate-100 dark:disabled:bg-[#202020] disabled:text-slate-400 dark:disabled:text-[#777] disabled:border-slate-200 dark:disabled:border-[#333] disabled:cursor-not-allowed rounded-md text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-[#1DB954] border border-slate-300 dark:border-transparent transition-colors"
+                            >
+                              <option value={3}>۳ روز (پیگیری فوری)</option>
+                              <option value={7}>۷ روز (استاندارد)</option>
+                              <option value={14}>۱۴ روز (مذاکره بلندمدت)</option>
+                              <option value={30}>۳۰ روز (قراردادهای بزرگ)</option>
+                            </select>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Prompt to go to Contacts Tab */}
               <div className="flex justify-between items-center p-3 rounded-lg bg-slate-100 dark:bg-[#282828]/50 border border-slate-200 dark:border-[#333]">

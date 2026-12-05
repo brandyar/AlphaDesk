@@ -12,6 +12,8 @@ import {
   ensureReportsCache,
   invalidateCustomersCache,
   invalidateReportsCache,
+  getNeverExpiringPersonnelIds,
+  isMarketerNeverExpiring,
 } from '../directus/cache.ts';
 import { getSafeDirectusPersonnelForeignKey, resolveDirectusTenantId, buildDirectusTenantFilter } from '../directus/sync.ts';
 import { cleanCustomerPayloadForDirectus, normalizePersianString } from '../services/phoneNormalizer.ts';
@@ -366,25 +368,42 @@ router.get('/', async (req: Request, res: Response) => {
         directusPath += `&filter[_and][${andIdx++}][customer_id][next_followup_date][_null]=true`;
       } else if (activeFilter === 'expired_customers' || activeFilter === 'expired') {
         const nowIso = new Date().toISOString();
+        const neverExpIds = getNeverExpiringPersonnelIds();
         directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][is_expired][_eq]=true` +
           `&filter[_and][${andIdx}][_or][1][customer_id][assignment_deadline][_lt]=${encodeURIComponent(nowIso)}`;
         andIdx++;
+        if (neverExpIds.length > 0) {
+          directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][customer_id][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
+          andIdx++;
+        }
       } else if (activeFilter === 'near_expiry_customers') {
         const nowIso = new Date().toISOString();
         const in3DaysIso = new Date(Date.now() + 3 * 86400000).toISOString();
+        const neverExpIds = getNeverExpiringPersonnelIds();
         directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][status][_eq]=%D9%BE%DB%8C%DA%AF%DB%8C%D8%B1%DB%8C%20%D9%82%D8%A8%D9%84%20%D8%A7%D8%B2%20%D8%A7%D9%86%D9%82%D8%B6%D8%A7` +
           `&filter[_and][${andIdx}][_or][1][_and][0][customer_id][assignment_deadline][_gte]=${encodeURIComponent(nowIso)}` +
           `&filter[_and][${andIdx}][_or][1][_and][1][customer_id][assignment_deadline][_lte]=${encodeURIComponent(in3DaysIso)}`;
         andIdx++;
+        if (neverExpIds.length > 0) {
+          directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][customer_id][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
+          andIdx++;
+        }
       } else if (activeFilter === 'due_less_3_days' || activeFilter === 'due_less_7_days' || activeFilter === 'due_less_10_days') {
         const daysNum = activeFilter === 'due_less_3_days' ? 3 : activeFilter === 'due_less_7_days' ? 7 : 10;
         const nowIso = new Date().toISOString();
         const maxIso = new Date(Date.now() + daysNum * 86400000).toISOString();
-        directusPath += `&filter[_and][${andIdx}][_or][0][_and][0][customer_id][next_followup_date][_gte]=${encodeURIComponent(nowIso)}` +
-          `&filter[_and][${andIdx}][_or][0][_and][1][customer_id][next_followup_date][_lte]=${encodeURIComponent(maxIso)}` +
-          `&filter[_and][${andIdx}][_or][1][_and][0][customer_id][assignment_deadline][_gte]=${encodeURIComponent(nowIso)}` +
-          `&filter[_and][${andIdx}][_or][1][_and][1][customer_id][assignment_deadline][_lte]=${encodeURIComponent(maxIso)}`;
-        andIdx++;
+        const isCurrentUserNeverExp = !canViewAllReports && isMarketerNeverExpiring(personnelId || userId, userName);
+        if (isCurrentUserNeverExp) {
+          directusPath += `&filter[_and][${andIdx}][customer_id][next_followup_date][_gte]=${encodeURIComponent(nowIso)}` +
+            `&filter[_and][${andIdx}][customer_id][next_followup_date][_lte]=${encodeURIComponent(maxIso)}`;
+          andIdx++;
+        } else {
+          directusPath += `&filter[_and][${andIdx}][_or][0][_and][0][customer_id][next_followup_date][_gte]=${encodeURIComponent(nowIso)}` +
+            `&filter[_and][${andIdx}][_or][0][_and][1][customer_id][next_followup_date][_lte]=${encodeURIComponent(maxIso)}` +
+            `&filter[_and][${andIdx}][_or][1][_and][0][customer_id][assignment_deadline][_gte]=${encodeURIComponent(nowIso)}` +
+            `&filter[_and][${andIdx}][_or][1][_and][1][customer_id][assignment_deadline][_lte]=${encodeURIComponent(maxIso)}`;
+          andIdx++;
+        }
       }
 
       if (status && status !== 'همه') {
@@ -584,6 +603,9 @@ router.get('/', async (req: Request, res: Response) => {
 
   const isExpiredCustomer = (c?: any): boolean => {
     if (!c) return false;
+    if (c.never_expires || isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)) {
+      return false;
+    }
     if (c.is_expired) return true;
     if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
     if (c.assignment_deadline) {
@@ -713,6 +735,12 @@ router.get('/', async (req: Request, res: Response) => {
           result = result.filter((r) => {
             const customer = allCustomers.find((c) => c.id === r.customer_id);
             if (!customer) return false;
+            if (
+              customer.never_expires ||
+              isMarketerNeverExpiring(customer.assigned_marketer_id, customer.assigned_marketer_name)
+            ) {
+              return false;
+            }
             if (customer.status === 'پیگیری قبل از انقضا') return true;
             if (customer.assignment_deadline) {
               const days = getDaysUntil(customer.assignment_deadline);
@@ -757,8 +785,12 @@ router.get('/', async (req: Request, res: Response) => {
           result = result.filter((r) => {
             if (!isLatestCustomerReport(r)) return false;
             const customer = allCustomers.find((c) => c.id === r.customer_id);
+            const neverExp = Boolean(
+              customer?.never_expires ||
+                isMarketerNeverExpiring(customer?.assigned_marketer_id, customer?.assigned_marketer_name)
+            );
             const followupDate = customer?.next_followup_date !== undefined ? customer.next_followup_date : r.next_followup_date;
-            const deadline = customer?.assignment_deadline;
+            const deadline = neverExp ? null : customer?.assignment_deadline;
             const daysF = getDaysUntil(followupDate);
             const daysD = getDaysUntil(deadline);
             return (

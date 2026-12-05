@@ -24,7 +24,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Customer, CustomerReport, AdministrativeReport, Personnel, BffStatus } from '../types';
-import { formatTimeRemaining, formatPersianDate, formatFollowupDateTime, formatToman, getStatusTheme, toPersianDigits, isPersonnelActive } from '../utils';
+import { formatTimeRemaining, formatPersianDate, formatFollowupDateTime, formatToman, getStatusTheme, toPersianDigits, isPersonnelActive, isPersonnelNeverExpiring, isCustomerNeverExpiring } from '../utils';
 import { DashboardSummary, fetchDashboardSummary } from '../api';
 
 interface DashboardViewProps {
@@ -32,6 +32,8 @@ interface DashboardViewProps {
   reports: CustomerReport[];
   adminReports: AdministrativeReport[];
   personnelList: Personnel[];
+  currentPersonnel?: Personnel | null;
+  isAdmin?: boolean;
   bffStatus: BffStatus | null;
   dashboardSummary?: DashboardSummary | null;
   onSelectCustomer: (customer: Customer) => void;
@@ -47,6 +49,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   reports,
   adminReports,
   personnelList,
+  currentPersonnel,
+  isAdmin,
   bffStatus,
   dashboardSummary,
   onSelectCustomer,
@@ -70,7 +74,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const activeSummary = dashboardSummary || summary;
 
-  const expiredCustomers = customers.filter((c) => c.is_expired);
+  const hideExpiryForViewer = !isAdmin && isPersonnelNeverExpiring(currentPersonnel);
+
+  const expiredCustomers = hideExpiryForViewer
+    ? []
+    : customers.filter((c) => c.is_expired && !isCustomerNeverExpiring(c, personnelList, currentPersonnel));
   const contractsWon = customers.filter((c) => c.status === 'قرارداد');
   const inNegotiation = customers.filter(
     (c) => c.status === 'پیش نویس قرارداد' || c.status === 'پیگیری قرارداد'
@@ -94,7 +102,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     activeSummary?.contracts_reports_count ??
     (contractsReportsFallbackCount > 0 ? contractsReportsFallbackCount : contractsWonCount);
   const inNegotiationCount = activeSummary?.in_negotiation_count ?? inNegotiation.length;
-  const expiredCustomersCount = activeSummary?.expired_customers_count ?? expiredCustomers.length;
+  const expiredCustomersCount = hideExpiryForViewer
+    ? 0
+    : (activeSummary?.expired_customers_count ?? expiredCustomers.length);
   const activePersonnelCount = personnelList.filter((p) => isPersonnelActive(p)).length;
   const totalReportsCount = activeSummary?.total_reports_count ?? reports.length;
 
@@ -137,17 +147,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : activeSummary?.upcoming_followups || [];
 
   // Customers in danger of expiring (< 3 days deadline)
-  const urgentExpiringCustomers = (activeSummary?.urgent_expiring_customers && activeSummary.urgent_expiring_customers.length > 0)
-    ? activeSummary.urgent_expiring_customers
-    : customers
-        .filter((c) => {
-          if (!c.assignment_deadline || c.is_expired || c.status === 'قرارداد') return false;
-          const days = Math.ceil(
-            (new Date(c.assignment_deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-          );
-          return days >= 0 && days <= 3;
-        })
-        .slice(0, 5);
+  const urgentExpiringCustomers = hideExpiryForViewer
+    ? []
+    : (activeSummary?.urgent_expiring_customers && activeSummary.urgent_expiring_customers.length > 0)
+      ? activeSummary.urgent_expiring_customers.filter((c) => !isCustomerNeverExpiring(c, personnelList, currentPersonnel))
+      : customers
+          .filter((c) => {
+            if (!c.assignment_deadline || c.is_expired || c.status === 'قرارداد') return false;
+            if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
+            const days = Math.ceil(
+              (new Date(c.assignment_deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+            );
+            return days >= 0 && days <= 3;
+          })
+          .slice(0, 5);
 
   // Status breakdown for progress bars (customer pipeline)
   const statusStats = [
@@ -159,10 +172,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       text: 'text-emerald-600 dark:text-[#1DB954]',
     },
     { label: 'در حال پیگیری و مذاکره', count: inNegotiationCount, color: 'bg-blue-500', text: 'text-blue-600 dark:text-blue-400' },
-    { label: 'مهلت‌های منقضی‌شده', count: expiredCustomersCount, color: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
+    ...(!hideExpiryForViewer
+      ? [{ label: 'مهلت‌های منقضی‌شده', count: expiredCustomersCount, color: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' }]
+      : []),
     {
       label: 'سایر وضعیت‌ها',
-      count: Math.max(0, totalCustomersCount - contractsWonCount - inNegotiationCount - expiredCustomersCount),
+      count: Math.max(0, totalCustomersCount - contractsWonCount - inNegotiationCount - (hideExpiryForViewer ? 0 : expiredCustomersCount)),
       color: 'bg-amber-500',
       text: 'text-amber-600 dark:text-amber-400',
     },
@@ -264,7 +279,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* ------------------------------------------------------------- */}
       {/* 2. PRIMARY ANALYTICAL KPI CARDS                              */}
       {/* ------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${hideExpiryForViewer ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
         {/* Card 1: Total Contract Volume */}
         <div
           onClick={() => onNavigateToTab('analytics')}
@@ -306,29 +321,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Card 3: Expired Marketer Allocations */}
-        <div
-          onClick={() => onNavigateToTab('customers')}
-          className={`p-5 rounded-2xl border transition-all group cursor-pointer shadow-sm ${
-            expiredCustomersCount > 0
-              ? 'bg-rose-50 dark:bg-[#E22134]/10 border-rose-200 dark:border-[#E22134]/40 hover:bg-rose-100/60 dark:hover:bg-[#E22134]/15'
-              : 'bg-white dark:bg-[#181818] border-slate-200 dark:border-[#282828] hover:bg-slate-50 dark:hover:bg-[#202020]'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-500 dark:text-[#A7A7A7] font-semibold">مهلت‌های منقضی شده</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-100 dark:bg-[#E22134]/20 flex items-center justify-center text-rose-600 dark:text-[#E22134]">
-              <AlertTriangle className="w-4 h-4" />
+        {!hideExpiryForViewer && (
+          <div
+            onClick={() => onNavigateToTab('customers')}
+            className={`p-5 rounded-2xl border transition-all group cursor-pointer shadow-sm ${
+              expiredCustomersCount > 0
+                ? 'bg-rose-50 dark:bg-[#E22134]/10 border-rose-200 dark:border-[#E22134]/40 hover:bg-rose-100/60 dark:hover:bg-[#E22134]/15'
+                : 'bg-white dark:bg-[#181818] border-slate-200 dark:border-[#282828] hover:bg-slate-50 dark:hover:bg-[#202020]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-500 dark:text-[#A7A7A7] font-semibold">مهلت‌های منقضی شده</span>
+              <div className="w-8 h-8 rounded-lg bg-rose-100 dark:bg-[#E22134]/20 flex items-center justify-center text-rose-600 dark:text-[#E22134]">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-3xl font-black text-rose-600 dark:text-[#E22134] font-mono mt-3">
+              {toPersianDigits(expiredCustomersCount)}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-[#A7A7A7] mt-2">
+              {expiredCustomers.length > 0
+                ? 'نیازمند تخصیص مجدد به بازاریاب دیگر'
+                : 'همه پرونده‌ها در مهلت قانونی هستند'}
             </div>
           </div>
-          <div className="text-3xl font-black text-rose-600 dark:text-[#E22134] font-mono mt-3">
-            {toPersianDigits(expiredCustomersCount)}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-[#A7A7A7] mt-2">
-            {expiredCustomers.length > 0
-              ? 'نیازمند تخصیص مجدد به بازاریاب دیگر'
-              : 'همه پرونده‌ها در مهلت قانونی هستند'}
-          </div>
-        </div>
+        )}
 
         {/* Card 4: Average Score & Negotiation Quality */}
         <div
@@ -393,7 +410,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {/* Legend & Breakdown Items */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              <div className={`grid grid-cols-2 ${hideExpiryForViewer ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3 pt-2`}>
                 {statusStats.map((st, i) => {
                   const pct = Math.round((st.count / totalCustomersCount) * 100);
                   return (
@@ -517,7 +534,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Right Column (1/3 width): Urgent Alerts & Personnel Actions */}
         <div className="space-y-6">
           {/* Urgent Expiring Warning Block */}
-          {urgentExpiringCustomers.length > 0 && (
+          {!hideExpiryForViewer && urgentExpiringCustomers.length > 0 && (
             <div className="p-5 rounded-2xl bg-gradient-to-br from-rose-50 to-white dark:from-[#E22134]/15 dark:to-[#181818] border border-rose-200 dark:border-[#E22134]/40 space-y-3 shadow-sm">
               <div className="flex items-center gap-2 font-bold text-xs text-rose-600 dark:text-[#E22134]">
                 <ShieldAlert className="w-4 h-4" />

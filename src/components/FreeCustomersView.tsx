@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { Customer, CustomerReport, Personnel, AuthUser } from '../types';
 import { fetchProjectSettings, updateProjectSettings, fetchFreeCustomers, fetchCustomersPaginated } from '../api';
-import { toPersianDigits, formatPersianDate, formatPersianDateTime, formatStatusLabel, getStatusBadgeClass, matchPersonnelToCustomer } from '../utils';
+import { toPersianDigits, formatPersianDate, formatPersianDateTime, formatStatusLabel, getStatusBadgeClass, matchPersonnelToCustomer, isCustomerNeverExpiring } from '../utils';
 import { IRAN_PROVINCES } from '../data/iranProvincesCities';
 import { PaginationControl } from './PaginationControl';
 
@@ -171,6 +171,7 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
     for (const c of customers) {
       if (!c || !c.id) continue;
       if (c.status === 'قرارداد' || c.status === 'لیست سیاه') continue;
+      if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) continue;
       const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
       const isDeadlinePassed = Boolean(
         c.assignment_deadline && now > new Date(c.assignment_deadline).getTime()
@@ -182,13 +183,14 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
 
     return Array.from(poolMap.values()).filter((c) => {
       if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
+      if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
       const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
       const isDeadlinePassed = Boolean(
         c.assignment_deadline && now > new Date(c.assignment_deadline).getTime()
       );
       return Boolean(c.is_expired || isDeadlinePassed || isUnassigned);
     });
-  }, [dedicatedFreeCustomers, customers, now]);
+  }, [dedicatedFreeCustomers, customers, personnelList, currentPersonnel, now]);
 
   // Map of reports grouped by customer_id
   const customerReportsMap = useMemo(() => {
@@ -230,11 +232,13 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
     const nowTs = new Date().getTime();
     return myClaimedPoolCustomers.filter((c) => {
       if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
-      if (c.is_expired) return false;
-      if (c.assignment_deadline && nowTs > new Date(c.assignment_deadline).getTime()) return false;
+      if (!isCustomerNeverExpiring(c, personnelList, currentPersonnel)) {
+        if (c.is_expired) return false;
+        if (c.assignment_deadline && nowTs > new Date(c.assignment_deadline).getTime()) return false;
+      }
       return true;
     }).length;
-  }, [myClaimedPoolCustomers]);
+  }, [myClaimedPoolCustomers, personnelList, currentPersonnel]);
 
   // Quota rule: Can claim if active unclosed claimed from pool < claimLimit OR has >= 1 successful contract
   const canClaim = mySuccessfulContractsCount > 0 || myActiveUnclosedCount < claimLimit;

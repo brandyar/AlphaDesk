@@ -48,6 +48,8 @@ import {
   formatFollowupDateTime,
   toPersianDigits,
   isPersonnelActive,
+  isPersonnelNeverExpiring,
+  isCustomerNeverExpiring,
 } from '../utils';
 import { PersianDatePicker } from './PersianDatePicker';
 import { FreePoolDuplicateAlert } from './FreePoolDuplicateAlert';
@@ -300,6 +302,9 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   };
 
   const timer = formatTimeRemaining(customer.assignment_deadline);
+  const hideExpiryForViewer = !userIsAdmin && isPersonnelNeverExpiring(currentPersonnel);
+  const customerNeverExpires = isCustomerNeverExpiring(customer, personnelList, currentPersonnel);
+  const showExpiredStyle = !customerNeverExpires && !hideExpiryForViewer && timer.isExpired;
   const statusTheme = getStatusTheme(customer.status);
 
   const safeLandlineNumbers = Array.isArray(customer.landline_numbers) ? customer.landline_numbers : [];
@@ -567,7 +572,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
             {/* Marketer Assignment Bar & Expiration Timer */}
             <div
               className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${
-                timer.isExpired
+                showExpiredStyle
                   ? 'bg-red-50 dark:bg-[#E22134]/10 border-red-200 dark:border-[#E22134]/30'
                   : 'bg-slate-50 dark:bg-[#141414] border-slate-200 dark:border-[#282828]'
               }`}
@@ -575,18 +580,26 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
               <div className="flex items-center gap-3">
                 <div
                   className={`w-9 h-9 rounded-full flex items-center justify-center ${
-                    timer.isExpired ? 'bg-red-100 text-red-600 dark:bg-[#E22134]/20 dark:text-[#E22134]' : 'bg-slate-200 text-emerald-600 dark:bg-[#282828] dark:text-[#1DB954]'
+                    showExpiredStyle ? 'bg-red-100 text-red-600 dark:bg-[#E22134]/20 dark:text-[#E22134]' : 'bg-slate-200 text-emerald-600 dark:bg-[#282828] dark:text-[#1DB954]'
                   }`}
                 >
                   <Clock className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="text-xs text-slate-500 dark:text-[#A7A7A7]">بازاریاب متصل به مشتری</div>
-                  <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                     <span>{customer.assigned_marketer_name || 'تخصیص نیافته'}</span>
-                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-mono ${timer.badgeClass}`}>
-                      {timer.text}
-                    </span>
+                    {!hideExpiryForViewer && (
+                      customerNeverExpires ? (
+                        <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
+                          بدون انقضا
+                        </span>
+                      ) : (
+                        <span className={`text-xs px-2.5 py-0.5 rounded-full font-mono ${timer.badgeClass}`}>
+                          {timer.text}
+                        </span>
+                      )
+                    )}
                   </div>
                 </div>
               </div>

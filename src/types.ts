@@ -95,6 +95,7 @@ export interface Customer {
   assignment_duration_days?: number;
   status: NegotiationStatus;
   is_expired?: boolean;
+  never_expires?: boolean;
   claimed_from_pool?: boolean;
   claimed_from_pool_at?: string;
   date_created: string;
@@ -226,6 +227,7 @@ export interface PersonnelPermissions {
   can_approve_bonuses?: boolean;
   can_manage_personnel?: boolean;
   can_manage_tenants?: boolean;
+  never_expire_customers?: boolean;
   report_view_scope?: 'all' | 'own_only' | 'specific_personnel';
   visible_report_personnel_ids?: string[];
 }
@@ -255,6 +257,7 @@ export interface Personnel {
   emergency_contact_relation?: string;
   family_contacts?: FamilyContact[];
   permissions?: PersonnelPermissions;
+  never_expire_customers?: boolean;
   profile_image?: string;
   avatar?: string;
   active: boolean;
@@ -421,6 +424,7 @@ export interface CreateColleaguePayload {
   family_contacts?: FamilyContact[];
   role: PersonnelRole;
   permissions?: PersonnelPermissions;
+  never_expire_customers?: boolean;
   password?: string;
   status?: string;
 }

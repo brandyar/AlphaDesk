@@ -28,7 +28,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { Customer, Personnel, NegotiationStatus, AuthUser } from '../types';
-import { formatTimeRemaining, formatPersianDate, formatDisplayDate, formatDisplayDateOnly, formatFollowupDateTime, formatFollowupRelativeBadge, getStatusTheme, formatStatusLabel, NEGOTIATION_STATUS_OPTIONS, toPersianDigits, isPersonnelActive } from '../utils';
+import { formatTimeRemaining, formatPersianDate, formatDisplayDate, formatDisplayDateOnly, formatFollowupDateTime, formatFollowupRelativeBadge, getStatusTheme, formatStatusLabel, NEGOTIATION_STATUS_OPTIONS, toPersianDigits, isPersonnelActive, isPersonnelNeverExpiring, isCustomerNeverExpiring } from '../utils';
 import { fetchCustomersPaginated } from '../api';
 import { PaginationControl } from './PaginationControl';
 
@@ -422,6 +422,8 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       currentPersonnel?.role === 'sales_manager'
   );
 
+  const hideExpiryForViewer = !userIsAdmin && isPersonnelNeverExpiring(currentPersonnel);
+
   return (
     <div className="space-y-6">
       {/* Top Title & Quick Action Bar */}
@@ -434,24 +436,28 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             </span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-[#A7A7A7] mt-1">
-            لیست مشتریان ثبت شده، اختصاص یافته به بازاریاب‌ها همراه با تایمر انقضای مهلت
+            {hideExpiryForViewer
+              ? 'لیست مشتریان ثبت شده و پیگیری‌های فعال شما'
+              : 'لیست مشتریان ثبت شده، اختصاص یافته به بازاریاب‌ها همراه با تایمر انقضای مهلت'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Expired Filter Toggle */}
-          <button
-            onClick={() => onToggleExpiredOnly(!showExpiredOnly)}
-            className={`h-9 px-3 sm:px-3.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              showExpiredOnly
-                ? 'bg-[#E22134] text-white shadow-lg shadow-[#E22134]/30'
-                : 'bg-white dark:bg-[#282828] text-slate-700 dark:text-[#B3B3B3] hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-[#3e3e3e] shadow-xs'
-            }`}
-            title="نمایش پرونده‌های با مهلت منقضی شده"
-          >
-            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-amber-500 dark:text-current" />
-            <span className="hidden sm:inline">منقضی شده‌ها</span>
-          </button>
+          {!hideExpiryForViewer && (
+            <button
+              onClick={() => onToggleExpiredOnly(!showExpiredOnly)}
+              className={`h-9 px-3 sm:px-3.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                showExpiredOnly
+                  ? 'bg-[#E22134] text-white shadow-lg shadow-[#E22134]/30'
+                  : 'bg-white dark:bg-[#282828] text-slate-700 dark:text-[#B3B3B3] hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-[#3e3e3e] shadow-xs'
+              }`}
+              title="نمایش پرونده‌های با مهلت منقضی شده"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-amber-500 dark:text-current" />
+              <span className="hidden sm:inline">منقضی شده‌ها</span>
+            </button>
+          )}
 
           {/* Merge Customers Button - Admin only */}
           {userIsAdmin && onOpenMergeModal && (
@@ -662,7 +668,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <option value="next_followup_desc" className="bg-white dark:bg-[#181818] text-slate-900 dark:text-white">دورترین موعد پیگیری</option>
                 <option value="date_created_desc" className="bg-white dark:bg-[#181818] text-slate-900 dark:text-white">جدیدترین ثبت</option>
                 <option value="company_name_asc" className="bg-white dark:bg-[#181818] text-slate-900 dark:text-white">نام برند (الف - ی)</option>
-                <option value="deadline_asc" className="bg-white dark:bg-[#181818] text-slate-900 dark:text-white">مهلت مالکیت</option>
+                {!hideExpiryForViewer && (
+                  <option value="deadline_asc" className="bg-white dark:bg-[#181818] text-slate-900 dark:text-white">مهلت مالکیت</option>
+                )}
               </select>
             </div>
           </div>
@@ -755,7 +763,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     <th className="py-3.5 px-4">وضعیت پرونده</th>
                     <th className="py-3.5 px-4">بازاریاب مسئول</th>
                     <th className="py-3.5 px-4">موعد پیگیری</th>
-                    <th className="py-3.5 px-4">تاریخ انقضا</th>
+                    {!hideExpiryForViewer && <th className="py-3.5 px-4">تاریخ انقضا</th>}
                     <th className="py-3.5 px-4">ارتباط سریع</th>
                     <th className="py-3.5 px-4 text-left">عملیات</th>
                   </tr>
@@ -832,11 +840,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                         </td>
 
                         {/* Expiry Timer */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono ${timer.badgeClass}`}>
-                            {timer.text}
-                          </span>
-                        </td>
+                        {!hideExpiryForViewer && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {isCustomerNeverExpiring(c, personnelList, currentPersonnel) ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
+                                بدون انقضا
+                              </span>
+                            ) : (
+                              <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono ${timer.badgeClass}`}>
+                                {timer.text}
+                              </span>
+                            )}
+                          </td>
+                        )}
 
                         {/* Quick Contacts */}
                         <td className="py-3.5 px-4 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
@@ -970,15 +986,23 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500 dark:text-[#A7A7A7] flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
-                      <span>تاریخ انقضا:</span>
-                    </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${timer.badgeClass}`}>
-                      {timer.text}
-                    </span>
-                  </div>
+                  {!hideExpiryForViewer && (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500 dark:text-[#A7A7A7] flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+                        <span>تاریخ انقضا:</span>
+                      </span>
+                      {isCustomerNeverExpiring(c, personnelList, currentPersonnel) ? (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
+                          بدون انقضا
+                        </span>
+                      ) : (
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${timer.badgeClass}`}>
+                          {timer.text}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Quick Channels Strip */}
                   <div className="flex items-center justify-between pt-2">

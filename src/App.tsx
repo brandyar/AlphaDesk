@@ -105,7 +105,7 @@ import {
   getMe,
   triggerDailyCheckinIfNeeded,
 } from './api';
-import { matchPersonnelToCustomer, matchPersonnelToReport, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, getStatusTheme, formatStatusLabel, toPersianDigits } from './utils';
+import { matchPersonnelToCustomer, matchPersonnelToReport, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, getStatusTheme, formatStatusLabel, toPersianDigits, isPersonnelNeverExpiring, isCustomerNeverExpiring } from './utils';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -607,7 +607,7 @@ export default function App() {
   const filteredCustomers = React.useMemo(() => {
     return userScopedCustomers.filter((c) => {
       if (!c) return false;
-      if (showExpiredOnly && !c.is_expired) return false;
+      if (showExpiredOnly && (!c.is_expired || isCustomerNeverExpiring(c, personnelList, currentPersonnel))) return false;
       if (isCurrentUserAdmin && selectedMarketerId !== 'همه' && c.assigned_marketer_id !== selectedMarketerId) return false;
       if (statusFilter !== 'همه') {
         if (statusFilter === 'قرارداد' || statusFilter === 'قرارداد / فاکتور') {
@@ -635,12 +635,19 @@ export default function App() {
       }
       return true;
     });
-  }, [userScopedCustomers, showExpiredOnly, isCurrentUserAdmin, selectedMarketerId, statusFilter, searchQuery]);
+  }, [userScopedCustomers, showExpiredOnly, isCurrentUserAdmin, selectedMarketerId, statusFilter, searchQuery, personnelList, currentPersonnel]);
 
-  const expiredCount = userScopedCustomers.filter((c) => c.is_expired).length;
+  const hideExpiryForCurrentUser = !isCurrentUserAdmin && isPersonnelNeverExpiring(currentPersonnel);
+
+  const expiredCount = hideExpiryForCurrentUser
+    ? 0
+    : userScopedCustomers.filter(
+        (c) => c.is_expired && !isCustomerNeverExpiring(c, personnelList, currentPersonnel)
+      ).length;
 
   const freeCustomersCount = customers.filter((c) => {
     if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
+    if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
     const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
     const isDeadlinePassed = Boolean(
       c.assignment_deadline && new Date().getTime() > new Date(c.assignment_deadline).getTime()
@@ -1206,6 +1213,11 @@ export default function App() {
     setPersonnelList((prev) => prev.map((p) => (p.id === id ? updated : p)));
     if (currentPersonnel?.id === id) {
       setCurrentPersonnel(updated);
+      setApiPersonnelContext(updated);
+    }
+    if (payload.never_expire_customers !== undefined || payload.permissions?.never_expire_customers !== undefined) {
+      fetchCustomers().then(setCustomers).catch(() => {});
+      fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
     }
   };
 
@@ -1423,7 +1435,7 @@ export default function App() {
         onSelectTab={handleNavigateToTab}
         counts={{
           customers: dashboardSummary?.total_customers ?? userScopedCustomers.length,
-          expiredCustomers: dashboardSummary?.expired_customers_count ?? expiredCount,
+          expiredCustomers: hideExpiryForCurrentUser ? 0 : (dashboardSummary?.expired_customers_count ?? expiredCount),
           freeCustomers: dashboardSummary?.free_customers_count ?? freeCustomersCount,
           reports: dashboardSummary?.total_reports_count ?? userScopedReports.length,
           adminReports: dashboardSummary?.admin_reports_count ?? adminReports.length,
@@ -1531,6 +1543,8 @@ export default function App() {
                     reports={userScopedReports}
                     adminReports={adminReports}
                     personnelList={personnelList}
+                    currentPersonnel={currentPersonnel}
+                    isAdmin={isCurrentUserAdmin}
                     bffStatus={bffStatus}
                     dashboardSummary={dashboardSummary}
                     activeTenantId={activeTenantId}

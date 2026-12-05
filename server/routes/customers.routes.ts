@@ -19,6 +19,8 @@ import {
   invalidateReportsCache,
   computeCustomerExpiration,
   updateExpirationFlags,
+  getNeverExpiringPersonnelIds,
+  isMarketerNeverExpiring,
   activeCustomerCreationLocks,
   recentCustomerCreations,
 } from '../directus/cache.ts';
@@ -652,12 +654,21 @@ router.get('/', async (req: Request, res: Response) => {
       if (marketer_id && marketer_id !== 'همه') {
         filterQuery += `&filter[_and][${andIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent(String(marketer_id))}`;
       }
+      const neverExpIds = getNeverExpiringPersonnelIds();
       if (expired_only === 'true') {
         filterQuery += `&filter[_and][${andIdx++}][is_expired][_eq]=true`;
+        if (neverExpIds.length > 0) {
+          filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
+          andIdx++;
+        }
       }
       if (isFreeOnly) {
         filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][is_expired][_eq]=true`;
         andIdx++;
+        if (neverExpIds.length > 0) {
+          filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
+          andIdx++;
+        }
       }
 
       if (!isAllFollowups) {
@@ -802,6 +813,13 @@ router.get('/', async (req: Request, res: Response) => {
               return true;
             return false;
           });
+        }
+
+        if (expired_only === 'true') {
+          items = items.filter((c: any) => Boolean(c.is_expired) && !c.never_expires);
+        }
+        if (isFreeOnly) {
+          items = items.filter((c: any) => !c.never_expires && (!c.assigned_marketer_id || c.is_expired));
         }
 
         if (search && typeof search === 'string' && search.trim()) {
@@ -1857,6 +1875,16 @@ router.post('/:id/claim-free', async (req: Request, res: Response) => {
     return res.status(400).json({
       error: 'BLACKLISTED',
       message: 'این پرونده در لیست سیاه قرار دارد و قابل واگذاری نیست.',
+    });
+  }
+
+  if (
+    targetCustomer.never_expires ||
+    isMarketerNeverExpiring(targetCustomer.assigned_marketer_id, targetCustomer.assigned_marketer_name)
+  ) {
+    return res.status(400).json({
+      error: 'NEVER_EXPIRES',
+      message: `پرونده‌های همکار «${targetCustomer.assigned_marketer_name}» مشمول انقضا نیستند و قابلیت برداشت از مشتریان آزاد را ندارند.`,
     });
   }
 
