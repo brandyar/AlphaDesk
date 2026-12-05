@@ -26,9 +26,11 @@ import {
   Database,
   WalletCards,
   Award,
+  CreditCard,
+  Crown,
 } from 'lucide-react';
 import { Personnel, AuthUser, TeamSubTab, Tenant } from '../types';
-import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser } from '../utils';
+import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, isSuperAdminUser } from '../utils';
 
 export type NavTab =
   | 'dashboard'
@@ -39,6 +41,8 @@ export type NavTab =
   | 'admin_reports'
   | 'team'
   | 'tenants'
+  | 'subscription'
+  | 'saas_admin'
   | 'personal_portal'
   | 'payroll'
   | 'customer_detail';
@@ -120,7 +124,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           },
         ];
 
-  // Only system admins can view or switch across organizations
+  // Super Admin sees all organizations; regular org admins & staff ONLY see organizations they belong to
+  const isSuperAdmin = isSuperAdminUser(currentPersonnel, currentUser);
   const isStrictAdmin = isSystemAdminUser(
     currentPersonnel,
     currentUser || (isAdmin ? { is_admin: true, app_role: 'admin' } : null)
@@ -130,13 +135,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     currentUser || (isAdmin ? { is_admin: true, app_role: 'admin' } : null),
     effectiveTenants
   );
-  const canSwitchTenants = isStrictAdmin;
+  const canSwitchTenants = isSuperAdmin || userAllowedTenants.length > 1;
 
   const activeTenant = userAllowedTenants.find((t) =>
     isTenantIdMatch(t.id, activeTenantId, t.slug)
   );
   const activeTenantName =
-    activeTenantId === 'all' && isStrictAdmin
+    activeTenantId === 'all' && isSuperAdmin
       ? 'همه سازمان‌ها (تجمیعی)'
       : activeTenant?.name ||
         (String(currentPersonnel?.tenant_id) === String(activeTenantId) ? currentPersonnel?.tenant_name : null) ||
@@ -194,6 +199,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'حقوق و پورسانت',
       icon: WalletCards,
     },
+    {
+      id: 'subscription',
+      label: 'اشتراک و صورت‌حساب',
+      icon: CreditCard,
+    },
+    {
+      id: 'saas_admin',
+      label: 'فروش و مدیریت اشتراک‌ها',
+      icon: Crown,
+    },
   ];
 
   const totalPortalPending = (counts.pendingLeaves || 0) + (counts.pendingAdvances || 0);
@@ -203,8 +218,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // Granular menu permission helper
   const isMenuAllowed = (menuId: string): boolean => {
-    if (menuId === 'tenants') {
-      return isStrictAdmin;
+    if (menuId === 'tenants' || menuId === 'saas_admin') {
+      return isSuperAdmin;
+    }
+    if (menuId === 'subscription') {
+      return isStrictAdmin && (!isSuperAdmin || (Boolean(activeTenantId) && activeTenantId !== 'all'));
     }
     if (isAdmin && !currentPersonnel) return true; // Global system admin
     if (menuId === 'payroll' && currentPersonnel?.permissions?.can_approve_bonuses) {
@@ -226,7 +244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const visibleNavItems = navItems.filter((item) => isMenuAllowed(item.id));
   const canAccessTeam = isMenuAllowed('team');
   const canAccessPortal = isMenuAllowed('personal_portal');
-  const canAccessTenants = isStrictAdmin;
+  const canAccessTenants = isSuperAdmin;
 
   return (
     <>
@@ -331,7 +349,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
 
                 <div className="max-h-48 overflow-y-auto space-y-0.5 py-1">
-                  {isStrictAdmin && (
+                  {isSuperAdmin && (
                     <button
                       onClick={() => {
                         onSelectTenant?.('all');
@@ -841,8 +859,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>{currentPersonnel?.name || 'کاربر سیستم'}</span>
               </div>
               <div className="text-[10px] text-slate-500 dark:text-[#888] truncate">
-                {currentPersonnel?.role === 'admin'
-                  ? 'مدیر سیستم'
+                {isSuperAdmin
+                  ? 'سوپر ادمین'
+                  : currentPersonnel?.role === 'admin'
+                  ? 'مدیر سازمان'
                   : currentPersonnel?.role === 'sales_manager'
                   ? 'مدیر فروش'
                   : 'کارشناس فروش'}

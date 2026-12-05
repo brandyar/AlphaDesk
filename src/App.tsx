@@ -15,6 +15,8 @@ import {
   Plus,
   Edit2,
   Maximize2,
+  AlertTriangle,
+  CreditCard,
 } from 'lucide-react';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -36,6 +38,9 @@ import { MergeCustomersModal } from './components/MergeCustomersModal';
 import { AuthModal } from './components/AuthModal';
 import { TenantsManagementModal } from './components/TenantsManagementModal';
 import { TenantsManagementView } from './components/TenantsManagementView';
+import { ServiceStoreModal, PaymentResultModal } from './components/ServiceStoreModal';
+import { SubscriptionBillingView } from './components/SubscriptionBillingView';
+import { SaaSAdminView } from './components/SaaSAdminView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
@@ -105,7 +110,7 @@ import {
   getMe,
   triggerDailyCheckinIfNeeded,
 } from './api';
-import { matchPersonnelToCustomer, matchPersonnelToReport, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, getStatusTheme, formatStatusLabel, toPersianDigits, isPersonnelNeverExpiring, isCustomerNeverExpiring } from './utils';
+import { matchPersonnelToCustomer, matchPersonnelToReport, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, isSuperAdminUser, getStatusTheme, formatStatusLabel, toPersianDigits, isPersonnelNeverExpiring, isCustomerNeverExpiring } from './utils';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -145,13 +150,50 @@ export default function App() {
   // Multi-Tenancy State
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantIdState] = useState<string>(() => {
+    const isInitSuper = isSuperAdminUser(initialSession.personnel, initialSession.user);
     const pTenant = initialSession.personnel?.tenant_id || initialSession.user?.tenant_id;
-    if (pTenant && !initialSession.user?.is_admin) {
-      return String(pTenant);
+    const storedActive = getActiveTenantId();
+    if (!isInitSuper) {
+      if (storedActive && storedActive !== 'all') return storedActive;
+      if (pTenant) return String(pTenant);
+      return 'default';
     }
-    return getActiveTenantId() || 'all';
+    return storedActive || 'all';
   });
   const [isTenantsModalOpen, setIsTenantsModalOpen] = useState(false);
+
+  // SaaS Service Store & Payment Callback Receipt Modals
+  const [serviceStoreModal, setServiceStoreModal] = useState<{
+    isOpen: boolean;
+    mode: 'new_tenant' | 'renewal' | 'upgrade';
+    tenant: Tenant | null;
+  }>({ isOpen: false, mode: 'new_tenant', tenant: null });
+  const [paymentResult, setPaymentResult] = useState<{
+    orderCode: string | null;
+    statusHint: string | null;
+  }>({ orderCode: null, statusHint: null });
+
+  // Detect Zarinpal callback redirect params (?billing_result=1&order=...&status=...)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('billing_result') === '1' || params.get('order')) {
+        const orderCode = params.get('order');
+        const statusHint = params.get('status');
+        if (orderCode || statusHint) {
+          setPaymentResult({ orderCode, statusHint });
+          params.delete('billing_result');
+          params.delete('order');
+          params.delete('status');
+          const nextSearch = params.toString();
+          const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+  }, []);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -249,15 +291,21 @@ export default function App() {
       : Boolean(currentUser?.is_admin && currentUser?.app_role === 'admin')
   );
 
+  const isSuperAdmin = isSuperAdminUser(currentPersonnel, currentUser);
   const isStrictAdmin = isSystemAdminUser(currentPersonnel, currentUser);
 
-  const canAccessTenantsTab = isStrictAdmin;
+  const canAccessTenantsTab = isSuperAdmin;
+  const canAccessSaasAdminTab = isSuperAdmin;
 
   const [isTabPending, startTabTransition] = React.useTransition();
 
   const handleNavigateToTab = (tab: NavTab, sub?: string) => {
-    if (tab === 'tenants' && !canAccessTenantsTab) {
-      showToast('فقط مدیر سیستم مجاز به مشاهده و مدیریت سازمان‌ها است.', 'error');
+    if ((tab === 'tenants' || tab === 'saas_admin') && !isSuperAdmin) {
+      showToast('فقط سوپر ادمین مجاز به مشاهده و مدیریت کل سازمان‌ها و فروش سرویس است.', 'error');
+      return;
+    }
+    if (tab === 'subscription' && !isStrictAdmin) {
+      showToast('فقط مدیر سازمان مجاز به مشاهده اشتراک و صورت‌حساب است.', 'error');
       return;
     }
     startTabTransition(() => {
@@ -269,20 +317,22 @@ export default function App() {
   };
 
   const handleSelectTenant = (tenantId: string) => {
-    const cleanTenantId = String(tenantId || 'all').trim();
-    if (!isStrictAdmin) {
-      showToast('فقط مدیر سیستم مجاز به تغییر سازمان است.', 'error');
+    const cleanTenantId = String(tenantId || '').trim();
+    const allowed = getUserAllowedTenants(currentPersonnel, currentUser, tenants);
+
+    if (cleanTenantId === 'all' && !isSuperAdmin) {
+      showToast('فقط سوپر ادمین مجاز به مشاهده تجمیعی همه سازمان‌ها است.', 'error');
       return;
     }
-    const allowed = getUserAllowedTenants(currentPersonnel, currentUser, tenants);
+
     const matchedTenant = allowed.find((t) => isTenantIdMatch(t.id, cleanTenantId, t.slug));
     const isAllowed =
-      cleanTenantId === 'all' ||
+      (cleanTenantId === 'all' && isSuperAdmin) ||
       Boolean(matchedTenant) ||
-      tenants.some((t) => isTenantIdMatch(t.id, cleanTenantId, t.slug));
+      (isSuperAdmin && tenants.some((t) => isTenantIdMatch(t.id, cleanTenantId, t.slug)));
 
     if (!isAllowed) {
-      showToast('سازمان انتخاب‌شده معتبر نیست.', 'error');
+      showToast('شما به سازمان انتخاب‌شده دسترسی ندارید.', 'error');
       return;
     }
 
@@ -405,14 +455,14 @@ export default function App() {
             setCurrentUser((prev) => (prev ? { ...prev, avatar: effectiveAvatar } : prev));
           }
 
-          const isAdminUser = isSystemAdminUser(targetPersonnel, targetUser);
+          const isSuperAdminUserResolved = isSuperAdminUser(targetPersonnel, targetUser);
           const allowedTenants = getUserAllowedTenants(targetPersonnel, targetUser, safeTenants);
           const currentActive = getActiveTenantId();
           const isCurrentAllowed =
-            (currentActive === 'all' && isAdminUser) ||
+            (currentActive === 'all' && isSuperAdminUserResolved) ||
             allowedTenants.some((t) => isTenantIdMatch(t.id, currentActive, t.slug));
 
-          if ((!isAdminUser || !isCurrentAllowed) && allowedTenants.length > 0) {
+          if ((!isSuperAdminUserResolved || !isCurrentAllowed) && allowedTenants.length > 0 && !isCurrentAllowed) {
             const fallback = String(allowedTenants[0].id);
             if (!isTenantIdMatch(currentActive, fallback, allowedTenants[0].slug)) {
               setActiveTenantId(fallback, allowedTenants[0].name);
@@ -531,19 +581,33 @@ export default function App() {
 
     // 2. Set user and personnel context
     setCurrentUser(authData.user);
+    const isLoginSuperAdmin = isSuperAdminUser(authData.personnel, authData.user);
     const isLoginAdmin = isSystemAdminUser(authData.personnel, authData.user);
     if (authData.personnel) {
       setCurrentPersonnel(authData.personnel);
       setApiPersonnelContext(authData.personnel);
 
-      // Auto-set active tenant for non-admin personnel
-      if (!isLoginAdmin && authData.personnel.tenant_id) {
-        const pTenant = String(authData.personnel.tenant_id);
-        setActiveTenantId(pTenant, authData.personnel.tenant_name);
-        setActiveTenantIdState(pTenant);
+      // Pin active tenant for everyone except super_admin (even regular org admins cannot stay on 'all')
+      if (!isLoginSuperAdmin) {
+        const pTenant =
+          authData.personnel.tenant_id ||
+          (Array.isArray(authData.personnel.allowed_tenant_ids)
+            ? authData.personnel.allowed_tenant_ids.find((id) => id && id !== 'all')
+            : undefined) ||
+          authData.user.tenant_id;
+        if (pTenant) {
+          const cleanT = String(pTenant);
+          setActiveTenantId(cleanT, authData.personnel.tenant_name);
+          setActiveTenantIdState(cleanT);
+        }
       }
     }
-    showToast(`خوش آمدید ${authData.user.name} (${isLoginAdmin ? 'مدیر سیستم' : 'کارشناس فروش'})`, 'success');
+    const roleToastLabel = isLoginSuperAdmin
+      ? 'سوپر ادمین'
+      : isLoginAdmin
+      ? 'مدیر سازمان'
+      : 'کارشناس فروش';
+    showToast(`خوش آمدید ${authData.user.name} (${roleToastLabel})`, 'success');
     loadAllData(authData.personnel, authData.user, { forceRefresh: true });
   };
 
@@ -1387,6 +1451,26 @@ export default function App() {
           isFullScreen={true}
           canClose={false}
           onAuthSuccess={handleAuthSuccess}
+          onOpenServiceStore={() =>
+            setServiceStoreModal({ isOpen: true, mode: 'new_tenant', tenant: null })
+          }
+        />
+        <ServiceStoreModal
+          isOpen={serviceStoreModal.isOpen}
+          onClose={() => setServiceStoreModal((prev) => ({ ...prev, isOpen: false }))}
+          mode={serviceStoreModal.mode}
+          targetTenant={serviceStoreModal.tenant}
+          currentUser={null}
+          currentPersonnel={null}
+          onProvisionSuccess={({ orderCode }) => {
+            setServiceStoreModal((prev) => ({ ...prev, isOpen: false }));
+            setPaymentResult({ orderCode, statusHint: 'success' });
+          }}
+        />
+        <PaymentResultModal
+          orderCode={paymentResult.orderCode}
+          statusHint={paymentResult.statusHint}
+          onClose={() => setPaymentResult({ orderCode: null, statusHint: null })}
         />
         {toast && (
           <div className="fixed top-[calc(var(--safe-area-top)+1rem)] left-1/2 -translate-x-1/2 z-[100] max-w-lg w-full px-4 animate-in slide-in-from-top-4 duration-200">
@@ -1453,7 +1537,7 @@ export default function App() {
         tenants={tenants}
         activeTenantId={activeTenantId}
         onSelectTenant={handleSelectTenant}
-        onOpenTenantsManagement={isStrictAdmin ? () => setIsTenantsModalOpen(true) : undefined}
+        onOpenTenantsManagement={isSuperAdmin ? () => setIsTenantsModalOpen(true) : undefined}
       />
 
       {/* Main Container */}
@@ -1488,7 +1572,7 @@ export default function App() {
           tenants={tenants}
           activeTenantId={activeTenantId}
           onSelectTenant={handleSelectTenant}
-          onOpenTenantsManagement={isStrictAdmin ? () => setIsTenantsModalOpen(true) : undefined}
+          onOpenTenantsManagement={isSuperAdmin ? () => setIsTenantsModalOpen(true) : undefined}
           customers={userScopedCustomers}
           allCustomers={customers}
           reports={userScopedReports}
@@ -1525,6 +1609,53 @@ export default function App() {
 
         {/* Dynamic Main View */}
         <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 lg:p-8 pb-4 lg:pb-8 relative bg-slate-50 dark:bg-[#121212]">
+          {/* Subscription Status Alert Banner for Non-Super-Admin Organizations */}
+          {!isSuperAdmin &&
+            (() => {
+              const currTenant = tenants.find((t) => isTenantIdMatch(t.id, activeTenantId, t.slug));
+              const subStatus = currTenant?.subscription_status;
+              if (!currTenant || !subStatus || subStatus === 'active' || subStatus === 'trialing') {
+                return null;
+              }
+              const isSuspended = subStatus === 'suspended';
+              const isExpired = subStatus === 'expired';
+              return (
+                <div
+                  className={`mb-4 rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${
+                    isSuspended || isExpired
+                      ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-700/60 text-rose-900 dark:text-rose-200'
+                      : 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span className="font-semibold leading-relaxed">
+                      {isSuspended
+                        ? `اشتراک سازمان «${currTenant.name}» معلق شده است.${currTenant.suspended_reason ? ` علت: ${currTenant.suspended_reason}` : ''}`
+                        : isExpired
+                        ? `اشتراک سازمان «${currTenant.name}» منقضی شده و حساب در حالت فقط‌خواندنی قرار دارد.`
+                        : `اشتراک سازمان «${currTenant.name}» وارد دوره تنفس شده است؛ لطفاً پیش از محدود شدن ثبت اطلاعات، اشتراک را تمدید کنید.`}
+                    </span>
+                  </div>
+                  {isStrictAdmin && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setServiceStoreModal({
+                          isOpen: true,
+                          mode: 'renewal',
+                          tenant: currTenant,
+                        })
+                      }
+                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>تمدید آنلاین اشتراک</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           {loading ? (
             activeTab === 'dashboard' ? (
               <DashboardSkeleton />
@@ -1673,7 +1804,7 @@ export default function App() {
                     onBulkSwitchOwnership={handleBulkSwitchOwnership}
                     onUpdateLeaveStatus={handleUpdateLeaveStatus}
                     onSelectCustomer={openCustomerDetail}
-                    onLogoutAllUsers={handleLogoutAllUsers}
+                    onLogoutAllUsers={isSuperAdmin ? handleLogoutAllUsers : undefined}
                     onRefreshData={loadAllData}
                     showToast={showToast}
                   />
@@ -1701,17 +1832,37 @@ export default function App() {
                   />
                 )}
 
-                {activeTab === 'tenants' && isStrictAdmin && (
+                {activeTab === 'tenants' && canAccessTenantsTab && (
                   <TenantsManagementView
                     tenants={tenants}
                     activeTenantId={activeTenantId}
                     onSelectTenant={handleSelectTenant}
                     onRefreshTenants={loadTenants}
                     showToast={showToast}
-                    isAdmin={isStrictAdmin}
+                    isAdmin={isSuperAdmin}
                     customers={customers}
                     personnelList={personnelList}
                   />
+                )}
+
+                {activeTab === 'subscription' && isStrictAdmin && (
+                  <SubscriptionBillingView
+                    activeTenantId={activeTenantId}
+                    onOpenStoreModal={(mode, tenant) =>
+                      setServiceStoreModal({
+                        isOpen: true,
+                        mode,
+                        tenant:
+                          tenant ||
+                          tenants.find((t) => isTenantIdMatch(t.id, activeTenantId, t.slug)) ||
+                          null,
+                      })
+                    }
+                  />
+                )}
+
+                {activeTab === 'saas_admin' && canAccessSaasAdminTab && (
+                  <SaaSAdminView />
                 )}
 
                 {activeTab === 'payroll' && (
@@ -2065,10 +2216,41 @@ export default function App() {
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
+        onOpenServiceStore={() => {
+          setIsAuthModalOpen(false);
+          setServiceStoreModal({ isOpen: true, mode: 'new_tenant', tenant: null });
+        }}
       />
 
-      {/* Multi-Tenant Organization Management Modal (Admin-only) */}
-      {isStrictAdmin && (
+      {/* SaaS Service Purchase / Renewal / Upgrade Store Modal */}
+      <ServiceStoreModal
+        isOpen={serviceStoreModal.isOpen}
+        onClose={() => setServiceStoreModal((prev) => ({ ...prev, isOpen: false }))}
+        mode={serviceStoreModal.mode}
+        targetTenant={serviceStoreModal.tenant}
+        currentUser={currentUser}
+        currentPersonnel={currentPersonnel}
+        onProvisionSuccess={({ orderCode }) => {
+          setServiceStoreModal((prev) => ({ ...prev, isOpen: false }));
+          setPaymentResult({ orderCode, statusHint: 'success' });
+          loadTenants();
+          loadAllData(currentPersonnel, currentUser, { forceRefresh: true });
+        }}
+      />
+
+      {/* Zarinpal Payment Callback Receipt Modal */}
+      <PaymentResultModal
+        orderCode={paymentResult.orderCode}
+        statusHint={paymentResult.statusHint}
+        onClose={() => {
+          setPaymentResult({ orderCode: null, statusHint: null });
+          loadTenants();
+          loadAllData(currentPersonnel, currentUser, { forceRefresh: true });
+        }}
+      />
+
+      {/* Multi-Tenant Organization Management Modal (Super-Admin-only) */}
+      {isSuperAdmin && (
         <TenantsManagementModal
           isOpen={isTenantsModalOpen}
           onClose={() => setIsTenantsModalOpen(false)}
@@ -2077,7 +2259,7 @@ export default function App() {
           onSelectTenant={handleSelectTenant}
           onRefreshTenants={loadTenants}
           showToast={showToast}
-          isAdmin={isStrictAdmin}
+          isAdmin={isSuperAdmin}
         />
       )}
 

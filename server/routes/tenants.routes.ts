@@ -63,11 +63,23 @@ router.get('/', async (req: Request, res: Response) => {
   if (!reqUser.isAuthenticated) {
     return res.json([]);
   }
-  if (reqUser.isAdmin) {
+
+  // ONLY Platform Super Admin can view all organizations
+  if (reqUser.isSuperAdmin) {
     return res.json(tenantsData);
   }
 
-  // Non-admin users can ONLY see the single organization they belong to
+  // Regular organization admins & staff can ONLY see the organizations they are a member of
+  const memberTenants = tenantsData.filter((t) =>
+    reqUser.allowedTenantIds.some(
+      (aid) => matchesTenant(t.id, aid) || (t.slug && matchesTenant(t.slug, aid))
+    )
+  );
+
+  if (memberTenants.length > 0) {
+    return res.json(memberTenants);
+  }
+
   const ownTenant = tenantsData.find(
     (t) =>
       matchesTenant(t.id, reqUser.tenantId) ||
@@ -76,23 +88,22 @@ router.get('/', async (req: Request, res: Response) => {
   if (ownTenant) {
     return res.json([ownTenant]);
   }
-  return res.json(tenantsData.length > 0 ? [tenantsData[0]] : []);
+  return res.json([]);
 });
 
 router.get('/stats', async (req: Request, res: Response) => {
-  const { isAuthenticated, isAdmin } = getRequestUser(req);
+  const { isAuthenticated, isSuperAdmin } = getRequestUser(req);
   if (!isAuthenticated) {
     return res
       .status(401)
       .json({ error: 'UNAUTHORIZED', message: 'احراز هویت جهت دریافت آمار سازمان‌ها الزامی است.' });
   }
-  if (!isAdmin) {
+  if (!isSuperAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به مشاهده آمار سازمان‌ها است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط سوپر ادمین پلتفرم مجاز به مشاهده آمار کل سازمان‌ها است.' });
   }
 
-  // Ensure tenants list is hydrated
   if (directusUrl && directusAdminToken && tenantsData.length === 0) {
     await ensureDirectusTenants().catch(() => {});
   }
@@ -121,7 +132,6 @@ router.get('/stats', async (req: Request, res: Response) => {
       const byTenant: Record<string, number> = {};
       let total = 0;
 
-      // 1. Fetch exact total count across all tenants
       const totalRes = await directusFetch(`/items/${collection}?limit=1&meta=total_count`, {}, 1, 5000).catch(
         () => null
       );
@@ -129,7 +139,6 @@ router.get('/stats', async (req: Request, res: Response) => {
         total = totalRes.meta.total_count;
       }
 
-      // 2. Try fast Directus groupBy aggregation
       const groupedRes = await directusFetch(
         `/items/${collection}?groupBy[]=tenant_id&aggregate[count]=id`,
         {},
@@ -155,7 +164,6 @@ router.get('/stats', async (req: Request, res: Response) => {
         return { total, byTenant };
       }
 
-      // 3. Fallback: per-tenant filter_count queries
       const tenantIds = Array.from(new Set(tenantsData.map((t) => String(t.id))));
       const perQueries = await Promise.all(
         tenantIds.map(async (tid) => {
@@ -201,7 +209,6 @@ router.get('/stats', async (req: Request, res: Response) => {
         perTenant[tid].personnel_count = count;
       }
 
-      // Alias 'default' to defaultTenantKey for convenience
       if (perTenant[defaultTenantKey] && !perTenant['default']) {
         perTenant['default'] = { ...perTenant[defaultTenantKey] };
       }
@@ -220,7 +227,6 @@ router.get('/stats', async (req: Request, res: Response) => {
     }
   }
 
-  // In-memory fallback calculation
   for (const c of customersData) {
     const bucket = normalizeTenantBucket((c as any).tenant_id);
     if (!perTenant[bucket]) perTenant[bucket] = { customers_count: 0, personnel_count: 0 };
@@ -245,14 +251,29 @@ router.get('/stats', async (req: Request, res: Response) => {
 });
 
 router.post('/', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به ایجاد سازمان جدید است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط سوپر ادمین پلتفرم مجاز به ایجاد مستقیم سازمان جدید است.' });
   }
 
-  const { name, slug, phone, address, logo, description, status } = req.body || {};
+  const {
+    name,
+    slug,
+    phone,
+    address,
+    logo,
+    description,
+    status,
+    plan_id,
+    subscription_status,
+    subscription_expires_at,
+    max_personnel,
+    max_customers,
+    enabled_modules,
+  } = req.body || {};
+
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: 'نام سازمان الزامی است.' });
   }
@@ -273,10 +294,26 @@ router.post('/', async (req: Request, res: Response) => {
       ? cleanDescription
       : encodeTenantMeta(cleanDescription, cleanPhone, cleanAddress),
     status: cleanStatus,
+    subscription_status: subscription_status || 'active',
   };
   if (hasNativeCols) {
     directusBody.phone = cleanPhone;
     directusBody.address = cleanAddress;
+  }
+  if (plan_id !== undefined && plan_id !== null && plan_id !== '') {
+    directusBody.plan_id = plan_id;
+  }
+  if (subscription_expires_at !== undefined) {
+    directusBody.subscription_expires_at = subscription_expires_at || null;
+  }
+  if (max_personnel !== undefined) {
+    directusBody.max_personnel = max_personnel ? Number(max_personnel) : null;
+  }
+  if (max_customers !== undefined) {
+    directusBody.max_customers = max_customers ? Number(max_customers) : null;
+  }
+  if (Array.isArray(enabled_modules)) {
+    directusBody.enabled_modules = enabled_modules;
   }
   if (logo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(logo))) {
     directusBody.logo = String(logo);
@@ -297,11 +334,17 @@ router.post('/', async (req: Request, res: Response) => {
             message: 'شناسه (Slug) واردشده تکراری است. لطفاً شناسه یکتای دیگری وارد کنید.',
           });
         }
-        if (hasNativeCols && isUnknownFieldError(firstErr?.message)) {
-          const fallbackBody = { ...directusBody };
-          delete fallbackBody.phone;
-          delete fallbackBody.address;
-          fallbackBody.description = encodeTenantMeta(cleanDescription, cleanPhone, cleanAddress);
+        if (isUnknownFieldError(firstErr?.message)) {
+          const fallbackBody: Record<string, any> = {
+            name: cleanName,
+            slug: cleanSlug,
+            description: encodeTenantMeta(cleanDescription, cleanPhone, cleanAddress),
+            status: cleanStatus,
+          };
+          if (hasNativeCols) {
+            fallbackBody.phone = cleanPhone;
+            fallbackBody.address = cleanAddress;
+          }
           created = await directusFetch('/items/tenants', {
             method: 'POST',
             body: JSON.stringify(fallbackBody),
@@ -345,6 +388,11 @@ router.post('/', async (req: Request, res: Response) => {
     description: cleanDescription,
     logo: typeof logo === 'string' ? logo : '',
     status: cleanStatus,
+    subscription_status: subscription_status || 'active',
+    subscription_expires_at: subscription_expires_at || null,
+    max_personnel: max_personnel ? Number(max_personnel) : null,
+    max_customers: max_customers ? Number(max_customers) : null,
+    enabled_modules: Array.isArray(enabled_modules) ? enabled_modules : null,
     date_created: new Date().toISOString(),
   };
 
@@ -353,11 +401,11 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 router.patch('/:id', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به ویرایش سازمان است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سازمان یا سوپر ادمین مجاز به ویرایش سازمان است.' });
   }
 
   const rawId = String(req.params.id || '').trim();
@@ -365,6 +413,19 @@ router.patch('/:id', async (req: Request, res: Response) => {
 
   const resolvedDirectusId =
     rawId === 'default' ? String(resolveDirectusTenantId('default') || '1') : rawId;
+
+  // Non-super-admins can ONLY edit their own member organization
+  if (!reqUser.isSuperAdmin) {
+    const isOwnTenant = reqUser.allowedTenantIds.some(
+      (aid) => matchesTenant(resolvedDirectusId, aid) || matchesTenant(rawId, aid)
+    );
+    if (!isOwnTenant) {
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'شما مجاز به ویرایش اطلاعات سایر سازمان‌ها نیستید.',
+      });
+    }
+  }
 
   const idx = tenantsData.findIndex(
     (t) => String(t.id) === rawId || String(t.id) === resolvedDirectusId
@@ -389,8 +450,10 @@ router.patch('/:id', async (req: Request, res: Response) => {
     patch.description !== undefined
       ? String(patch.description ?? '').trim()
       : existingTenant?.description || '';
+
+  // Subscription/status fields can ONLY be modified directly by super_admin
   const nextStatus: 'active' | 'inactive' =
-    patch.status !== undefined
+    reqUser.isSuperAdmin && patch.status !== undefined
       ? patch.status === 'inactive'
         ? 'inactive'
         : 'active'
@@ -398,9 +461,42 @@ router.patch('/:id', async (req: Request, res: Response) => {
 
   const fallbackSlug = existingTenant?.slug || `org-${resolvedDirectusId}`;
   const nextSlug =
-    patch.slug !== undefined
+    reqUser.isSuperAdmin && patch.slug !== undefined
       ? sanitizeTenantSlug(patch.slug, fallbackSlug)
       : fallbackSlug;
+
+  const superAdminFields: Record<string, any> = {};
+  if (reqUser.isSuperAdmin) {
+    if (patch.subscription_status !== undefined) {
+      superAdminFields.subscription_status = patch.subscription_status || null;
+    }
+    if (patch.subscription_expires_at !== undefined) {
+      superAdminFields.subscription_expires_at = patch.subscription_expires_at || null;
+    }
+    if (patch.plan_id !== undefined) {
+      superAdminFields.plan_id = patch.plan_id || null;
+    }
+    if (patch.max_personnel !== undefined) {
+      superAdminFields.max_personnel =
+        patch.max_personnel !== null && patch.max_personnel !== '' && Number(patch.max_personnel) > 0
+          ? Number(patch.max_personnel)
+          : null;
+    }
+    if (patch.max_customers !== undefined) {
+      superAdminFields.max_customers =
+        patch.max_customers !== null && patch.max_customers !== '' && Number(patch.max_customers) > 0
+          ? Number(patch.max_customers)
+          : null;
+    }
+    if (patch.enabled_modules !== undefined) {
+      superAdminFields.enabled_modules = Array.isArray(patch.enabled_modules)
+        ? patch.enabled_modules
+        : null;
+    }
+    if (patch.suspended_reason !== undefined) {
+      superAdminFields.suspended_reason = patch.suspended_reason ? String(patch.suspended_reason) : null;
+    }
+  }
 
   if (directusUrl && directusAdminToken) {
     try {
@@ -413,6 +509,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
         description: hasNativeCols
           ? nextDescription
           : encodeTenantMeta(nextDescription, nextPhone, nextAddress),
+        ...superAdminFields,
       };
 
       if (hasNativeCols) {
@@ -440,11 +537,13 @@ router.patch('/:id', async (req: Request, res: Response) => {
             message: 'شناسه (Slug) واردشده تکراری است. لطفاً شناسه یکتای دیگری وارد کنید.',
           });
         }
-        if (hasNativeCols && isUnknownFieldError(firstErr?.message)) {
-          const fallbackPatch = { ...directusPatch };
-          delete fallbackPatch.phone;
-          delete fallbackPatch.address;
-          fallbackPatch.description = encodeTenantMeta(nextDescription, nextPhone, nextAddress);
+        if (isUnknownFieldError(firstErr?.message)) {
+          const fallbackPatch: Record<string, any> = {
+            name: nextName,
+            slug: nextSlug,
+            status: nextStatus,
+            description: encodeTenantMeta(nextDescription, nextPhone, nextAddress),
+          };
           patched = await directusFetch(`/items/tenants/${encodeURIComponent(resolvedDirectusId)}`, {
             method: 'PATCH',
             body: JSON.stringify(fallbackPatch),
@@ -492,16 +591,17 @@ router.patch('/:id', async (req: Request, res: Response) => {
     address: nextAddress,
     description: nextDescription,
     status: nextStatus,
+    ...superAdminFields,
   };
   res.json(tenantsData[idx]);
 });
 
 router.delete('/:id', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به حذف سازمان است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط سوپر ادمین پلتفرم مجاز به حذف سازمان است.' });
   }
 
   const { id } = req.params;

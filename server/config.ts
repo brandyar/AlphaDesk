@@ -14,6 +14,11 @@ import {
   PersonnelSalaryConfig,
   PayrollSlip,
   PayrollAdjustment,
+  TenantMembership,
+  SubscriptionPlan,
+  SubscriptionRecord,
+  DiscountCode,
+  PaymentTransaction,
 } from './types.ts';
 
 
@@ -75,6 +80,9 @@ export const initialPersonnel: Personnel[] = [
     name: 'محمدرضا کیانی',
     username: 'kiani',
     role: 'admin',
+    is_super_admin: true,
+    is_tenant_owner: true,
+    tenant_id: 'default',
     email: 'kiani@company.ir',
     phone: '09121112233',
     status: 'active',
@@ -313,6 +321,13 @@ export let tenantsData: Tenant[] = [
     address: 'تهران، میدان ونک، برج نگار، طبقه ۱۰',
     description: 'سازمان مرکزی و پیش‌فرض سامانه',
     status: 'active',
+    subscription_status: 'active',
+    subscription_expires_at: null,
+    max_personnel: null,
+    max_customers: null,
+    enabled_modules: ['crm', 'cold_leads', 'analytics', 'payroll', 'sms', 'admin_reports'],
+    setup_fee_paid: true,
+    setup_fee_paid_at: '2026-01-01T00:00:00.000Z',
     date_created: '2026-01-01T00:00:00.000Z',
   },
   {
@@ -323,6 +338,13 @@ export let tenantsData: Tenant[] = [
     address: 'اصفهان، خیابان چهارباغ بالا',
     description: 'شعبه بازرگانی و فروش',
     status: 'active',
+    subscription_status: 'active',
+    subscription_expires_at: null,
+    max_personnel: 15,
+    max_customers: 5000,
+    enabled_modules: ['crm', 'cold_leads', 'analytics', 'payroll', 'sms', 'admin_reports'],
+    setup_fee_paid: true,
+    setup_fee_paid_at: '2026-02-01T00:00:00.000Z',
     date_created: '2026-02-01T00:00:00.000Z',
   },
 ];
@@ -331,12 +353,122 @@ export function setTenantsData(data: Tenant[]) {
   tenantsData = data;
 }
 
+export let tenantMembershipsData: TenantMembership[] = [];
+export function setTenantMembershipsData(data: TenantMembership[]) {
+  tenantMembershipsData = data;
+}
+
+export let subscriptionPlansData: SubscriptionPlan[] = [
+  {
+    id: 1,
+    code: 'starter',
+    name: 'پکیج استارتر',
+    description: 'مناسب تیم‌های فروش کوچک و استارتاپ‌ها',
+    price_monthly: 990000,
+    price_quarterly: 2690000,
+    price_yearly: 9500000,
+    setup_fee: 1500000,
+    waive_setup_fee_on_yearly: true,
+    setup_fee_description: 'راه‌اندازی اولیه، پیکربندی سازمان و آموزش کاربری',
+    trial_days: 7,
+    max_personnel: 5,
+    max_customers: 1000,
+    max_storage_mb: 1024,
+    enabled_modules: ['crm', 'cold_leads', 'analytics', 'admin_reports'],
+    features_list: [
+      'تا ۵ کاربر هم‌زمان',
+      'تا ۱,۰۰۰ پرونده مشتری',
+      'حوضچه مشتریان آزاد و پیگیری‌ها',
+      'گزارش‌های تحلیلی و نموداری',
+    ],
+    is_public: true,
+    is_active: true,
+    sort_order: 1,
+  },
+  {
+    id: 2,
+    code: 'pro',
+    name: 'پکیج حرفه‌ای',
+    description: 'انتخاب برتر شرکت‌های فروش در حال رشد',
+    price_monthly: 2490000,
+    price_quarterly: 6790000,
+    price_yearly: 23900000,
+    setup_fee: 3500000,
+    waive_setup_fee_on_yearly: true,
+    setup_fee_description: 'راه‌اندازی اختصاصی، تنظیمات پیامک و آموزش تیم فروش',
+    trial_days: 0,
+    max_personnel: 20,
+    max_customers: 10000,
+    max_storage_mb: 5120,
+    enabled_modules: ['crm', 'cold_leads', 'analytics', 'payroll', 'sms', 'admin_reports'],
+    features_list: [
+      'تا ۲۰ کاربر هم‌زمان',
+      'تا ۱۰,۰۰۰ پرونده مشتری',
+      'ماژول کامل حقوق، پورسانت و فیش حقوقی',
+      'اتصال پیامک اطلاع‌رسانی و مدیریت مرخصی/مساعده',
+    ],
+    is_public: true,
+    is_active: true,
+    sort_order: 2,
+  },
+  {
+    id: 3,
+    code: 'enterprise',
+    name: 'پکیج سازمانی',
+    description: 'ویژه سازمان‌های بزرگ با تیم فروش گسترده',
+    price_monthly: 0,
+    price_quarterly: 0,
+    price_yearly: 0,
+    setup_fee: 0,
+    waive_setup_fee_on_yearly: false,
+    setup_fee_description: 'پیاده‌سازی کامل، انتقال داده‌های قدیمی و جلسه آموزش اختصاصی',
+    is_custom_pricing: true,
+    custom_price_label: 'تماس بگیرید',
+    cta_label: 'تماس با فروش سازمانی',
+    cta_link: 'tel:02188888888',
+    trial_days: 0,
+    max_personnel: 100,
+    max_customers: null,
+    max_storage_mb: 20480,
+    enabled_modules: ['crm', 'cold_leads', 'analytics', 'payroll', 'sms', 'admin_reports'],
+    features_list: [
+      'تا ۱۰۰ کاربر فعال',
+      'پرونده مشتری نامحدود',
+      'تمام ماژول‌ها + فروش تعدادی و پورسانت پله‌ای',
+      'پشتیبانی اختصاصی و انتقال داده‌های قدیمی',
+    ],
+    is_public: true,
+    is_active: true,
+    sort_order: 3,
+  },
+];
+
+export function setSubscriptionPlansData(data: SubscriptionPlan[]) {
+  subscriptionPlansData = data;
+}
+
+export let subscriptionsData: SubscriptionRecord[] = [];
+export function setSubscriptionsData(data: SubscriptionRecord[]) {
+  subscriptionsData = data;
+}
+
+export let discountCodesData: DiscountCode[] = [];
+export function setDiscountCodesData(data: DiscountCode[]) {
+  discountCodesData = data;
+}
+
+export let paymentTransactionsData: PaymentTransaction[] = [];
+export function setPaymentTransactionsData(data: PaymentTransaction[]) {
+  paymentTransactionsData = data;
+}
+
 export let projectSettingsData: ProjectSettingsState = {
   id: 1,
   ippanel_api: '',
   ippanel_sender: '+983000505',
   ippanel_line_number: '+983000505',
   free_customers_claim_limit: 20,
+  zarinpal_merchant: '',
 };
 
 export function updateProjectSettingsData(patch: Partial<ProjectSettingsState>) {

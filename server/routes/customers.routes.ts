@@ -44,6 +44,7 @@ import {
   matchesTenant,
 } from '../middlewares/auth.middleware.ts';
 import { CustomerContact, Customer } from '../types.ts';
+import { checkCustomerQuota } from '../services/subscription.service.ts';
 import { invalidateDashboardSummaryCache } from './system.routes.ts';
 import { invalidateAnalyticsCache } from './analytics.routes.ts';
 
@@ -1207,11 +1208,26 @@ router.post('/bulk-switch', async (req: Request, res: Response) => {
 });
 
 router.post('/', async (req: Request, res: Response) => {
-  const { userId, personnelId, userName, tenantId } = getRequestUser(req);
+  const { userId, personnelId, userName, tenantId, isSuperAdmin } = getRequestUser(req);
   const payload = req.body;
 
   if (!payload.company_name) {
     return res.status(400).json({ error: 'نام شرکت یا برند الزامی است.' });
+  }
+
+  const effectiveTenantId = isSuperAdmin
+    ? (payload.tenant_id && payload.tenant_id !== 'all' ? payload.tenant_id : tenantId || 'default')
+    : tenantId || 'default';
+
+  if (!isSuperAdmin && effectiveTenantId && effectiveTenantId !== 'all') {
+    const quota = await checkCustomerQuota(String(effectiveTenantId));
+    if (!quota.allowed) {
+      return res.status(403).json({
+        error: 'QUOTA_EXCEEDED',
+        message: `سقف مجاز ثبت پرونده مشتری در پلن فعلی سازمان (${quota.max} پرونده) تکمیل شده است. جهت ثبت مشتری جدید لطفاً پلن اشتراک خود را ارتقا دهید.`,
+        quota,
+      });
+    }
   }
 
   const extractedContacts = extractCustomerContacts(payload, 'temp');
@@ -1274,7 +1290,7 @@ router.post('/', async (req: Request, res: Response) => {
       if (resolved.personnelName) marketerName = resolved.personnelName;
     }
 
-    const targetTenantId = payload.tenant_id || tenantId || 'default';
+    const targetTenantId = effectiveTenantId;
 
     const cleanPayload = cleanCustomerPayloadForDirectus(
       {

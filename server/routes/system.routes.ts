@@ -21,7 +21,7 @@ import {
   tenantSettingsMap,
 } from '../config.ts';
 import { directusFetch, directusFetchAllPages, directusSafeBatchInsert, directusSafeBatchPatch, isDirectusCircuitOpen } from '../directus/client.ts';
-import { getRequestUser, getRequestTenantId, extractFileId, formatAvatarUrl } from '../middlewares/auth.middleware.ts';
+import { getRequestUser, getRequestTenantId, extractFileId, formatAvatarUrl, matchesTenant } from '../middlewares/auth.middleware.ts';
 import {
   invalidateCustomersCache,
   invalidateReportsCache,
@@ -425,6 +425,8 @@ router.get('/api/dashboard/summary', handleDashboardSummary);
 
 // GET /api/project-settings
 router.get('/api/project-settings', async (req: Request, res: Response) => {
+  const { isSuperAdmin } = getRequestUser(req);
+
   if (directusUrl && directusAdminToken) {
     try {
       const resp = await directusFetch('/items/project_settings').catch(() => null);
@@ -436,16 +438,38 @@ router.get('/api/project-settings', async (req: Request, res: Response) => {
       }
     } catch {}
   }
-  res.json(projectSettingsData);
+
+  const zarinpalConfigured = Boolean(
+    (projectSettingsData.zarinpal_merchant && String(projectSettingsData.zarinpal_merchant).trim()) ||
+      (process.env.ZARINPAL_MERCHANT && String(process.env.ZARINPAL_MERCHANT).trim())
+  );
+
+  if (!isSuperAdmin) {
+    // Never expose global API secrets (Zarinpal merchant ID or IPPanel key) to non-super-admins
+    return res.json({
+      ...projectSettingsData,
+      ippanel_api: '',
+      zarinpal_merchant: '',
+      zarinpal_configured: zarinpalConfigured,
+    });
+  }
+
+  res.json({
+    ...projectSettingsData,
+    zarinpal_configured: zarinpalConfigured,
+  });
 });
 
 // PATCH /api/project-settings
 router.patch('/api/project-settings', async (req: Request, res: Response) => {
   const payload = req.body;
-  const { isAdmin } = getRequestUser(req);
+  const { isSuperAdmin } = getRequestUser(req);
 
-  if (!isAdmin) {
-    return res.status(403).json({ error: 'تنها مدیر کل سیستم دسترسی به ویرایش تنظیمات پروژه‌ها و پترن‌های پیامک را دارد.' });
+  if (!isSuperAdmin) {
+    return res.status(403).json({
+      error: 'FORBIDDEN',
+      message: 'تنها سوپر ادمین سامانه دسترسی به ویرایش تنظیمات کلان و درگاه پرداخت را دارد.',
+    });
   }
 
   updateProjectSettingsData(payload);
@@ -471,7 +495,15 @@ router.patch('/api/project-settings', async (req: Request, res: Response) => {
     }
   }
 
-  res.json({ success: true, settings: projectSettingsData });
+  res.json({
+    success: true,
+    settings: {
+      ...projectSettingsData,
+      zarinpal_configured: Boolean(
+        projectSettingsData.zarinpal_merchant || process.env.ZARINPAL_MERCHANT
+      ),
+    },
+  });
 });
 
 // POST /api/project-settings/test-sms
@@ -493,10 +525,18 @@ router.post('/api/project-settings/test-sms', async (req: Request, res: Response
 
 // GET /api/tenant-settings (fetch per-tenant settings including SMS phones & unit sales commission toggle)
 const handleGetTenantSettings = async (req: Request, res: Response) => {
-  const rawTenantId =
+  const reqUser = getRequestUser(req);
+  const requestedRaw =
     (typeof req.query.tenant_id === 'string' && req.query.tenant_id.trim()) ||
+    reqUser.tenantId ||
     getRequestTenantId(req) ||
     'default';
+
+  let rawTenantId = requestedRaw;
+  if (reqUser.isAuthenticated && !reqUser.isSuperAdmin) {
+    const matchedAllowed = reqUser.allowedTenantIds.find((aid) => matchesTenant(aid, requestedRaw));
+    rawTenantId = matchedAllowed || reqUser.tenantId;
+  }
 
   const resolvedNum = rawTenantId !== 'all' ? resolveDirectusTenantId(rawTenantId) : null;
   const targetKey = resolvedNum ? String(resolvedNum) : rawTenantId;
@@ -533,7 +573,13 @@ const handleGetTenantSettings = async (req: Request, res: Response) => {
           });
         }
 
-        const matched = allItems.find(
+        const visibleItems = reqUser.isSuperAdmin
+          ? allItems
+          : allItems.filter((it) =>
+              reqUser.allowedTenantIds.some((aid) => matchesTenant(it.tenant_id, aid))
+            );
+
+        const matched = visibleItems.find(
           (it) =>
             it.tenant_id === targetKey ||
             it.tenant_id === rawTenantId ||
@@ -545,7 +591,7 @@ const handleGetTenantSettings = async (req: Request, res: Response) => {
           tenant_id: targetKey,
           sms_phones: matched ? matched.sms_phones : [],
           enable_unit_sales_commission: matched ? matched.enable_unit_sales_commission : false,
-          items: allItems,
+          items: visibleItems,
         });
       }
     } catch (err: any) {
@@ -554,6 +600,12 @@ const handleGetTenantSettings = async (req: Request, res: Response) => {
   }
 
   for (const [, v] of tenantSettingsMap.entries()) {
+    if (
+      !reqUser.isSuperAdmin &&
+      !reqUser.allowedTenantIds.some((aid) => matchesTenant(String(v.tenant_id), aid))
+    ) {
+      continue;
+    }
     allItems.push({
       id: v.id ?? `ts-${v.tenant_id}`,
       tenant_id: String(v.tenant_id),
@@ -581,11 +633,11 @@ router.get('/tenant-settings', handleGetTenantSettings);
 
 // PATCH / POST /api/tenant-settings
 const handleSaveTenantSettings = async (req: Request, res: Response) => {
-  const { isAuthenticated, isAdmin, userRole } = getRequestUser(req);
-  if (!isAuthenticated || (!isAdmin && userRole !== 'admin')) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated || (!reqUser.isAdmin && reqUser.userRole !== 'admin')) {
     return res.status(403).json({
       error: 'FORBIDDEN',
-      message: 'تنها مدیر سیستم مجاز به ویرایش تنظیمات سازمان است.',
+      message: 'تنها مدیر سازمان مجاز به ویرایش تنظیمات سازمان است.',
     });
   }
 
@@ -594,12 +646,19 @@ const handleSaveTenantSettings = async (req: Request, res: Response) => {
       ? String(req.body.tenant_id).trim()
       : '') ||
     (typeof req.query.tenant_id === 'string' ? req.query.tenant_id.trim() : '') ||
-    getRequestTenantId(req);
+    reqUser.tenantId;
 
   if (!rawTenantId || rawTenantId === 'all') {
     return res.status(400).json({
       error: 'INVALID_TENANT',
       message: 'لطفاً یک سازمان مشخص را برای ذخیره تنظیمات انتخاب کنید.',
+    });
+  }
+
+  if (!reqUser.isSuperAdmin && !reqUser.allowedTenantIds.some((aid) => matchesTenant(aid, rawTenantId))) {
+    return res.status(403).json({
+      error: 'FORBIDDEN_TENANT',
+      message: 'شما مجاز به ویرایش تنظیمات سازمان دیگر نیستید.',
     });
   }
 

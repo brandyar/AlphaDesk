@@ -6,18 +6,22 @@ import {
   personnelData,
   setPersonnelData,
   customersData,
+  tenantsData,
+  tenantMembershipsData,
   DIRECTUS_STAFF_ROLE_ID,
 } from '../config.ts';
 import { directusFetch, directusSafeBatchPatch, isDirectusCircuitOpen } from '../directus/client.ts';
 import { invalidateCustomersCache, updateExpirationFlags } from '../directus/cache.ts';
 import { resolveDirectusTenantId } from '../directus/sync.ts';
 import {
-  getRequestTenantId,
   getRequestUser,
   formatAvatarUrl,
   extractFileId,
   matchesTenant,
+  isSuperAdminPersonnel,
+  resolveUserAllowedTenantIds,
 } from '../middlewares/auth.middleware.ts';
+import { checkPersonnelQuota } from '../services/subscription.service.ts';
 import { invalidateDashboardSummaryCache } from './system.routes.ts';
 import { invalidateAnalyticsCache } from './analytics.routes.ts';
 import { Personnel } from '../types.ts';
@@ -37,20 +41,25 @@ export function enrichPersonnel(p: any): any {
   }
 
   if (!tName) {
-    if (tid === 'default' || tid === '1') tName = 'سازمان مرکزی آلفادسک';
-    else tName = `سازمان / شعبه ${tid}`;
+    const matchedTenant = tenantsData.find((t) => matchesTenant(t.id, tid));
+    if (matchedTenant?.name) {
+      tName = matchedTenant.name;
+    } else if (tid === 'default' || tid === '1') {
+      tName = 'سازمان مرکزی آلفادسک';
+    } else {
+      tName = `سازمان / شعبه ${tid}`;
+    }
   }
 
-  const explicitAllowed = Array.isArray(p.allowed_tenant_ids) && p.allowed_tenant_ids.length > 0
-    ? p.allowed_tenant_ids.map(String)
-    : p.permissions?.allowed_tenant_ids && Array.isArray(p.permissions.allowed_tenant_ids) && p.permissions.allowed_tenant_ids.length > 0
-    ? p.permissions.allowed_tenant_ids.map(String)
-    : null;
-
-  const isAdminRole = String(p.role || '').toLowerCase() === 'admin';
-  const allowed = isAdminRole
+  const isSuperAdmin = isSuperAdminPersonnel(p);
+  const allowed = isSuperAdmin
     ? ['all']
-    : explicitAllowed || [tid];
+    : resolveUserAllowedTenantIds({
+        personnel: p,
+        userId: p.user_id,
+        userEmail: p.email,
+        isSuperAdmin: false,
+      });
 
   const formattedAvatar = formatAvatarUrl(p.avatar) || (typeof p.avatar === 'string' ? p.avatar : '');
 
@@ -78,6 +87,8 @@ export function enrichPersonnel(p: any): any {
     id: String(p.id),
     tenant_id: tid,
     tenant_name: tName,
+    is_super_admin: isSuperAdmin,
+    is_tenant_owner: Boolean(p.is_tenant_owner),
     allowed_tenant_ids: allowed,
     never_expire_customers: neverExpireCustomers,
     permissions: {
@@ -91,7 +102,8 @@ export function enrichPersonnel(p: any): any {
 }
 
 router.get('/', async (req: Request, res: Response) => {
-  const tenantId = getRequestTenantId(req);
+  const reqUser = getRequestUser(req);
+  const tenantId = reqUser.tenantId;
 
   let userAvatarMap: Record<string, string> = {};
   if (directusUrl && !isDirectusCircuitOpen()) {
@@ -182,11 +194,11 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 router.post('/', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به ایجاد همکار جدید است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سازمان مجاز به ایجاد همکار جدید است.' });
   }
 
   const payload = req.body;
@@ -194,9 +206,44 @@ router.post('/', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'نام و نام خانوادگی الزامی است.' });
   }
 
+  // Non-super-admins can never assign super_admin role or create personnel in foreign tenants
+  if (!reqUser.isSuperAdmin && (payload.is_super_admin === true || payload.role === 'super_admin')) {
+    return res.status(403).json({
+      error: 'FORBIDDEN',
+      message: 'شما مجاز به ایجاد کاربر سوپر ادمین نیستید.',
+    });
+  }
+
+  const requestedTenantId = payload.tenant_id ? String(payload.tenant_id).trim() : reqUser.tenantId;
+  let targetTenantId = reqUser.isSuperAdmin
+    ? (requestedTenantId && requestedTenantId !== 'all' ? requestedTenantId : '1')
+    : reqUser.tenantId;
+
+  if (!reqUser.isSuperAdmin && requestedTenantId && requestedTenantId !== 'all') {
+    const allowedMatch = reqUser.allowedTenantIds.find((aid) => matchesTenant(aid, requestedTenantId));
+    if (!allowedMatch) {
+      return res.status(403).json({
+        error: 'FORBIDDEN_TENANT',
+        message: 'شما مجاز به افزودن همکار برای سازمان دیگری نیستید.',
+      });
+    }
+    targetTenantId = allowedMatch;
+  }
+
+  // Enforce plan max_personnel quota (bypass for super admin)
+  if (!reqUser.isSuperAdmin && targetTenantId && targetTenantId !== 'all') {
+    const quota = await checkPersonnelQuota(targetTenantId);
+    if (!quota.allowed) {
+      return res.status(403).json({
+        error: 'QUOTA_EXCEEDED',
+        message: `سقف مجاز پرسنل در پلن فعلی سازمان (${quota.max} نفر) تکمیل شده است. جهت افزودن همکار جدید لطفاً پلن اشتراک خود را ارتقا دهید.`,
+        quota,
+      });
+    }
+  }
+
   const newPId = payload.id || crypto.randomUUID();
   const cleanEmail = payload.email ? String(payload.email).trim().toLowerCase() : '';
-  const targetTenantId = payload.tenant_id || getRequestTenantId(req) || 'default';
   const resolvedTenantNum = resolveDirectusTenantId(targetTenantId);
 
   let createdUserId: string | null = null;
@@ -224,7 +271,7 @@ router.post('/', async (req: Request, res: Response) => {
     } catch {}
   }
 
-  const allowedTenants = Array.isArray(payload.allowed_tenant_ids)
+  const allowedTenants = reqUser.isSuperAdmin && Array.isArray(payload.allowed_tenant_ids)
     ? payload.allowed_tenant_ids
     : [targetTenantId];
 
@@ -308,6 +355,33 @@ router.post('/', async (req: Request, res: Response) => {
           id: String(createdP.data.id),
         });
         personnelData.push(item);
+
+        // Register tenant_memberships entry so multi-tenant membership stays authoritative
+        const membershipRecord = {
+          user_id: item.user_id || item.id,
+          tenant_id: resolvedTenantNum ?? targetTenantId,
+          personnel_id: item.id,
+          role: item.role || 'marketer',
+          is_owner: Boolean(item.is_tenant_owner),
+          status: 'active' as const,
+        };
+        directusFetch('/items/tenant_memberships', {
+          method: 'POST',
+          body: JSON.stringify(membershipRecord),
+        })
+          .then((mRes) => {
+            tenantMembershipsData.push({
+              id: mRes?.data?.id ? String(mRes.data.id) : crypto.randomUUID(),
+              user_id: String(membershipRecord.user_id),
+              tenant_id: String(targetTenantId),
+              personnel_id: String(item.id),
+              role: String(membershipRecord.role),
+              is_owner: membershipRecord.is_owner,
+              status: 'active',
+            });
+          })
+          .catch(() => {});
+
         return res.status(201).json(item);
       }
     } catch (e: any) {
@@ -316,19 +390,61 @@ router.post('/', async (req: Request, res: Response) => {
   }
 
   personnelData.push(newPersonnel);
+  tenantMembershipsData.push({
+    id: crypto.randomUUID(),
+    user_id: String(newPersonnel.user_id || newPersonnel.id),
+    tenant_id: String(targetTenantId),
+    personnel_id: String(newPersonnel.id),
+    role: String(newPersonnel.role || 'marketer'),
+    is_owner: false,
+    status: 'active',
+  });
   res.status(201).json(newPersonnel);
 });
 
 router.patch('/:id', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به ویرایش همکار است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سازمان مجاز به ویرایش همکار است.' });
   }
 
   const { id } = req.params;
   const patch = { ...(req.body || {}) };
+  const idx = personnelData.findIndex((p) => String(p.id) === String(id));
+  const targetExisting = idx !== -1 ? personnelData[idx] : null;
+
+  if (!reqUser.isSuperAdmin) {
+    if (targetExisting && isSuperAdminPersonnel(targetExisting)) {
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'شما مجاز به ویرایش حساب سوپر ادمین نیستید.',
+      });
+    }
+    if (
+      targetExisting &&
+      !reqUser.allowedTenantIds.some((aid) => matchesTenant(targetExisting.tenant_id, aid))
+    ) {
+      return res.status(403).json({
+        error: 'FORBIDDEN_TENANT',
+        message: 'شما فقط مجاز به ویرایش پرسنل سازمان خود هستید.',
+      });
+    }
+    // Strip privilege escalation & cross-tenant reassignment fields
+    delete patch.is_super_admin;
+    delete patch.is_tenant_owner;
+    if (patch.role === 'super_admin') delete patch.role;
+    if (patch.tenant_id && !reqUser.allowedTenantIds.some((aid) => matchesTenant(aid, patch.tenant_id))) {
+      delete patch.tenant_id;
+    }
+    if (patch.allowed_tenant_ids) {
+      delete patch.allowed_tenant_ids;
+    }
+    if (patch.permissions && patch.permissions.allowed_tenant_ids) {
+      delete patch.permissions.allowed_tenant_ids;
+    }
+  }
 
   if (patch.status) {
     patch.active = patch.status !== 'inactive';
@@ -347,8 +463,6 @@ router.patch('/:id', async (req: Request, res: Response) => {
           : patch.permissions?.never_expire_customers
       )
     : undefined;
-
-  const idx = personnelData.findIndex((p) => String(p.id) === String(id));
 
   if (hasNeverExpireUpdate && resolvedNeverExpire !== undefined) {
     patch.never_expire_customers = resolvedNeverExpire;
@@ -595,14 +709,33 @@ async function deletePersonnelFromDirectus(id: string): Promise<{ deleted: boole
 }
 
 router.delete('/:id', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به حذف همکار است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سازمان مجاز به حذف همکار است.' });
   }
 
   const { id } = req.params;
+  const targetExisting = personnelData.find((p) => String(p.id) === String(id));
+  if (!reqUser.isSuperAdmin) {
+    if (targetExisting && (isSuperAdminPersonnel(targetExisting) || targetExisting.is_tenant_owner)) {
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'امکان حذف مالک سازمان یا سوپر ادمین وجود ندارد.',
+      });
+    }
+    if (
+      targetExisting &&
+      !reqUser.allowedTenantIds.some((aid) => matchesTenant(targetExisting.tenant_id, aid))
+    ) {
+      return res.status(403).json({
+        error: 'FORBIDDEN_TENANT',
+        message: 'شما فقط مجاز به حذف پرسنل سازمان خود هستید.',
+      });
+    }
+  }
+
   const result = await deletePersonnelFromDirectus(id);
   if (!result.deleted) {
     return res.status(500).json({
@@ -620,11 +753,11 @@ router.delete('/:id', async (req: Request, res: Response) => {
 });
 
 router.post('/batch-permissions', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به بروزرسانی دسترسی‌ها است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سازمان مجاز به بروزرسانی دسترسی‌ها است.' });
   }
 
   const { personnel_ids, permissions } = req.body;
@@ -632,12 +765,27 @@ router.post('/batch-permissions', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'شناسه‌های همکاران و ماتریس دسترسی الزامی است.' });
   }
 
+  const safePermissions = { ...permissions };
+  if (!reqUser.isSuperAdmin) {
+    delete safePermissions.allowed_tenant_ids;
+    safePermissions.can_manage_tenants = false;
+  }
+
+  let updatedCount = 0;
   for (const pid of personnel_ids) {
     const idx = personnelData.findIndex((p) => String(p.id) === String(pid));
     if (idx !== -1) {
+      const target = personnelData[idx];
+      if (
+        !reqUser.isSuperAdmin &&
+        (isSuperAdminPersonnel(target) ||
+          !reqUser.allowedTenantIds.some((aid) => matchesTenant(target.tenant_id, aid)))
+      ) {
+        continue;
+      }
       personnelData[idx].permissions = {
         ...(personnelData[idx].permissions || { allowed_menus: [] }),
-        ...permissions,
+        ...safePermissions,
       };
     }
 
@@ -645,21 +793,22 @@ router.post('/batch-permissions', async (req: Request, res: Response) => {
       try {
         await directusFetch(`/items/personnel/${encodeURIComponent(pid)}`, {
           method: 'PATCH',
-          body: JSON.stringify({ permissions }),
+          body: JSON.stringify({ permissions: safePermissions }),
         });
       } catch {}
     }
+    updatedCount++;
   }
 
-  res.json({ success: true, updatedCount: personnel_ids.length });
+  res.json({ success: true, updatedCount });
 });
 
 router.post('/batch-delete', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
     return res
       .status(403)
-      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سیستم مجاز به حذف گروهی همکاران است.' });
+      .json({ error: 'FORBIDDEN', message: 'فقط مدیر سازمان مجاز به حذف گروهی همکاران است.' });
   }
 
   const { personnel_ids } = req.body;
@@ -671,6 +820,18 @@ router.post('/batch-delete', async (req: Request, res: Response) => {
   const failedIds: Array<{ id: string; error?: string }> = [];
 
   for (const pid of personnel_ids) {
+    const target = personnelData.find((p) => String(p.id) === String(pid));
+    if (
+      !reqUser.isSuperAdmin &&
+      target &&
+      (isSuperAdminPersonnel(target) ||
+        target.is_tenant_owner ||
+        !reqUser.allowedTenantIds.some((aid) => matchesTenant(target.tenant_id, aid)))
+    ) {
+      failedIds.push({ id: String(pid), error: 'عدم دسترسی به حذف این همکار' });
+      continue;
+    }
+
     const resDel = await deletePersonnelFromDirectus(String(pid));
     if (resDel.deleted) {
       deletedIds.add(String(pid));

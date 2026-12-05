@@ -10,7 +10,8 @@ import {
   EyeOff,
   AlertCircle,
   CheckCircle2,
-  X
+  X,
+  Sparkles,
 } from 'lucide-react';
 import { loginUser, registerUser } from '../api';
 import { AuthResponse } from '../types';
@@ -19,6 +20,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose?: () => void;
   onAuthSuccess: (authData: AuthResponse) => void;
+  onOpenServiceStore?: () => void;
   initialMode?: 'login' | 'register';
   canClose?: boolean;
   isFullScreen?: boolean;
@@ -28,6 +30,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onAuthSuccess,
+  onOpenServiceStore,
   initialMode = 'login',
   canClose = true,
   isFullScreen = false,
@@ -334,6 +337,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
           </button>
         </form>
+
+        {onOpenServiceStore && (
+          <div className="mt-5 pt-4 border-t border-slate-200 dark:border-[#282828] space-y-2.5 text-center">
+            <p className="text-[11px] text-slate-500 dark:text-[#888]">
+              هنوز سازمان اختصاصی خود را در آلفادسک نساخته‌اید؟
+            </p>
+            <button
+              type="button"
+              onClick={onOpenServiceStore}
+              className="w-full h-10 rounded-xl bg-slate-100 hover:bg-emerald-50 dark:bg-[#202020] dark:hover:bg-[#1DB954]/15 border border-slate-200 hover:border-emerald-500/40 dark:border-[#333] dark:hover:border-[#1DB954]/40 text-slate-800 hover:text-emerald-700 dark:text-white dark:hover:text-[#1DB954] font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+              <span>خرید اشتراک و ساخت سازمان جدید</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

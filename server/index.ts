@@ -9,9 +9,19 @@ import {
   updateProjectSettingsData,
 } from './config.ts';
 import { directusFetch, probeDirectusConnection, isDirectusCircuitOpen } from './directus/client.ts';
-import { ensureDirectusTenants, ensureDirectusPersonnel, syncAllCustomersFollowupFromReports, syncDirectusTenantSettings, repairMismatchedCustomerTenants } from './directus/sync.ts';
+import {
+  ensureDirectusTenants,
+  ensureDirectusPersonnel,
+  syncAllCustomersFollowupFromReports,
+  syncDirectusTenantSettings,
+  repairMismatchedCustomerTenants,
+  syncDirectusTenantMemberships,
+  syncDirectusSubscriptionPlans,
+  syncDirectusDiscountCodes,
+} from './directus/sync.ts';
 import { rateLimiter } from './middlewares/rateLimit.middleware.ts';
 import { checkInactivePersonnel } from './middlewares/auth.middleware.ts';
+import { subscriptionGuard } from './middlewares/subscriptionGuard.middleware.ts';
 
 import authRoutes from './routes/auth.routes.ts';
 import personnelRoutes from './routes/personnel.routes.ts';
@@ -28,6 +38,7 @@ import systemRoutes from './routes/system.routes.ts';
 import payrollRoutes from './routes/payroll.routes.ts';
 import payrollAdjustmentsRoutes from './routes/payrollAdjustments.routes.ts';
 import searchRoutes from './routes/search.routes.ts';
+import billingRoutes from './routes/billing.routes.ts';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -49,8 +60,9 @@ app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 app.use(rateLimiter);
 
-// Block inactive personnel from performing any operations
+// Block inactive personnel and enforce tenant subscription status/module gates
 app.use(checkInactivePersonnel);
+app.use(subscriptionGuard);
 
 // Static serve avatars and persistent uploads with zero delay
 const publicAvatarsDir = path.resolve(process.cwd(), 'public/assets/avatars');
@@ -86,6 +98,7 @@ app.use(payrollRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/payroll', payrollRoutes);
 app.use(payrollAdjustmentsRoutes);
+app.use('/api/billing', billingRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/search', searchRoutes);
 
@@ -194,6 +207,9 @@ export async function startServer() {
           ensureDirectusTenants()
             .then(() => syncDirectusTenantSettings())
             .then(() => ensureDirectusPersonnel())
+            .then(() => syncDirectusTenantMemberships())
+            .then(() => syncDirectusSubscriptionPlans())
+            .then(() => syncDirectusDiscountCodes())
             .then(() => repairMismatchedCustomerTenants())
             .then(async () => {
               try {

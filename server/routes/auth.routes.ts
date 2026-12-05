@@ -19,6 +19,10 @@ import {
   formatAvatarUrl,
   getRequestUser,
   getTehranWorkdayKey,
+  registerVerifiedSession,
+  clearAllVerifiedSessions,
+  isSuperAdminPersonnel,
+  resolveUserAllowedTenantIds,
 } from '../middlewares/auth.middleware.ts';
 import { sendIppanelSmsPattern, sendTenantAdminsSmsPattern, getPersonnelFullName } from '../services/sms.service.ts';
 import { enrichPersonnel } from './personnel.routes.ts';
@@ -442,18 +446,41 @@ router.post('/login', async (req: Request, res: Response) => {
         }
 
         // Strict personnel-based role determination: the role defined in the personnel collection is the single source of truth
+        const isSuperAdmin = Boolean(isSuperAdminPersonnel(pItem) || (!pItem && isDirectusAdmin));
         const isAdmin = Boolean(
-          pItem
-            ? (pItem.role === 'admin' || pItem.role === 'sales_manager')
-            : isDirectusAdmin
+          isSuperAdmin ||
+            (pItem
+              ? (pItem.role === 'admin' || pItem.role === 'sales_manager' || pItem.is_tenant_owner === true)
+              : isDirectusAdmin)
         );
-        const appRole = pItem
+        const appRole = isSuperAdmin
+          ? 'super_admin'
+          : pItem
           ? pItem.role
           : (isAdmin ? 'admin' : 'marketer');
+
+        const allowedTenantIds = resolveUserAllowedTenantIds({
+          personnel: pItem,
+          userId: meUser.id,
+          userEmail: meUser.email,
+          isSuperAdmin,
+        });
+
+        registerVerifiedSession(accessToken, {
+          userId: String(meUser.id),
+          personnelId: String(pItem?.id || meUser.id),
+          email: String(meUser.email || ''),
+          roleId,
+          isDirectusAdmin,
+        });
 
         let avatarUrl = formatAvatarUrl(meUser.avatar || pItem?.avatar);
         if (pItem && avatarUrl) {
           pItem.avatar = avatarUrl;
+        }
+        if (pItem) {
+          pItem.is_super_admin = isSuperAdmin;
+          pItem.allowed_tenant_ids = allowedTenantIds;
         }
 
         const fullName =
@@ -486,7 +513,11 @@ router.post('/login', async (req: Request, res: Response) => {
             role_id: roleId,
             avatar: avatarUrl,
             is_admin: isAdmin,
+            is_super_admin: isSuperAdmin,
+            is_tenant_owner: Boolean(pItem?.is_tenant_owner),
             app_role: appRole,
+            tenant_id: pItem?.tenant_id || allowedTenantIds[0] || '1',
+            allowed_tenant_ids: allowedTenantIds,
           },
           personnel_id: pItem?.id,
           personnel: pItem,
@@ -564,21 +595,44 @@ router.post('/login', async (req: Request, res: Response) => {
       found.avatar = fallbackAvatarUrl;
     }
 
+    const enrichedFound = enrichPersonnel(found);
+    const localSuperAdmin = isSuperAdminPersonnel(enrichedFound);
+    const localAllowedTenants = resolveUserAllowedTenantIds({
+      personnel: enrichedFound,
+      userId: enrichedFound.user_id || enrichedFound.id,
+      userEmail: enrichedFound.email,
+      isSuperAdmin: localSuperAdmin,
+    });
+    const localToken = 'local-token-' + enrichedFound.id;
+    registerVerifiedSession(localToken, {
+      userId: String(enrichedFound.user_id || enrichedFound.id),
+      personnelId: String(enrichedFound.id),
+      email: String(enrichedFound.email || ''),
+      roleId: localSuperAdmin ? DIRECTUS_ADMIN_ROLE_ID : DIRECTUS_STAFF_ROLE_ID,
+      isDirectusAdmin: localSuperAdmin,
+    });
+    enrichedFound.is_super_admin = localSuperAdmin;
+    enrichedFound.allowed_tenant_ids = localAllowedTenants;
+
     return res.json({
       success: true,
-      access_token: 'local-token-' + found.id,
+      access_token: localToken,
       workday_key: todayWorkdayKey,
       user: {
-        id: found.id,
-        email: found.email,
-        username: found.username,
-        name: found.name,
-        role_id: found.role === 'admin' ? DIRECTUS_ADMIN_ROLE_ID : DIRECTUS_STAFF_ROLE_ID,
-        avatar: fallbackAvatarUrl || found.avatar,
-        is_admin: found.role === 'admin',
-        app_role: found.role,
+        id: enrichedFound.id,
+        email: enrichedFound.email,
+        username: enrichedFound.username,
+        name: enrichedFound.name,
+        role_id: localSuperAdmin ? DIRECTUS_ADMIN_ROLE_ID : DIRECTUS_STAFF_ROLE_ID,
+        avatar: fallbackAvatarUrl || enrichedFound.avatar,
+        is_admin: localSuperAdmin || enrichedFound.role === 'admin' || enrichedFound.is_tenant_owner === true,
+        is_super_admin: localSuperAdmin,
+        is_tenant_owner: Boolean(enrichedFound.is_tenant_owner),
+        app_role: localSuperAdmin ? 'super_admin' : enrichedFound.role,
+        tenant_id: enrichedFound.tenant_id || localAllowedTenants[0] || '1',
+        allowed_tenant_ids: localAllowedTenants,
       },
-      personnel: found,
+      personnel: enrichedFound,
     });
   }
 
@@ -815,14 +869,44 @@ router.get('/me', async (req: Request, res: Response) => {
     }
   }
 
-  const effectiveIsAdmin = Boolean(
-    pItem
-      ? (pItem.role === 'admin' || pItem.role === 'sales_manager')
-      : isDirectusAdmin
+  const effectiveIsSuperAdmin = Boolean(
+    isSuperAdminPersonnel(pItem) || (!pItem && isDirectusAdmin)
   );
-  const effectiveRole = pItem
+  const effectiveIsAdmin = Boolean(
+    effectiveIsSuperAdmin ||
+      (pItem
+        ? (pItem.role === 'admin' || pItem.role === 'sales_manager' || pItem.is_tenant_owner === true)
+        : isDirectusAdmin)
+  );
+  const effectiveRole = effectiveIsSuperAdmin
+    ? 'super_admin'
+    : pItem
     ? pItem.role
     : (effectiveIsAdmin ? 'admin' : 'marketer');
+
+  const allowedTenantIds = resolveUserAllowedTenantIds({
+    personnel: pItem,
+    userId,
+    userEmail,
+    isSuperAdmin: effectiveIsSuperAdmin,
+  });
+
+  if (pItem) {
+    pItem.is_super_admin = effectiveIsSuperAdmin;
+    pItem.allowed_tenant_ids = allowedTenantIds;
+  }
+
+  const reqAuthHeader = (req.headers['authorization'] as string) || '';
+  const bearerToken = reqAuthHeader.replace(/^Bearer\s+/i, '').trim();
+  if (bearerToken && (userId || pItem?.id)) {
+    registerVerifiedSession(bearerToken, {
+      userId: String(userId || pItem?.user_id || pItem?.id || ''),
+      personnelId: String(pItem?.id || personnelId || userId || ''),
+      email: String(userEmail || pItem?.email || ''),
+      roleId: '',
+      isDirectusAdmin,
+    });
+  }
 
   res.json({
     user: {
@@ -831,7 +915,11 @@ router.get('/me', async (req: Request, res: Response) => {
       email: userEmail || pItem?.email,
       avatar: avatarUrl,
       is_admin: effectiveIsAdmin,
+      is_super_admin: effectiveIsSuperAdmin,
+      is_tenant_owner: Boolean(pItem?.is_tenant_owner),
       app_role: effectiveRole,
+      tenant_id: pItem?.tenant_id || allowedTenantIds[0] || '1',
+      allowed_tenant_ids: allowedTenantIds,
     },
     personnel_id: personnelId || pItem?.id,
     personnel: pItem,
@@ -890,16 +978,17 @@ router.post('/change-password', async (req: Request, res: Response) => {
 });
 
 router.post('/logout-all', async (req: Request, res: Response) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
     return res.status(403).json({
       error: 'FORBIDDEN',
-      message: 'فقط مدیر ارشد سیستم مجاز به خروج همگانی کاربران است.',
+      message: 'فقط سوپر ادمین سامانه مجاز به خروج همگانی کاربران است.',
     });
   }
 
   const revTs = Date.now();
   setGlobalSessionRevocationTimestamp(revTs);
+  clearAllVerifiedSessions();
 
   return res.json({
     success: true,

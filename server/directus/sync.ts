@@ -10,11 +10,14 @@ import {
   customersData,
   reportsData,
   tenantSettingsMap,
+  setTenantMembershipsData,
+  setSubscriptionPlansData,
+  setDiscountCodesData,
 } from '../config.ts';
 import { directusFetch, directusFetchAllPages, fetchAllDirectusItems, directusSafeBatchPatch } from './client.ts';
 import { invalidateCustomersCache } from './cache.ts';
 import { formatAvatarUrl } from '../middlewares/auth.middleware.ts';
-import { Tenant } from '../types.ts';
+import { Tenant, TenantMembership, SubscriptionPlan, DiscountCode } from '../types.ts';
 
 export function resolveDirectusTenantId(rawTenant: any): number | null {
   const validIds = tenantsData
@@ -124,10 +127,45 @@ export function encodeTenantMeta(description: string, phone: string, address: st
   return cleanDesc ? `${cleanDesc}\n<!--alphadesk_meta:${metaJson}-->` : `<!--alphadesk_meta:${metaJson}-->`;
 }
 
+function parseJsonStringArray(val: any): string[] | null {
+  if (val === null || val === undefined) return null;
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v).trim()).filter(Boolean);
+    } catch {
+      return trimmed.split(/[,،\n]+/).map((v) => v.trim()).filter(Boolean);
+    }
+  }
+  return null;
+}
+
+function extractRelationId(val: any): string | null {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'object') {
+    return val.id !== undefined && val.id !== null ? String(val.id) : null;
+  }
+  return String(val);
+}
+
 export function mapDirectusTenant(t: any): Tenant {
   const decoded = decodeTenantMeta(t?.description);
   const nativePhone = typeof t?.phone === 'string' ? t.phone.trim() : '';
   const nativeAddress = typeof t?.address === 'string' ? t.address.trim() : '';
+  const rawMaxPers = t?.max_personnel;
+  const rawMaxCust = t?.max_customers;
+  const maxPersonnel =
+    rawMaxPers !== null && rawMaxPers !== undefined && rawMaxPers !== '' && Number(rawMaxPers) > 0
+      ? Number(rawMaxPers)
+      : null;
+  const maxCustomers =
+    rawMaxCust !== null && rawMaxCust !== undefined && rawMaxCust !== '' && Number(rawMaxCust) > 0
+      ? Number(rawMaxCust)
+      : null;
+
   return {
     id: String(t?.id ?? 'default'),
     name: t?.name || 'سازمان ' + (t?.id ?? ''),
@@ -137,6 +175,18 @@ export function mapDirectusTenant(t: any): Tenant {
     phone: nativePhone || decoded.phone || '',
     address: nativeAddress || decoded.address || '',
     status: t?.status === 'inactive' ? 'inactive' : 'active',
+    owner_user_id: extractRelationId(t?.owner_user_id),
+    plan_id: extractRelationId(t?.plan_id),
+    current_subscription_id: extractRelationId(t?.current_subscription_id),
+    subscription_status: t?.subscription_status || null,
+    subscription_expires_at: t?.subscription_expires_at || null,
+    max_personnel: maxPersonnel,
+    max_customers: maxCustomers,
+    enabled_modules: parseJsonStringArray(t?.enabled_modules),
+    trial_used: Boolean(t?.trial_used),
+    setup_fee_paid: Boolean(t?.setup_fee_paid),
+    setup_fee_paid_at: t?.setup_fee_paid_at || null,
+    suspended_reason: t?.suspended_reason || null,
     date_created: t?.date_created || new Date().toISOString(),
   };
 }
@@ -863,5 +913,130 @@ export async function syncDirectusTenantSettings(): Promise<void> {
     console.warn('Could not sync tenant_settings from Directus:', err.message);
   }
 }
+
+export function mapDirectusSubscriptionPlan(raw: any): SubscriptionPlan {
+  const parseList = (v: any): string[] => {
+    if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
+    if (typeof v === 'string' && v.trim()) {
+      try {
+        const parsed = JSON.parse(v);
+        if (Array.isArray(parsed)) return parsed.map((x) => String(x).trim()).filter(Boolean);
+      } catch {
+        return v.split(/[,،\n]+/).map((x) => x.trim()).filter(Boolean);
+      }
+    }
+    return [];
+  };
+
+  return {
+    id: raw?.id,
+    code: String(raw?.code || `plan-${raw?.id ?? ''}`).trim(),
+    name: String(raw?.name || 'پلن اشتراک').trim(),
+    description: raw?.description ? String(raw.description) : '',
+    price_monthly: Number(raw?.price_monthly) || 0,
+    price_quarterly: Number(raw?.price_quarterly) || 0,
+    price_yearly: Number(raw?.price_yearly) || 0,
+    setup_fee: Math.max(0, Number(raw?.setup_fee) || 0),
+    waive_setup_fee_on_yearly: Boolean(raw?.waive_setup_fee_on_yearly),
+    setup_fee_description: raw?.setup_fee_description ? String(raw.setup_fee_description).trim() : null,
+    is_custom_pricing: Boolean(raw?.is_custom_pricing),
+    custom_price_label: raw?.custom_price_label ? String(raw.custom_price_label).trim() : null,
+    cta_label: raw?.cta_label ? String(raw.cta_label).trim() : null,
+    cta_link: raw?.cta_link ? String(raw.cta_link).trim() : null,
+    trial_days: Number(raw?.trial_days) || 0,
+    max_personnel: Number(raw?.max_personnel) || 5,
+    max_customers:
+      raw?.max_customers !== null && raw?.max_customers !== undefined && raw?.max_customers !== '' && Number(raw?.max_customers) > 0
+        ? Number(raw.max_customers)
+        : null,
+    max_storage_mb:
+      raw?.max_storage_mb !== null && raw?.max_storage_mb !== undefined && raw?.max_storage_mb !== ''
+        ? Number(raw.max_storage_mb)
+        : null,
+    enabled_modules: parseList(raw?.enabled_modules),
+    features_list: parseList(raw?.features_list),
+    is_public: raw?.is_public !== false && raw?.is_public !== 0,
+    is_active: raw?.is_active !== false && raw?.is_active !== 0,
+    sort_order: Number(raw?.sort_order) || 0,
+  };
+}
+
+export async function syncDirectusTenantMemberships(): Promise<void> {
+  if (!directusUrl || !directusAdminToken) return;
+  try {
+    const res = await directusFetch('/items/tenant_memberships?limit=2000&sort=id');
+    if (res && Array.isArray(res.data)) {
+      const mapped: TenantMembership[] = res.data.map((m: any) => ({
+        id: m.id,
+        user_id: extractRelationId(m.user_id) || '',
+        tenant_id: extractDirectusTenantIdString(m.tenant_id),
+        personnel_id: extractRelationId(m.personnel_id),
+        role: String(m.role || 'marketer'),
+        is_owner: Boolean(m.is_owner),
+        status: (m.status || 'active') as 'active' | 'invited' | 'suspended',
+        date_created: m.date_created,
+      }));
+      setTenantMembershipsData(mapped);
+      console.log(`Directus tenant_memberships synchronized (${mapped.length} records).`);
+    }
+  } catch (err: any) {
+    console.warn('Could not sync tenant_memberships from Directus:', err.message);
+  }
+}
+
+export async function syncDirectusSubscriptionPlans(): Promise<void> {
+  if (!directusUrl || !directusAdminToken) return;
+  try {
+    const res = await directusFetch('/items/subscription_plans?limit=200&sort=sort_order,id');
+    if (res && Array.isArray(res.data) && res.data.length > 0) {
+      const mapped = res.data.map((p: any) => mapDirectusSubscriptionPlan(p));
+      setSubscriptionPlansData(mapped);
+      console.log(`Directus subscription_plans synchronized (${mapped.length} plans).`);
+    }
+  } catch (err: any) {
+    console.warn('Could not sync subscription_plans from Directus:', err.message);
+  }
+}
+
+export async function syncDirectusDiscountCodes(): Promise<void> {
+  if (!directusUrl || !directusAdminToken) return;
+  try {
+    const res = await directusFetch('/items/discount_codes?limit=500&sort=-id');
+    if (res && Array.isArray(res.data)) {
+      const mapped: DiscountCode[] = res.data.map((d: any) => {
+        const rawAppliesTo = String(d.applies_to || 'all').trim();
+        const appliesTo =
+          rawAppliesTo === 'subscription_only' || rawAppliesTo === 'setup_fee_only'
+            ? rawAppliesTo
+            : 'all';
+        return {
+          id: d.id,
+          code: String(d.code || '').trim().toUpperCase(),
+          discount_type: d.discount_type === 'fixed' ? 'fixed' : 'percent',
+          value: Number(d.value) || 0,
+          applies_to: appliesTo,
+          max_discount_amount:
+            d.max_discount_amount !== null && d.max_discount_amount !== undefined && d.max_discount_amount !== ''
+              ? Number(d.max_discount_amount)
+              : null,
+          usage_limit:
+            d.usage_limit !== null && d.usage_limit !== undefined && d.usage_limit !== ''
+              ? Number(d.usage_limit)
+              : null,
+          used_count: Number(d.used_count) || 0,
+          valid_from: d.valid_from || null,
+          valid_until: d.valid_until || null,
+          applicable_plan_ids: Array.isArray(d.applicable_plan_ids) ? d.applicable_plan_ids : null,
+          is_active: d.is_active !== false && d.is_active !== 0,
+        };
+      });
+      setDiscountCodesData(mapped);
+      console.log(`Directus discount_codes synchronized (${mapped.length} codes).`);
+    }
+  } catch (err: any) {
+    console.warn('Could not sync discount_codes from Directus:', err.message);
+  }
+}
+
 
 

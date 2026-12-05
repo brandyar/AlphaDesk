@@ -14,8 +14,12 @@ import {
   Users,
   Briefcase,
   PackagePlus,
+  Crown,
+  Calendar,
+  X,
+  RefreshCw,
 } from 'lucide-react';
-import { Tenant, Customer, Personnel } from '../types';
+import { Tenant, Customer, Personnel, SubscriptionPlan, TenantSubscriptionStatus, BillingCycle } from '../types';
 import {
   createTenant,
   updateTenant,
@@ -24,8 +28,10 @@ import {
   updateTenantSettings,
   fetchTenantsStats,
   TenantsStatsResponse,
+  fetchAdminBillingPlans,
+  assignTenantSubscriptionByAdmin,
 } from '../api';
-import { toPersianDigits, isTenantIdMatch } from '../utils';
+import { toPersianDigits, isTenantIdMatch, formatPersianDate } from '../utils';
 
 interface TenantsManagementViewProps {
   tenants: Tenant[];
@@ -63,6 +69,94 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
   // Per-tenant unit sales commission setting map
   const [unitSalesEnabledMap, setUnitSalesEnabledMap] = useState<Record<string, boolean>>({});
   const [togglingTenantId, setTogglingTenantId] = useState<string | null>(null);
+
+  // Super-Admin Manual Subscription Assignment Modal
+  const [billingPlans, setBillingPlans] = useState<SubscriptionPlan[]>([]);
+  const [subModalTenant, setSubModalTenant] = useState<Tenant | null>(null);
+  const [savingSub, setSavingSub] = useState(false);
+  const [subForm, setSubForm] = useState<{
+    plan_id: string;
+    billing_cycle: BillingCycle;
+    duration_days: number;
+    subscription_status: TenantSubscriptionStatus;
+    max_personnel: number;
+    max_customers: number;
+    suspended_reason: string;
+    setup_fee_paid: boolean;
+  }>({
+    plan_id: '',
+    billing_cycle: 'monthly',
+    duration_days: 30,
+    subscription_status: 'active',
+    max_personnel: 10,
+    max_customers: 2000,
+    suspended_reason: '',
+    setup_fee_paid: true,
+  });
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetchAdminBillingPlans()
+      .then((res) => setBillingPlans(Array.isArray(res) ? res : []))
+      .catch(() => {});
+  }, [isAdmin]);
+
+  const openSubscriptionModal = (t: Tenant) => {
+    const matchedPlan =
+      billingPlans.find((p) => String(p.id) === String(t.plan_id)) || billingPlans[0];
+    setSubForm({
+      plan_id: matchedPlan ? String(matchedPlan.id) : String(t.plan_id || ''),
+      billing_cycle: 'monthly',
+      duration_days: 30,
+      subscription_status: (t.subscription_status || 'active') as TenantSubscriptionStatus,
+      max_personnel: Number(t.max_personnel ?? matchedPlan?.max_personnel ?? 10),
+      max_customers: Number(t.max_customers ?? matchedPlan?.max_customers ?? 2000),
+      suspended_reason: t.suspended_reason || '',
+      setup_fee_paid: Boolean(t.setup_fee_paid),
+    });
+    setSubModalTenant(t);
+  };
+
+  const handleSaveSubscription = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subModalTenant) return;
+    setSavingSub(true);
+    try {
+      await assignTenantSubscriptionByAdmin(String(subModalTenant.id), {
+        plan_id: subForm.plan_id || undefined,
+        billing_cycle: subForm.billing_cycle,
+        duration_days: Number(subForm.duration_days) || 30,
+        status_override: subForm.subscription_status,
+        max_personnel: Number(subForm.max_personnel) || 0,
+        max_customers: Number(subForm.max_customers) || 0,
+        suspended_reason: subForm.subscription_status === 'suspended' ? subForm.suspended_reason.trim() : '',
+        setup_fee_paid: subForm.setup_fee_paid,
+      });
+      showToast(`اشتراک سازمان «${subModalTenant.name}» با موفقیت به‌روزرسانی شد.`, 'success');
+      setSubModalTenant(null);
+      await onRefreshTenants();
+      await loadStats();
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در به‌روزرسانی اشتراک سازمان', 'error');
+    } finally {
+      setSavingSub(false);
+    }
+  };
+
+  const getSubStatusBadge = (st?: TenantSubscriptionStatus) => {
+    switch (st) {
+      case 'trialing':
+        return { label: 'آزمایشی', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30' };
+      case 'grace_period':
+        return { label: 'دوره تنفس', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' };
+      case 'expired':
+        return { label: 'منقضی‌شده', cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30' };
+      case 'suspended':
+        return { label: 'تعلیق اشتراک', cls: 'bg-red-600/20 text-red-700 dark:text-red-400 border-red-500/40' };
+      default:
+        return { label: 'اشتراک فعال', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' };
+    }
+  };
 
   const loadStats = useCallback(async () => {
     setLoadingStats(true);
@@ -578,19 +672,51 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
                       </span>
                     </div>
 
-                    {/* Per-organization accurate counts */}
-                    {tenantMetrics && (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/40 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                          <Users className="w-3 h-3" />
-                          <span>{toPersianDigits(tenantMetrics.customers_count.toLocaleString('en-US'))} مشتری</span>
+                    {/* Per-organization accurate counts & subscription info */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {tenantMetrics && (
+                        <>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/40 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                            <Users className="w-3 h-3" />
+                            <span>
+                              {toPersianDigits(tenantMetrics.customers_count.toLocaleString('en-US'))}
+                              {t.max_customers ? ` / ${toPersianDigits(Number(t.max_customers).toLocaleString('en-US'))}` : ''} مشتری
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                            <Briefcase className="w-3 h-3" />
+                            <span>
+                              {toPersianDigits(tenantMetrics.personnel_count.toLocaleString('en-US'))}
+                              {t.max_personnel ? ` / ${toPersianDigits(Number(t.max_personnel).toLocaleString('en-US'))}` : ''} پرسنل
+                            </span>
+                          </span>
+                        </>
+                      )}
+                      {(() => {
+                        const sb = getSubStatusBadge(t.subscription_status);
+                        return (
+                          <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${sb.cls}`}>
+                            <Crown className="w-3 h-3" />
+                            <span>{sb.label}</span>
+                          </span>
+                        );
+                      })()}
+                      {t.subscription_expires_at && (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#222] border border-slate-200 dark:border-[#333] text-[10px] font-medium text-slate-600 dark:text-[#aaa]">
+                          <Calendar className="w-3 h-3" />
+                          <span>انقضا: {formatPersianDate(t.subscription_expires_at)}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                          <Briefcase className="w-3 h-3" />
-                          <span>{toPersianDigits(tenantMetrics.personnel_count.toLocaleString('en-US'))} پرسنل</span>
-                        </span>
-                      </div>
-                    )}
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${
+                          t.setup_fee_paid
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#1DB954] border-emerald-500/25'
+                            : 'bg-slate-100 dark:bg-[#222] text-slate-500 dark:text-[#999] border-slate-200 dark:border-[#333]'
+                        }`}
+                      >
+                        <span>{t.setup_fee_paid ? 'راه‌اندازی تسویه‌شده' : 'راه‌اندازی تسویه‌نشده'}</span>
+                      </span>
+                    </div>
 
                     <div className="space-y-1.5 text-xs text-slate-600 dark:text-[#A7A7A7] pt-2 border-t border-slate-200 dark:border-[#252525]">
                       {t.phone ? (
@@ -704,6 +830,15 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
                           <>
                             <button
                               type="button"
+                              onClick={() => openSubscriptionModal(t)}
+                              className="px-2.5 py-1.5 rounded-xl text-amber-700 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                              title="مدیریت پلن و اشتراک سازمان"
+                            >
+                              <Crown className="w-3.5 h-3.5" />
+                              <span>اشتراک</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleOpenEdit(t)}
                               className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-[#888] dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] dark:hover:bg-[#282828] border border-slate-200 dark:border-[#2e2e2e] transition-colors cursor-pointer"
                               title="ویرایش مشخصات"
@@ -741,6 +876,186 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Super-Admin Manual Subscription Assignment Modal */}
+      {subModalTenant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-lg bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#2e2e2e] rounded-2xl shadow-2xl overflow-hidden text-right">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#282828] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                    مدیریت اشتراک سازمان
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-[#888]">{subModalTenant.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubModalTenant(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#252525] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSubscription} className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">پلن اشتراک</label>
+                  <select
+                    value={subForm.plan_id}
+                    onChange={(e) => {
+                      const nextPlan = billingPlans.find((p) => String(p.id) === e.target.value);
+                      setSubForm((prev) => ({
+                        ...prev,
+                        plan_id: e.target.value,
+                        max_personnel: nextPlan ? Number(nextPlan.max_personnel) : prev.max_personnel,
+                        max_customers: nextPlan ? Number(nextPlan.max_customers) : prev.max_customers,
+                      }));
+                    }}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white"
+                  >
+                    {billingPlans.length === 0 && <option value="">پلن پیش‌فرض</option>}
+                    {billingPlans.map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">وضعیت اشتراک</label>
+                  <select
+                    value={subForm.subscription_status}
+                    onChange={(e) =>
+                      setSubForm((prev) => ({
+                        ...prev,
+                        subscription_status: e.target.value as TenantSubscriptionStatus,
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white"
+                  >
+                    <option value="active">فعال (Active)</option>
+                    <option value="trialing">آزمایشی (Trialing)</option>
+                    <option value="grace_period">دوره تنفس (Grace Period)</option>
+                    <option value="expired">منقضی‌شده (فقط خواندنی)</option>
+                    <option value="suspended">تعلیق کامل (Suspended)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">دوره صورت‌حساب</label>
+                  <select
+                    value={subForm.billing_cycle}
+                    onChange={(e) => {
+                      const cycle = e.target.value as BillingCycle;
+                      const defaultDays =
+                        cycle === 'yearly' ? 365 : cycle === 'quarterly' ? 90 : cycle === 'trial' ? 14 : 30;
+                      setSubForm((prev) => ({ ...prev, billing_cycle: cycle, duration_days: defaultDays }));
+                    }}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white"
+                  >
+                    <option value="monthly">ماهانه (۳۰ روز)</option>
+                    <option value="quarterly">فصلی (۹۰ روز)</option>
+                    <option value="yearly">سالانه (۳۶۵ روز)</option>
+                    <option value="trial">آزمایشی (۱۴ روز)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">مدت اعتبار (روز)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={subForm.duration_days}
+                    onChange={(e) => setSubForm((prev) => ({ ...prev, duration_days: Number(e.target.value) }))}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono"
+                    dir="ltr"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">سقف پرسنل (۰ = نامحدود)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={subForm.max_personnel}
+                    onChange={(e) => setSubForm((prev) => ({ ...prev, max_personnel: Number(e.target.value) }))}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono"
+                    dir="ltr"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">سقف مشتریان (۰ = نامحدود)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={subForm.max_customers}
+                    onChange={(e) => setSubForm((prev) => ({ ...prev, max_customers: Number(e.target.value) }))}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2C2C2C] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={subForm.setup_fee_paid}
+                  onChange={(e) => setSubForm((prev) => ({ ...prev, setup_fee_paid: e.target.checked }))}
+                  className="accent-[#1DB954] mt-0.5"
+                />
+                <div>
+                  <div className="font-bold text-slate-800 dark:text-white">
+                    هزینه راه‌اندازی تسویه یا معاف شده است (setup_fee_paid)
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-[#888] mt-0.5">
+                    در صورت فعال بودن این گزینه، در تمدیدها و ارتقاهای بعدی این سازمان دیگر هزینه راه‌اندازی دریافت نخواهد شد.
+                  </div>
+                </div>
+              </label>
+
+              {subForm.subscription_status === 'suspended' && (
+                <div>
+                  <label className="block font-semibold text-rose-600 dark:text-rose-400 mb-1">علت تعلیق سازمان</label>
+                  <input
+                    type="text"
+                    value={subForm.suspended_reason}
+                    onChange={(e) => setSubForm((prev) => ({ ...prev, suspended_reason: e.target.value }))}
+                    placeholder="مثلاً: عدم تسویه صورت‌حساب"
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-rose-300 dark:border-rose-700/60 text-slate-900 dark:text-white"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#282828]">
+                <button
+                  type="button"
+                  onClick={() => setSubModalTenant(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#222] text-slate-700 dark:text-white font-semibold cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSub}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {savingSub ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  <span>اعمال اشتراک</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

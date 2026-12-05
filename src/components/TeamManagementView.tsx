@@ -91,6 +91,7 @@ import {
   isPersonnelActive,
   isPersonnelNeverExpiring,
   isCustomerNeverExpiring,
+  isSuperAdminUser,
 } from '../utils';
 import {
   fetchLeaveRequests,
@@ -1078,13 +1079,10 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     }
   };
 
-  // Determine if current user is Central Organization Admin
+  // Determine if current user is Platform Super Admin (only super admin edits global project_settings)
   const isCentralOrgAdmin = useMemo(() => {
-    if (!isAdmin && currentPersonnel?.role !== 'admin') return false;
-    const activeT = String(activeTenantId || 'default').toLowerCase();
-    const userT = String(currentPersonnel?.tenant_id || 'default').toLowerCase();
-    return activeT === 'default' || activeT === '1' || activeT === 'all' || userT === 'default' || userT === '1';
-  }, [isAdmin, currentPersonnel, activeTenantId]);
+    return isSuperAdminUser(currentPersonnel, null);
+  }, [currentPersonnel]);
 
   // SMS Settings State & Handlers
   const [projectSettings, setProjectSettings] = useState<ProjectSettings>({});

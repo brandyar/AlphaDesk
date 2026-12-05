@@ -24,6 +24,13 @@ import {
   PayrollAdjustment,
   PayrollCalculateResponse,
   DeepSearchResponse,
+  SubscriptionPlan,
+  DiscountCode,
+  PaymentTransaction,
+  TenantSubscriptionSummary,
+  BillingCycle,
+  DiscountAppliesTo,
+  TenantSubscriptionStatus,
 } from './types';
 
 
@@ -127,18 +134,84 @@ function clearStoredCheckinDay() {
   } catch {}
 }
 
+function isSuperAdminContext(
+  p?: Personnel | null,
+  u?: AuthUser | null
+): boolean {
+  if (p?.is_super_admin === true || u?.is_super_admin === true) return true;
+  if (
+    String(p?.role || '').toLowerCase() === 'super_admin' ||
+    String(u?.app_role || '').toLowerCase() === 'super_admin'
+  ) {
+    return true;
+  }
+  const email = String(p?.email || u?.email || '').toLowerCase().trim();
+  const username = String(p?.username || u?.username || '').toLowerCase().trim();
+  const pid = String(p?.id || u?.id || '').trim();
+  return email.includes('kiani') || username === 'kiani' || pid === 'p-1';
+}
+
 function enforceAuthRole() {
   if (!currentAuthUser) return;
+  const isSuper = isSuperAdminContext(currentPersonnelContext, currentAuthUser);
+  currentAuthUser.is_super_admin = isSuper;
+  if (isSuper) {
+    currentAuthUser.is_admin = true;
+    currentAuthUser.app_role = 'super_admin';
+    return;
+  }
   if (currentPersonnelContext && currentPersonnelContext.role) {
-    currentAuthUser.is_admin = currentPersonnelContext.role === 'admin';
+    currentAuthUser.is_admin =
+      currentPersonnelContext.role === 'admin' || currentPersonnelContext.is_tenant_owner === true;
     currentAuthUser.app_role = currentPersonnelContext.role;
-  } else if (currentAuthUser.email) {
-    const isKiani = currentAuthUser.email.toLowerCase().includes('kiani');
-    currentAuthUser.is_admin = isKiani;
-    currentAuthUser.app_role = isKiani ? 'admin' : 'marketer';
+    currentAuthUser.is_tenant_owner = Boolean(currentPersonnelContext.is_tenant_owner);
+    if (Array.isArray(currentPersonnelContext.allowed_tenant_ids)) {
+      currentAuthUser.allowed_tenant_ids = currentPersonnelContext.allowed_tenant_ids;
+    }
   } else {
-    currentAuthUser.is_admin = false;
-    currentAuthUser.app_role = 'marketer';
+    currentAuthUser.is_admin = Boolean(currentAuthUser.is_admin);
+    currentAuthUser.app_role = currentAuthUser.app_role || (currentAuthUser.is_admin ? 'admin' : 'marketer');
+  }
+}
+
+function pinTenantForNonSuperAdmin(pTenant?: string | null, pTenantName?: string | null) {
+  const isSuper = isSuperAdminContext(currentPersonnelContext, currentAuthUser);
+  if (isSuper) return;
+
+  const allowedIds: string[] = [];
+  if (Array.isArray(currentAuthUser?.allowed_tenant_ids)) {
+    for (const id of currentAuthUser.allowed_tenant_ids) {
+      if (id && id !== 'all') allowedIds.push(String(id));
+    }
+  }
+  if (Array.isArray(currentPersonnelContext?.allowed_tenant_ids)) {
+    for (const id of currentPersonnelContext.allowed_tenant_ids) {
+      if (id && id !== 'all' && !allowedIds.includes(String(id))) allowedIds.push(String(id));
+    }
+  }
+  if (pTenant && pTenant !== 'all' && !allowedIds.includes(String(pTenant))) {
+    allowedIds.unshift(String(pTenant));
+  }
+
+  // Never allow 'all' or an unauthorized tenant for non-super-admins (even org admins!)
+  if (
+    !currentTenantId ||
+    currentTenantId === 'all' ||
+    (allowedIds.length > 0 && !allowedIds.includes(String(currentTenantId)))
+  ) {
+    const fallbackTenant = allowedIds[0] || (pTenant ? String(pTenant) : '');
+    if (fallbackTenant) {
+      currentTenantId = fallbackTenant;
+      if (pTenantName) {
+        currentTenantName = String(pTenantName);
+        try {
+          localStorage.setItem(TENANT_NAME_STORAGE_KEY, currentTenantName);
+        } catch {}
+      }
+      try {
+        localStorage.setItem(TENANT_STORAGE_KEY, currentTenantId);
+      } catch {}
+    }
   }
 }
 
@@ -156,23 +229,7 @@ try {
 
     const pTenant = parsed.personnel?.tenant_id || parsed.user?.tenant_id;
     const pTenantName = parsed.personnel?.tenant_name || parsed.user?.tenant_name;
-    const isAdminSession = Boolean(
-      currentPersonnelContext
-        ? currentPersonnelContext.role === 'admin'
-        : currentAuthUser?.is_admin
-    );
-    if (!isAdminSession && pTenant) {
-      currentTenantId = String(pTenant);
-      if (pTenantName) {
-        currentTenantName = String(pTenantName);
-        try {
-          localStorage.setItem(TENANT_NAME_STORAGE_KEY, currentTenantName);
-        } catch {}
-      }
-      try {
-        localStorage.setItem(TENANT_STORAGE_KEY, currentTenantId);
-      } catch {}
-    }
+    pinTenantForNonSuperAdmin(pTenant, pTenantName);
   }
 } catch {}
 
@@ -200,19 +257,7 @@ export function setActiveTenantId(id: string, name?: string) {
 export function setApiPersonnelContext(p: Personnel | null) {
   currentPersonnelContext = p;
   enforceAuthRole();
-  const isAdminCtx = Boolean(p ? p.role === 'admin' : currentAuthUser?.is_admin);
-  if (!isAdminCtx && p?.tenant_id) {
-    currentTenantId = String(p.tenant_id);
-    if (p.tenant_name) {
-      currentTenantName = String(p.tenant_name);
-      try {
-        localStorage.setItem(TENANT_NAME_STORAGE_KEY, currentTenantName);
-      } catch {}
-    }
-    try {
-      localStorage.setItem(TENANT_STORAGE_KEY, currentTenantId);
-    } catch {}
-  }
+  pinTenantForNonSuperAdmin(p?.tenant_id, p?.tenant_name);
 }
 
 export function getApiPersonnelContext(): Personnel | null {
@@ -251,23 +296,7 @@ export function saveAuthSession(
 
   const pTenant = data.personnel?.tenant_id || data.user?.tenant_id;
   const pTenantName = data.personnel?.tenant_name || data.user?.tenant_name;
-  const isAdminCtx = Boolean(
-    currentPersonnelContext
-      ? currentPersonnelContext.role === 'admin'
-      : currentAuthUser?.is_admin
-  );
-  if (!isAdminCtx && pTenant) {
-    currentTenantId = String(pTenant);
-    if (pTenantName) {
-      currentTenantName = String(pTenantName);
-      try {
-        localStorage.setItem(TENANT_NAME_STORAGE_KEY, currentTenantName);
-      } catch {}
-    }
-    try {
-      localStorage.setItem(TENANT_STORAGE_KEY, currentTenantId);
-    } catch {}
-  }
+  pinTenantForNonSuperAdmin(pTenant, pTenantName);
 
   const sessionToSave = {
     ...data,
@@ -1844,3 +1873,254 @@ export async function fetchDeepSearch(params: {
   });
   return handleResponse<DeepSearchResponse>(res, 'خطا در اجرای جستجوی عمیق سرور');
 }
+
+// ---------------------------------------------------------------------------
+// SaaS Billing, Plans, Zarinpal Checkout & Subscription APIs
+// ---------------------------------------------------------------------------
+export async function fetchBillingPlans(): Promise<SubscriptionPlan[]> {
+  const res = await fetch(`${BASE_URL}/billing/plans`, {
+    headers: getBffHeaders(),
+  });
+  return handleResponse<SubscriptionPlan[]>(res, 'خطا در دریافت لیست پلن‌های اشتراک');
+}
+
+export async function checkTenantSlugAvailability(
+  slug: string
+): Promise<{ available: boolean; normalized: string; message?: string }> {
+  const res = await fetch(
+    `${BASE_URL}/billing/check-slug?slug=${encodeURIComponent(slug)}`,
+    { headers: getBffHeaders() }
+  );
+  return handleResponse(res, 'خطا در بررسی شناسه سازمان');
+}
+
+export async function validateBillingDiscountCode(payload: {
+  code: string;
+  plan_id: string;
+  billing_cycle: BillingCycle;
+  transaction_type?: 'new_tenant' | 'renewal' | 'upgrade';
+  tenant_id?: string;
+}): Promise<{
+  valid: boolean;
+  code?: string;
+  discount_type?: 'percent' | 'fixed' | null;
+  value?: number;
+  applies_to?: DiscountAppliesTo;
+  subscription_amount?: number;
+  setup_fee_amount?: number;
+  raw_setup_fee?: number;
+  setup_fee_waived_on_yearly?: boolean;
+  setup_fee_already_paid?: boolean;
+  setup_fee_waived_on_trial?: boolean;
+  base_amount: number;
+  discount_amount: number;
+  final_amount: number;
+  error?: string;
+}> {
+  const res = await fetch(`${BASE_URL}/billing/validate-discount`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res, 'کد تخفیف معتبر نیست');
+}
+
+export interface BillingCheckoutPayload {
+  transaction_type: 'new_tenant' | 'renewal' | 'upgrade';
+  plan_id: string;
+  billing_cycle: BillingCycle;
+  discount_code?: string;
+  tenant_id?: string;
+  company_name?: string;
+  slug?: string;
+  company_phone?: string;
+  company_address?: string;
+  buyer_name?: string;
+  buyer_email?: string;
+  buyer_phone?: string;
+  buyer_password?: string;
+  buyer_username?: string;
+}
+
+export interface BillingCheckoutResponse {
+  success: boolean;
+  instant: boolean;
+  order_code: string;
+  authority?: string;
+  payment_url?: string;
+  subscription_amount?: number;
+  setup_fee_amount?: number;
+  base_amount?: number;
+  discount_amount?: number;
+  final_amount?: number;
+  status?: string;
+  provisioning_status?: string;
+  tenant?: Tenant;
+  message?: string;
+}
+
+export async function initiateBillingCheckout(
+  payload: BillingCheckoutPayload
+): Promise<BillingCheckoutResponse> {
+  const res = await fetch(`${BASE_URL}/billing/checkout`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<BillingCheckoutResponse>(res, 'خطا در ثبت سفارش و اتصال به درگاه پرداخت');
+}
+
+export interface BillingOrderStatusResponse {
+  order_code: string;
+  transaction_type: 'new_tenant' | 'renewal' | 'upgrade';
+  status: string;
+  provisioning_status: string;
+  ref_id?: string | null;
+  subscription_amount?: number;
+  setup_fee_amount?: number;
+  discount_amount?: number;
+  final_amount: number;
+  plan_name?: string;
+  billing_cycle?: BillingCycle;
+  tenant_name?: string;
+  tenant_slug?: string;
+  expires_at?: string | null;
+  paid_at?: string | null;
+}
+
+export async function fetchBillingOrderStatus(
+  orderCode: string
+): Promise<BillingOrderStatusResponse> {
+  const res = await fetch(
+    `${BASE_URL}/billing/order-status?order=${encodeURIComponent(orderCode)}`,
+    { headers: getBffHeaders() }
+  );
+  return handleResponse<BillingOrderStatusResponse>(res, 'خطا در استعلام وضعیت سفارش');
+}
+
+export async function fetchMySubscription(
+  tenantId?: string
+): Promise<TenantSubscriptionSummary> {
+  const q = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : '';
+  const res = await fetch(`${BASE_URL}/billing/my-subscription${q}`, {
+    headers: getBffHeaders(),
+  });
+  return handleResponse<TenantSubscriptionSummary>(res, 'خطا در دریافت وضعیت اشتراک سازمان');
+}
+
+// --- Super Admin SaaS APIs ---
+export async function fetchAdminBillingPlans(): Promise<SubscriptionPlan[]> {
+  const res = await fetch(`${BASE_URL}/billing/admin/plans`, { headers: getBffHeaders() });
+  return handleResponse<SubscriptionPlan[]>(res, 'خطا در دریافت لیست پلن‌ها');
+}
+
+export async function createAdminBillingPlan(
+  payload: Partial<SubscriptionPlan>
+): Promise<SubscriptionPlan> {
+  const res = await fetch(`${BASE_URL}/billing/admin/plans`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<SubscriptionPlan>(res, 'خطا در ایجاد پلن اشتراک');
+}
+
+export async function updateAdminBillingPlan(
+  id: string,
+  patch: Partial<SubscriptionPlan>
+): Promise<SubscriptionPlan> {
+  const res = await fetch(`${BASE_URL}/billing/admin/plans/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(patch),
+  });
+  return handleResponse<SubscriptionPlan>(res, 'خطا در ویرایش پلن اشتراک');
+}
+
+export async function deleteAdminBillingPlan(id: string): Promise<{ success: boolean }> {
+  const res = await fetch(`${BASE_URL}/billing/admin/plans/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: getBffHeaders(),
+  });
+  return handleResponse(res, 'خطا در حذف پلن اشتراک');
+}
+
+export async function fetchAdminDiscountCodes(): Promise<DiscountCode[]> {
+  const res = await fetch(`${BASE_URL}/billing/admin/discounts`, { headers: getBffHeaders() });
+  return handleResponse<DiscountCode[]>(res, 'خطا در دریافت کدهای تخفیف');
+}
+
+export async function createAdminDiscountCode(
+  payload: Partial<DiscountCode>
+): Promise<DiscountCode> {
+  const res = await fetch(`${BASE_URL}/billing/admin/discounts`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<DiscountCode>(res, 'خطا در ایجاد کد تخفیف');
+}
+
+export async function updateAdminDiscountCode(
+  id: string,
+  patch: Partial<DiscountCode>
+): Promise<DiscountCode> {
+  const res = await fetch(`${BASE_URL}/billing/admin/discounts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(patch),
+  });
+  return handleResponse<DiscountCode>(res, 'خطا در ویرایش کد تخفیف');
+}
+
+export async function deleteAdminDiscountCode(id: string): Promise<{ success: boolean }> {
+  const res = await fetch(`${BASE_URL}/billing/admin/discounts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: getBffHeaders(),
+  });
+  return handleResponse(res, 'خطا در حذف کد تخفیف');
+}
+
+export async function fetchAdminPaymentTransactions(): Promise<PaymentTransaction[]> {
+  const res = await fetch(`${BASE_URL}/billing/admin/transactions`, { headers: getBffHeaders() });
+  return handleResponse<PaymentTransaction[]>(res, 'خطا در دریافت لیست تراکنش‌ها');
+}
+
+export async function retryAdminTransactionProvision(
+  txId: string
+): Promise<{ success: boolean; transaction: PaymentTransaction; tenant?: Tenant }> {
+  const res = await fetch(
+    `${BASE_URL}/billing/admin/transactions/${encodeURIComponent(txId)}/retry-provision`,
+    {
+      method: 'POST',
+      headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    }
+  );
+  return handleResponse(res, 'خطا در اجرای مجدد فعال‌سازی سفارش');
+}
+
+export async function assignTenantSubscriptionByAdmin(
+  tenantId: string,
+  payload: {
+    plan_id?: string | null;
+    billing_cycle?: BillingCycle;
+    duration_days?: number;
+    status_override?: TenantSubscriptionStatus;
+    max_personnel?: number | null;
+    max_customers?: number | null;
+    enabled_modules?: string[] | null;
+    suspended_reason?: string | null;
+    setup_fee_paid?: boolean;
+  }
+): Promise<{ success: boolean; tenant: Tenant }> {
+  const res = await fetch(
+    `${BASE_URL}/billing/admin/tenants/${encodeURIComponent(tenantId)}/assign-subscription`,
+    {
+      method: 'POST',
+      headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse(res, 'خطا در بروزرسانی اشتراک سازمان');
+}
+

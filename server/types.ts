@@ -197,9 +197,11 @@ export interface Personnel {
   tenant_id?: string;
   tenant_name?: string;
   allowed_tenant_ids?: string[];
+  is_super_admin?: boolean;
+  is_tenant_owner?: boolean;
   name: string;
   username?: string;
-  role: 'admin' | 'sales_manager' | 'marketer' | 'office_staff' | 'remote_task' | 'operator' | 'finance' | 'custom' | string;
+  role: 'super_admin' | 'admin' | 'sales_manager' | 'marketer' | 'office_staff' | 'remote_task' | 'operator' | 'finance' | 'custom' | string;
   email: string;
   phone: string;
   phones?: Array<string | PersonnelContactNumber>;
@@ -225,6 +227,7 @@ export interface ProjectSettingsState {
   ippanel_sender?: string;
   ippanel_line_number?: string;
   free_customers_claim_limit?: number;
+  zarinpal_merchant?: string;
 
   login_pattern?: string;
   login_pattern_text?: string;
@@ -250,6 +253,16 @@ export interface ProjectSettingsState {
   lower_addvance_accept_text?: string;
 }
 
+export type TenantSubscriptionStatus =
+  | 'trialing'
+  | 'active'
+  | 'grace_period'
+  | 'expired'
+  | 'suspended';
+
+export type BillingCycle = 'monthly' | 'quarterly' | 'yearly' | 'trial' | 'custom';
+export type DiscountAppliesTo = 'all' | 'subscription_only' | 'setup_fee_only';
+
 export interface Tenant {
   id: string;
   name: string;
@@ -259,7 +272,126 @@ export interface Tenant {
   address?: string;
   description?: string;
   status: 'active' | 'inactive';
+  owner_user_id?: string | null;
+  plan_id?: string | number | null;
+  current_subscription_id?: string | null;
+  subscription_status?: TenantSubscriptionStatus | null;
+  subscription_expires_at?: string | null;
+  max_personnel?: number | null;
+  max_customers?: number | null;
+  enabled_modules?: string[] | null;
+  trial_used?: boolean;
+  setup_fee_paid?: boolean;
+  setup_fee_paid_at?: string | null;
+  suspended_reason?: string | null;
   date_created: string;
+}
+
+export interface TenantMembership {
+  id: string | number;
+  user_id: string;
+  tenant_id: string;
+  personnel_id?: string | null;
+  role: string;
+  is_owner?: boolean;
+  status: 'active' | 'invited' | 'suspended';
+  date_created?: string;
+}
+
+export interface SubscriptionPlan {
+  id: string | number;
+  code: string;
+  name: string;
+  description?: string;
+  price_monthly: number;
+  price_quarterly: number;
+  price_yearly: number;
+  setup_fee: number;
+  waive_setup_fee_on_yearly?: boolean;
+  setup_fee_description?: string | null;
+  is_custom_pricing?: boolean;
+  custom_price_label?: string | null;
+  cta_label?: string | null;
+  cta_link?: string | null;
+  trial_days: number;
+  max_personnel: number;
+  max_customers: number | null;
+  max_storage_mb?: number | null;
+  enabled_modules: string[];
+  features_list: string[];
+  is_public: boolean;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  tenant_id: string | number;
+  plan_id: string | number;
+  billing_cycle: BillingCycle;
+  status: 'trialing' | 'active' | 'grace_period' | 'expired' | 'cancelled' | 'upgraded';
+  starts_at: string;
+  expires_at: string;
+  grace_ends_at?: string | null;
+  snapshot_limits?: {
+    plan_code?: string;
+    plan_name?: string;
+    max_personnel?: number | null;
+    max_customers?: number | null;
+    max_storage_mb?: number | null;
+    enabled_modules?: string[];
+  } | null;
+  price_paid: number;
+  created_by?: string | null;
+  date_created?: string;
+}
+
+export interface DiscountCode {
+  id: string | number;
+  code: string;
+  discount_type: 'percent' | 'fixed';
+  value: number;
+  applies_to?: DiscountAppliesTo;
+  max_discount_amount?: number | null;
+  usage_limit?: number | null;
+  used_count: number;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  applicable_plan_ids?: Array<string | number> | null;
+  is_active: boolean;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  order_code: string;
+  transaction_type: 'new_tenant' | 'renewal' | 'upgrade';
+  tenant_id?: string | number | null;
+  subscription_id?: string | null;
+  plan_id: string | number;
+  billing_cycle: BillingCycle;
+  buyer_user_id?: string | null;
+  buyer_name: string;
+  buyer_email: string;
+  buyer_phone: string;
+  gateway: 'zarinpal' | 'zibal' | 'payping' | 'manual_transfer';
+  authority?: string | null;
+  ref_id?: string | null;
+  card_pan?: string | null;
+  subscription_amount?: number;
+  setup_fee_amount?: number;
+  base_amount: number;
+  discount_code_id?: string | number | null;
+  discount_amount: number;
+  tax_amount: number;
+  final_amount: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
+  provisioning_status: 'not_started' | 'in_progress' | 'completed' | 'failed';
+  provisioning_error?: string | null;
+  checkout_payload?: Record<string, any> | null;
+  gateway_response?: Record<string, any> | null;
+  paid_at?: string | null;
+  verified_at?: string | null;
+  date_created?: string;
 }
 
 export interface TenantSettingsState {
@@ -277,11 +409,14 @@ export interface RequestUserContext {
   personnelId: string;
   userRole: string;
   roleId: string;
+  isSuperAdmin: boolean;
   isAdmin: boolean;
+  isTenantOwner?: boolean;
   isPersonnelAdmin?: boolean;
   canViewAllCustomers?: boolean;
   reportViewScope?: 'all' | 'own_only' | 'specific_personnel';
   visibleReportPersonnelIds?: string[];
+  allowedTenantIds: string[];
   userName: string;
   userEmail: string;
   tenantId: string;

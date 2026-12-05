@@ -21,7 +21,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Personnel, AuthUser, Tenant, Customer, CustomerReport } from '../types';
-import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser } from '../utils';
+import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, isSuperAdminUser } from '../utils';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../context/ThemeContext';
 import { GlobalSearch } from './GlobalSearch';
@@ -98,10 +98,11 @@ export const Header: React.FC<HeaderProps> = ({
   const [orgSearchQuery, setOrgSearchQuery] = useState('');
   const { theme, setTheme } = useTheme();
 
-  // Only system admins can view or switch between organizations
+  // Super Admin sees all orgs; regular org admins ONLY see orgs they belong to
+  const isSuperAdmin = isSuperAdminUser(currentPersonnel, currentUser);
   const isStrictAdmin = isSystemAdminUser(currentPersonnel, currentUser);
   const isAdmin = isStrictAdmin;
-  const canAccessTenants = isStrictAdmin;
+  const canAccessTenants = isSuperAdmin;
 
   const getCleanString = (val?: any): string => {
     if (!val) return '';
@@ -132,9 +133,9 @@ export const Header: React.FC<HeaderProps> = ({
           },
         ];
 
-  // Determine allowed tenants for current user (strictly all for admin, only own org for non-admin)
+  // Determine allowed tenants for current user (all for super_admin, only member orgs for org admins & staff)
   const userAllowedTenants = getUserAllowedTenants(currentPersonnel, currentUser, effectiveTenants);
-  const canSwitchTenants = isStrictAdmin;
+  const canSwitchTenants = isSuperAdmin || userAllowedTenants.length > 1;
 
   const normalizedOrgSearch = orgSearchQuery.trim().toLowerCase();
   const filteredAllowedTenants = normalizedOrgSearch
@@ -149,7 +150,7 @@ export const Header: React.FC<HeaderProps> = ({
     isTenantIdMatch(t.id, activeTenantId, t.slug)
   );
   const activeTenantName =
-    activeTenantId === 'all' && isStrictAdmin
+    activeTenantId === 'all' && isSuperAdmin
       ? 'همه سازمان‌ها (تجمیعی)'
       : activeTenant?.name ||
         (String(currentPersonnel?.tenant_id) === String(activeTenantId) ? currentPersonnel?.tenant_name : null) ||
@@ -263,7 +264,7 @@ export const Header: React.FC<HeaderProps> = ({
                   )}
 
                   <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
-                    {(!normalizedOrgSearch || 'همه سازمان‌ها (تجمیعی)'.includes(normalizedOrgSearch)) && (
+                    {isSuperAdmin && (!normalizedOrgSearch || 'همه سازمان‌ها (تجمیعی)'.includes(normalizedOrgSearch)) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -422,7 +423,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {displayName}
                 </span>
                 <span className={`text-[10px] ${isAdmin ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-500 dark:text-[#888888]'}`}>
-                  {isAdmin ? 'مدیر سیستم' : activeTenantName}
+                  {isSuperAdmin ? 'سوپر ادمین' : isAdmin ? 'مدیر سازمان' : activeTenantName}
                 </span>
               </div>
 
@@ -447,10 +448,15 @@ export const Header: React.FC<HeaderProps> = ({
                       {currentUser.email}
                     </div>
                     <div className="mt-1.5 flex items-center gap-1">
-                      {isAdmin ? (
+                      {isSuperAdmin ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-[10px] font-bold">
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>سوپر ادمین (مدیریت کل سامانه)</span>
+                        </span>
+                      ) : isAdmin ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-[#1DB954] text-[10px] font-bold">
                           <ShieldCheck className="w-3 h-3" />
-                          <span>مدیر سیستم (دسترسی کامل)</span>
+                          <span>مدیر سازمان</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#333333] border border-slate-200 dark:border-[#444444] text-slate-800 dark:text-white text-[10px]">
@@ -516,7 +522,7 @@ export const Header: React.FC<HeaderProps> = ({
                             )}
 
                             <div className="max-h-44 overflow-y-auto p-1 space-y-0.5">
-                              {(!normalizedOrgSearch || 'همه سازمان‌ها (تجمیعی)'.includes(normalizedOrgSearch)) && (
+                              {isSuperAdmin && (!normalizedOrgSearch || 'همه سازمان‌ها (تجمیعی)'.includes(normalizedOrgSearch)) && (
                                 <button
                                   type="button"
                                   onClick={() => {
