@@ -1516,7 +1516,7 @@ export async function sendTestSms(payload: {
   variables: Record<string, string>;
   api_key?: string;
   sender?: string;
-}): Promise<{ success: boolean; messageId?: string; error?: string }> {
+}): Promise<{ success: boolean; messageId?: string; endpoint?: string; durationMs?: number; error?: string }> {
   const res = await fetch(`${BASE_URL}/project-settings/test-sms`, {
     method: 'POST',
     headers: getBffHeaders({ 'Content-Type': 'application/json' }),

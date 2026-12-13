@@ -299,9 +299,15 @@ export function resolvePatternVariables(
 let cachedWorkingAttemptLabel: string | null = null;
 const tenantAdminPhonesCache = new Map<string, { phones: string[]; timestamp: number }>();
 
+export function resetSmsEndpointCache() {
+  cachedWorkingAttemptLabel = null;
+}
+
 export interface SendSmsResult {
   success: boolean;
   messageId?: string;
+  endpoint?: string;
+  durationMs?: number;
   error?: string;
   deduplicated?: boolean;
 }
@@ -453,9 +459,20 @@ export async function sendIppanelSmsPattern(
       overrideSender ||
       projectSettingsData.ippanel_sender ||
       projectSettingsData.ippanel_line_number ||
-      '90001356'
+      '+983000505'
     ).trim();
-    const senderWithoutPlus = senderLine.replace(/^\+/, '');
+    const senderDigits = senderLine
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+      .replace(/\s+/g, '');
+    const senderE164 = senderDigits.startsWith('+98')
+      ? senderDigits
+      : senderDigits.startsWith('0098')
+      ? '+' + senderDigits.slice(2)
+      : senderDigits.startsWith('98') && senderDigits.length >= 7
+      ? '+' + senderDigits
+      : '+98' + senderDigits.replace(/^0+/, '');
+    const senderWithoutPlus = senderE164.replace(/^\+/, '');
     const cleanPhoneE164 = cleanPhone.startsWith('0')
       ? '+98' + cleanPhone.substring(1)
       : cleanPhone.startsWith('+98')
@@ -463,16 +480,39 @@ export async function sendIppanelSmsPattern(
       : '+98' + cleanPhone;
     const cleanPhone98 = cleanPhone.startsWith('0') ? '98' + cleanPhone.substring(1) : cleanPhone;
 
+    const edgePayloadE164 = {
+      sending_type: 'pattern',
+      from_number: senderE164,
+      code: cleanPattern,
+      recipients: [cleanPhoneE164],
+      params: cleanVars,
+    };
+
+    const edgePayloadRawSender = {
+      sending_type: 'pattern',
+      from_number: senderLine,
+      code: cleanPattern,
+      recipients: [cleanPhoneE164],
+      params: cleanVars,
+    };
+
+    const api2Payload = {
+      code: cleanPattern,
+      sender: senderE164,
+      recipient: cleanPhone,
+      variable: cleanVars,
+    };
+
     const restPayload98 = {
       pattern_code: cleanPattern,
-      originator: senderLine,
+      originator: senderE164,
       recipient: cleanPhone98,
       values: cleanVars,
     };
 
     const restPayload09 = {
       pattern_code: cleanPattern,
-      originator: senderLine,
+      originator: senderE164,
       recipient: cleanPhone,
       values: cleanVars,
     };
@@ -484,23 +524,8 @@ export async function sendIppanelSmsPattern(
       values: cleanVars,
     };
 
-    const api2Payload = {
-      code: cleanPattern,
-      sender: senderLine,
-      recipient: cleanPhone,
-      variable: cleanVars,
-    };
-
-    const edgePayload = {
-      sending_type: 'pattern',
-      from_number: senderLine,
-      code: cleanPattern,
-      recipients: [cleanPhoneE164],
-      params: cleanVars,
-    };
-
     console.log(
-      `[IPPanel SMS] Sending pattern '${cleanPattern}' to ${cleanPhone} (sender: ${senderLine}) with variables:`,
+      `[IPPanel SMS] Sending pattern '${cleanPattern}' to ${cleanPhone} (sender: ${senderE164}) with variables:`,
       cleanVars
     );
 
@@ -510,6 +535,30 @@ export async function sendIppanelSmsPattern(
       body: string;
       label: string;
     }> = [
+      // Priority 1: IPPanel Edge API with official raw Authorization header
+      {
+        url: 'https://edge.ippanel.com/v1/api/send',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: cleanApiKey,
+        },
+        body: JSON.stringify(edgePayloadE164),
+        label: 'edge.ippanel.com (Edge API)',
+      },
+      ...(senderLine !== senderE164
+        ? [
+            {
+              url: 'https://edge.ippanel.com/v1/api/send',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: cleanApiKey,
+              },
+              body: JSON.stringify(edgePayloadRawSender),
+              label: 'edge.ippanel.com (Edge API - raw sender)',
+            },
+          ]
+        : []),
+      // Priority 2: Legacy api2 pattern endpoint fallback
       {
         url: 'https://api2.ippanel.com/api/v1/sms/pattern/normal/send',
         headers: {
@@ -519,6 +568,7 @@ export async function sendIppanelSmsPattern(
         body: JSON.stringify(api2Payload),
         label: 'api2.ippanel.com (apikey)',
       },
+      // Priority 3: Legacy rest pattern endpoint fallbacks
       {
         url: 'https://rest.ippanel.com/v1/messages/patterns/send',
         headers: {
@@ -527,6 +577,15 @@ export async function sendIppanelSmsPattern(
         },
         body: JSON.stringify(restPayload98),
         label: 'rest.ippanel.com (apikey, 989...)',
+      },
+      {
+        url: 'https://edge.ippanel.com/v1/api/send',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `AccessKey ${cleanApiKey}`,
+        },
+        body: JSON.stringify(edgePayloadE164),
+        label: 'edge.ippanel.com (AccessKey)',
       },
       {
         url: 'https://api2.ippanel.com/api/v1/sms/pattern/normal/send',
@@ -547,24 +606,6 @@ export async function sendIppanelSmsPattern(
         label: 'rest.ippanel.com (apikey, 09...)',
       },
       {
-        url: 'https://edge.ippanel.com/v1/api/send',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `AccessKey ${cleanApiKey}`,
-        },
-        body: JSON.stringify(edgePayload),
-        label: 'edge.ippanel.com (AccessKey)',
-      },
-      {
-        url: 'https://edge.ippanel.com/v1/api/send',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: cleanApiKey,
-        },
-        body: JSON.stringify(edgePayload),
-        label: 'edge.ippanel.com (apikey)',
-      },
-      {
         url: 'https://rest.ippanel.com/v1/messages/patterns/send',
         headers: {
           'Content-Type': 'application/json',
@@ -582,20 +623,11 @@ export async function sendIppanelSmsPattern(
         body: JSON.stringify(restPayloadAltSender),
         label: 'rest.ippanel.com (alt sender)',
       },
-      {
-        url: 'https://ippanel.com/api/v1/sms/pattern/normal/send',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: cleanApiKey,
-        },
-        body: JSON.stringify(api2Payload),
-        label: 'ippanel.com (apikey)',
-      },
     ];
 
-    // If a specific endpoint succeeded previously, put it at index 0 for immediate zero-delay dispatch!
+    // If a specific endpoint succeeded previously (and credentials aren't overridden for a test), put it at index 0
     const attempts = [...baseAttempts];
-    if (cachedWorkingAttemptLabel) {
+    if (cachedWorkingAttemptLabel && !overrideApiKey && !overrideSender) {
       const cachedIdx = attempts.findIndex((a) => a.label === cachedWorkingAttemptLabel);
       if (cachedIdx > 0) {
         const [favored] = attempts.splice(cachedIdx, 1);
@@ -607,6 +639,7 @@ export async function sendIppanelSmsPattern(
 
     for (const attempt of attempts) {
       const controller = new AbortController();
+      const attemptStart = Date.now();
       // Use a generous 12s timeout so slow gateway replies don't prematurely abort and trigger duplicate fallback sends
       const timeoutTimer = setTimeout(() => controller.abort(), 12000);
 
@@ -618,19 +651,61 @@ export async function sendIppanelSmsPattern(
           signal: controller.signal,
         });
 
+        const durationMs = Date.now() - attemptStart;
+
         if (res.ok) {
           const json: any = await res.json().catch(() => ({}));
+          const isPayloadError =
+            json?.meta?.status === false ||
+            String(json?.status || '').toLowerCase() === 'error' ||
+            (typeof json?.code === 'number' && json.code >= 400);
+
+          if (isPayloadError) {
+            const payloadErrMsg =
+              json?.meta?.message || json?.data?.error || json?.message || json?.error || 'خطا در پاسخ درگاه پیامک';
+            console.warn(
+              `[IPPanel SMS] ${attempt.label} returned logical error (${durationMs}ms):`,
+              payloadErrMsg
+            );
+            lastError = String(payloadErrMsg);
+            if (
+              lastError.includes('اعتبار') ||
+              lastError.includes('balance') ||
+              lastError.includes('credit')
+            ) {
+              break;
+            }
+            continue;
+          }
+
           cachedWorkingAttemptLabel = attempt.label; // Lock in the fast working endpoint!
-          const msgId = String(json?.data || json?.bulk_id || json?.message_id || json?.id || 'OK');
+          const rawMsgId =
+            (Array.isArray(json?.data?.message_outbox_ids) && json.data.message_outbox_ids[0]) ||
+            json?.data?.bulk_id ||
+            json?.data?.message_id ||
+            (typeof json?.data === 'string' || typeof json?.data === 'number' ? json.data : '') ||
+            json?.bulk_id ||
+            json?.message_id ||
+            json?.id ||
+            'OK';
+          const msgId = String(rawMsgId);
           recentSentSmsMap.set(dedupKey, { timestamp: Date.now(), messageId: msgId });
-          console.log(`[IPPanel SMS] Successfully sent via ${attempt.label}:`, json);
+          console.log(
+            `[IPPanel SMS] Successfully sent via ${attempt.label} in ${durationMs}ms:`,
+            json
+          );
           return {
             success: true,
             messageId: msgId,
+            endpoint: attempt.label,
+            durationMs,
           };
         } else {
           const errBody = await res.text().catch(() => '');
-          console.warn(`[IPPanel SMS] ${attempt.label} failed with status ${res.status}:`, errBody);
+          console.warn(
+            `[IPPanel SMS] ${attempt.label} failed with status ${res.status} (${durationMs}ms):`,
+            errBody
+          );
 
           let detailedMsg = errBody;
           try {

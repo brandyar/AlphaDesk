@@ -204,6 +204,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const [remotePersonnel, setRemotePersonnel] = useState<DeepSearchPersonnelItem[]>([]);
   const [phoneConflict, setPhoneConflict] = useState<DuplicateCheckResult | null>(null);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const [completedSearchKey, setCompletedSearchKey] = useState('');
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
@@ -330,6 +331,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const rawDigits = extractPhoneDigits(rawQuery);
   const normalizedPhoneDigits = normalizePhoneSearchDigits(rawDigits);
   const isPhoneLikeQuery = rawDigits.length >= 4 && /^[\d۰-۹٠-٩+\s\-()]+$/.test(rawQuery);
+  const currentSearchKey = `${rawQuery}|${activeScope}|${statusFilter}|${marketerFilter}`;
 
   // Phase 2: Debounced unified server-side deep search via GET /api/search
   useEffect(() => {
@@ -342,10 +344,12 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
       setRemotePersonnel([]);
       setPhoneConflict(null);
       setIsSearchingRemote(false);
+      setCompletedSearchKey('');
       return;
     }
 
     const reqId = ++searchRequestIdRef.current;
+    const keyForReq = currentSearchKey;
     const controller = new AbortController();
     setIsSearchingRemote(true);
 
@@ -379,6 +383,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
       })
       .finally(() => {
         if (reqId === searchRequestIdRef.current) {
+          setCompletedSearchKey(keyForReq);
           setIsSearchingRemote(false);
         }
       });
@@ -386,7 +391,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     return () => {
       controller.abort();
     };
-  }, [isAnyOpen, rawQuery, activeScope, statusFilter, marketerFilter, isAdmin, canViewAllCustomers]);
+  }, [isAnyOpen, rawQuery, activeScope, statusFilter, marketerFilter, isAdmin, canViewAllCustomers, currentSearchKey]);
 
   // Permission-filtered navigation shortcuts
   const allowedNavigationItems = useMemo<NavigationShortcut[]>(() => {
@@ -740,6 +745,32 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const showPersonnel = activeScope === 'all' && (isAdmin || canViewAllCustomers);
   const showNavigation = activeScope === 'all' || activeScope === 'navigation';
 
+  const totalResultsCount =
+    (showCustomers ? matchedCustomers.length : 0) +
+    (showFreePool ? matchedFreeCustomers.length : 0) +
+    (showReports ? matchedReports.length : 0) +
+    (showColdLeads ? remoteColdLeads.length : 0) +
+    (showPersonnel ? remotePersonnel.length : 0) +
+    (showNavigation ? matchedNavigation.length : 0);
+
+  const isDebouncing = localInput.trim() !== rawQuery;
+  const isSearchPending =
+    isDebouncing ||
+    isSearchingRemote ||
+    (isAnyOpen && rawQuery.length >= 2 && completedSearchKey !== currentSearchKey);
+
+  const hasAnyBankMatch =
+    Boolean(phoneConflict?.isDuplicate) ||
+    matchedCustomers.length > 0 ||
+    matchedFreeCustomers.length > 0 ||
+    remoteColdLeads.length > 0;
+
+  const shouldShowQuickAdd =
+    rawQuery.length >= 2 &&
+    !isSearchPending &&
+    !externalOwnerConflict &&
+    (isPhoneLikeQuery ? !hasAnyBankMatch : totalResultsCount === 0);
+
   // Flat list for keyboard ↑ / ↓ / Enter navigation
   const selectableActions = useMemo<SearchActionItem[]>(() => {
     const list: SearchActionItem[] = [];
@@ -797,7 +828,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
         });
       });
     }
-    if (rawQuery.length >= 2 && !externalOwnerConflict) {
+    if (shouldShowQuickAdd) {
       list.push({
         key: 'quick-add-cta',
         kind: 'quick_add',
@@ -818,8 +849,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     remoteColdLeads,
     remotePersonnel,
     matchedNavigation,
-    rawQuery,
-    externalOwnerConflict,
+    shouldShowQuickAdd,
   ]);
 
   useEffect(() => {
@@ -876,14 +906,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
       desktopInputRef.current?.focus();
     }
   };
-
-  const totalResultsCount =
-    (showCustomers ? matchedCustomers.length : 0) +
-    (showFreePool ? matchedFreeCustomers.length : 0) +
-    (showReports ? matchedReports.length : 0) +
-    (showColdLeads ? remoteColdLeads.length : 0) +
-    (showPersonnel ? remotePersonnel.length : 0) +
-    (showNavigation ? matchedNavigation.length : 0);
 
   const scopeTabs: { id: SearchScopeTab; label: string; count?: number }[] = [
     { id: 'all', label: 'همه' },
@@ -1499,8 +1521,18 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
             </div>
           )}
 
+          {/* Searching Indicator (while debounce or server deep search is still running) */}
+          {localInput.trim().length >= 2 && isSearchPending && totalResultsCount === 0 && !externalOwnerConflict && (
+            <div className="p-6 text-center flex flex-col items-center justify-center gap-2">
+              <Loader2 className="w-5 h-5 text-emerald-600 dark:text-[#1DB954] animate-spin" />
+              <div className="text-xs font-medium text-slate-600 dark:text-[#A7A7A7]">
+                در حال جستجو در بانک مشتریان...
+              </div>
+            </div>
+          )}
+
           {/* Empty State */}
-          {rawQuery.length >= 2 && totalResultsCount === 0 && !isSearchingRemote && !externalOwnerConflict && (
+          {rawQuery.length >= 2 && totalResultsCount === 0 && !isSearchPending && !externalOwnerConflict && (
             <div className="p-6 text-center space-y-2">
               <div className="text-xs font-bold text-slate-700 dark:text-white">
                 نتیجه‌ای برای «{rawQuery}» یافت نشد
@@ -1511,8 +1543,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
             </div>
           )}
 
-          {/* Quick-Add CTA when searching a new phone or non-conflicting query */}
-          {rawQuery.length >= 2 && !externalOwnerConflict && (() => {
+          {/* Quick-Add CTA: shown ONLY after search finishes and the searched phone/query is not in the bank */}
+          {shouldShowQuickAdd && (() => {
             const itemIdx = flatActionCursor++;
             const isHighlighted = itemIdx === activeIndex;
             return (
@@ -1556,7 +1588,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
             <span>Enter انتخاب</span>
             <span>Esc بستن</span>
           </div>
-          {isSearchingRemote ? (
+          {isSearchPending ? (
             <span className="flex items-center gap-1 text-emerald-600 dark:text-[#1DB954]">
               <Loader2 className="w-3 h-3 animate-spin" />
               <span>جستجو در کل پایگاه داده...</span>

@@ -1226,7 +1226,11 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         sender: projectSettings.ippanel_sender || projectSettings.ippanel_line_number,
       });
       if (data.success) {
-        showToast('پیامک تست با موفقیت ارسال گردید.', 'success');
+        const timingDetail =
+          data.endpoint || data.durationMs !== undefined
+            ? ` (${[data.endpoint, data.durationMs !== undefined ? `${toPersianDigits(data.durationMs)} میلی‌ثانیه` : ''].filter(Boolean).join(' • ')})`
+            : '';
+        showToast(`پیامک تست با موفقیت ارسال گردید.${timingDetail}`, 'success');
         setTestSmsModalOpen(false);
       } else {
         const errMsg = data.error || 'خطا در ارسال پیامک تست';

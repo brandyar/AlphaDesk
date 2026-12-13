@@ -36,7 +36,7 @@ import {
   extractDirectusTenantIdString,
 } from '../directus/sync.ts';
 import { normalizeContactValue, normalizePersianString } from '../services/phoneNormalizer.ts';
-import { sendIppanelSmsPattern, invalidateTenantAdminPhonesCache } from '../services/sms.service.ts';
+import { sendIppanelSmsPattern, invalidateTenantAdminPhonesCache, resetSmsEndpointCache } from '../services/sms.service.ts';
 import { Personnel } from '../types.ts';
 
 const router = Router();
@@ -495,6 +495,8 @@ router.patch('/api/project-settings', async (req: Request, res: Response) => {
     }
   }
 
+  resetSmsEndpointCache();
+
   res.json({
     success: true,
     settings: {
@@ -517,7 +519,12 @@ router.post('/api/project-settings/test-sms', async (req: Request, res: Response
     skipDedup: true,
   });
   if (result.success) {
-    return res.json({ success: true, messageId: result.messageId });
+    return res.json({
+      success: true,
+      messageId: result.messageId,
+      endpoint: result.endpoint,
+      durationMs: result.durationMs,
+    });
   } else {
     return res.status(400).json({ success: false, error: result.error });
   }
