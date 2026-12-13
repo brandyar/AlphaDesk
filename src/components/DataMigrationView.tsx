@@ -441,7 +441,7 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
   const currentTenantObj = tenants.find(t => String(t.id) === String(selectedTenantId)) || tenants[0];
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-2">
       {/* سربرگ معرفی */}
       <div className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] rounded-2xl p-6 relative overflow-hidden shadow-sm dark:shadow-none">
         <div className="absolute top-0 left-0 w-96 h-96 bg-emerald-500/10 dark:bg-[#1DB954]/5 rounded-full blur-3xl pointer-events-none" />

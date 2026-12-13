@@ -1171,24 +1171,53 @@ export default function App() {
     }
   };
 
-  // Handler for Daily Admin Reports (Create or Edit)
-  const handleSubmitAdminReport = async (reportData: Partial<AdministrativeReport>) => {
+  // Handler for Daily Admin Reports (Create or Edit, with optional silent mode for auto-save drafts)
+  const handleSubmitAdminReport = async (
+    reportData: Partial<AdministrativeReport>,
+    options?: { silent?: boolean }
+  ): Promise<AdministrativeReport> => {
+    const isSilent = Boolean(options?.silent);
     try {
       if (reportData.id) {
         const updated = await updateAdminReport(reportData.id, reportData);
-        setAdminReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        setAdminReports((prev) => {
+          const exists = prev.some((r) => r.id === updated.id);
+          return exists ? prev.map((r) => (r.id === updated.id ? updated : r)) : [updated, ...prev];
+        });
         window.dispatchEvent(new CustomEvent('crm_admin_report_saved', { detail: updated }));
-        showToast('گزارش عملکرد اداری با موفقیت بروزرسانی شد.', 'success');
+        if (!isSilent) {
+          showToast(
+            reportData.status === 'draft'
+              ? 'پیش‌نویس گزارش عملکرد اداری با موفقیت ذخیره شد.'
+              : 'گزارش عملکرد اداری با موفقیت بروزرسانی شد.',
+            'success'
+          );
+        }
+        if (!isSilent) {
+          fetchBffStatus().then(setBffStatus).catch(() => {});
+          fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
+        }
+        return updated;
       } else {
         const created = await createAdminReport(reportData);
-        setAdminReports((prev) => [created, ...prev]);
+        setAdminReports((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
         window.dispatchEvent(new CustomEvent('crm_admin_report_saved', { detail: created }));
-        showToast('گزارش عملکرد اداری با موفقیت ثبت شد.', 'success');
+        if (!isSilent) {
+          showToast(
+            reportData.status === 'draft'
+              ? 'پیش‌نویس گزارش عملکرد اداری با موفقیت ذخیره شد.'
+              : 'گزارش عملکرد اداری با موفقیت ثبت شد.',
+            'success'
+          );
+          fetchBffStatus().then(setBffStatus).catch(() => {});
+          fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
+        }
+        return created;
       }
-      fetchBffStatus().then(setBffStatus).catch(() => {});
-      fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
     } catch (err: any) {
-      showToast('خطا در ثبت/ویرایش گزارش اداری: ' + (err.message || 'خطای نامشخص'), 'error');
+      if (!isSilent) {
+        showToast('خطا در ثبت/ویرایش گزارش اداری: ' + (err.message || 'خطای نامشخص'), 'error');
+      }
       throw err;
     }
   };
@@ -1503,7 +1532,7 @@ export default function App() {
   }
 
   return (
-    <div className="fixed inset-0 flex bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white overflow-hidden font-sans">
+    <div className="relative h-full w-full flex bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white overflow-hidden font-sans">
       {/* Top glowing progress bar during tab switching */}
       {isTabPending && (
         <div className="fixed top-[var(--safe-area-top)] left-0 right-0 h-1 z-50 overflow-hidden bg-black/40 pointer-events-none">
@@ -1608,7 +1637,7 @@ export default function App() {
         />
 
         {/* Dynamic Main View */}
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 lg:p-8 pb-4 lg:pb-8 relative bg-slate-50 dark:bg-[#121212]">
+        <main className="flex-1 overflow-y-auto px-3 py-3 sm:p-5 lg:p-6 pb-3 lg:pb-6 relative bg-slate-50 dark:bg-[#121212]">
           {/* Subscription Status Alert Banner for Non-Super-Admin Organizations */}
           {!isSuperAdmin &&
             (() => {
@@ -1930,8 +1959,8 @@ export default function App() {
         </main>
 
         {/* Mobile Bottom Navigation Bar (Pinned flush at bottom of viewport flex shell) */}
-        <nav className="lg:hidden shrink-0 z-30 w-full pb-safe bg-white dark:bg-[#0c0c0c] border-t border-slate-200 dark:border-[#282828] select-none shadow-[0_-4px_16px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)]">
-          <div className="h-14 flex items-center justify-around px-1">
+        <nav className="lg:hidden shrink-0 z-30 w-full pb-safe-nav bg-white dark:bg-[#0c0c0c] border-t border-slate-200 dark:border-[#282828] select-none shadow-[0_-4px_16px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)]">
+          <div className="h-[52px] flex items-center justify-around px-1">
           <button
             onClick={() => handleNavigateToTab('dashboard')}
             className={`flex flex-col items-center justify-center flex-1 h-full py-1 text-[10px] transition-colors cursor-pointer ${
@@ -2093,7 +2122,7 @@ export default function App() {
 
       {/* Responsive Multi-Customer Minimized Dock Bar (Bottom Dock Tray - Placed above mobile bottom nav bar on mobile) */}
       {minimizedCustomerIds.length > 0 && (
-        <div className="fixed bottom-[calc(4rem+var(--safe-area-bottom))] lg:bottom-4 left-3 sm:left-4 z-40 flex items-center gap-2 max-w-[calc(100vw-24px)] overflow-x-auto py-1 px-1 scrollbar-none animate-in slide-in-from-bottom-3 pointer-events-auto">
+        <div className="fixed bottom-[calc(3.75rem+min(var(--safe-area-bottom),18px))] lg:bottom-4 left-3 sm:left-4 z-40 flex items-center gap-2 max-w-[calc(100vw-24px)] overflow-x-auto py-1 px-1 scrollbar-none animate-in slide-in-from-bottom-3 pointer-events-auto">
           {minimizedCustomerIds.map((cid) => {
             const cust = customerModalCache[cid] || customers.find((c) => String(c.id) === String(cid));
             if (!cust) return null;

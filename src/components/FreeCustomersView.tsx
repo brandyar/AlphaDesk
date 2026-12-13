@@ -356,7 +356,7 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-2">
       {/* ------------------------------------------------------------- */}
       {/* 1. Header Banner & Quota Metric Card                           */}
       {/* ------------------------------------------------------------- */}

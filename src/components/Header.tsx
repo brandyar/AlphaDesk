@@ -160,8 +160,8 @@ export const Header: React.FC<HeaderProps> = ({
 
 
   return (
-    <header className="shrink-0 relative z-40 pt-safe bg-white dark:bg-[#121212] border-b border-slate-200 dark:border-[#282828] select-none shadow-xs transition-colors">
-      <div className="h-16 sm:h-18 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+    <header className="shrink-0 relative z-40 pt-safe-header bg-white dark:bg-[#121212] border-b border-slate-200 dark:border-[#282828] select-none shadow-xs transition-colors">
+      <div className="h-13 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
       {/* Mobile Hamburger & Responsive Global Search */}
       <div className="flex items-center gap-2 flex-1 min-w-0">
         <button

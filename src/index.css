@@ -67,10 +67,24 @@
   body,
   #root {
     height: 100%;
+    height: 100dvh;
     width: 100%;
     margin: 0;
     padding: 0;
-    overscroll-behavior-y: none;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* Fix iOS 16-18 standalone PWA bottom chin gap without affecting Android keyboard resize */
+  @supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone), (display-mode: fullscreen) {
+      html,
+      body,
+      #root {
+        height: 100vh;
+        min-height: 100vh;
+      }
+    }
   }
 
   body {
@@ -144,8 +158,14 @@
   .pt-safe {
     padding-top: var(--safe-area-top);
   }
+  .pt-safe-header {
+    padding-top: max(0px, calc(var(--safe-area-top) - 6px));
+  }
   .pb-safe {
     padding-bottom: var(--safe-area-bottom);
+  }
+  .pb-safe-nav {
+    padding-bottom: max(0px, min(var(--safe-area-bottom), 18px));
   }
   .pl-safe {
     padding-left: var(--safe-area-left);

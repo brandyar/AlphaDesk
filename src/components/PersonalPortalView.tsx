@@ -535,7 +535,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   const pendingAdjustmentsCount = localAdjustments.filter((r) => r.status === 'pending').length;
 
   return (
-    <div className="space-y-6 pb-12 animate-in fade-in duration-200">
+    <div className="space-y-6 pb-2 animate-in fade-in duration-200">
       {/* ------------------------------------------------------------- */}
       {/* 1. TOP HEADER & SUB-MENUS */}
       {/* ------------------------------------------------------------- */}

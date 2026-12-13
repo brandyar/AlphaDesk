@@ -359,25 +359,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (isFullScreen) {
     return (
-      <div className="min-h-[100dvh] bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white flex flex-col justify-center items-center px-4 pt-[calc(var(--safe-area-top)+1rem)] pb-[calc(var(--safe-area-bottom)+1rem)] relative overflow-hidden select-none">
-        {/* Background glow & subtle patterns */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-[#1DB954]/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-10 right-10 w-64 h-64 bg-blue-500/5 rounded-full blur-2xl pointer-events-none" />
+      <div className="h-full w-full overflow-y-auto bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white relative select-none">
+        <div className="min-h-full w-full flex flex-col justify-center items-center px-4 pt-[calc(var(--safe-area-top)+1rem)] pb-[calc(var(--safe-area-bottom)+1rem)] relative overflow-hidden">
+          {/* Background glow & subtle patterns */}
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-[#1DB954]/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-10 right-10 w-64 h-64 bg-blue-500/5 rounded-full blur-2xl pointer-events-none" />
 
-        {/* Brand header */}
-        <div className="flex items-center gap-3 mb-6 z-10 animate-fade-in">
-          <div className="w-10 h-10 rounded-xl bg-[#1DB954] flex items-center justify-center text-black font-black text-xl shadow-lg shadow-[#1DB954]/20">
-            α
+          {/* Brand header */}
+          <div className="flex items-center gap-3 mb-6 z-10 animate-fade-in">
+            <div className="w-10 h-10 rounded-xl bg-[#1DB954] flex items-center justify-center text-black font-black text-xl shadow-lg shadow-[#1DB954]/20">
+              α
+            </div>
+            <div className="text-right">
+              <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-wide">AlphaDesk CRM</h1>
+              <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">سامانه یکپارچه مدیریت ارتباط با مشتریان</p>
+            </div>
           </div>
-          <div className="text-right">
-            <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-wide">AlphaDesk CRM</h1>
-            <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">سامانه یکپارچه مدیریت ارتباط با مشتریان</p>
-          </div>
-        </div>
 
-        {/* Main Card */}
-        <div className="z-10 w-full max-w-md animate-fade-in">
-          {content}
+          {/* Main Card */}
+          <div className="z-10 w-full max-w-md animate-fade-in">
+            {content}
+          </div>
         </div>
       </div>
     );

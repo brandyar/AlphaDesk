@@ -786,7 +786,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   }, [periodicReports, serverPeriodicStats]);
 
   return (
-    <div className="space-y-6 pb-12 animate-in fade-in duration-200">
+    <div className="space-y-6 pb-2 animate-in fade-in duration-200">
       {/* 1. TOP HEADER & TITLE & PERSONNEL SEARCH FILTER */}
       <div className="bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#282828] rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClipboardCheck,
   Plus,
@@ -20,6 +20,8 @@ import {
   Save,
   FileEdit,
   Lock,
+  CloudCheck,
+  CloudOff,
 } from 'lucide-react';
 import { AdministrativeReport, Personnel, AuthUser, HourlyWorkLog } from '../types';
 import { formatPersianDate, formatPersianDateTime, toPersianDigits, isPersonnelActive } from '../utils';
@@ -27,13 +29,18 @@ import { PersianDatePicker } from './PersianDatePicker';
 import { fetchAdminReportsPaginated } from '../api';
 import { PaginationControl } from './PaginationControl';
 
+type AutoSaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
+
 interface AdminReportsViewProps {
   adminReports: AdministrativeReport[];
   personnelList: Personnel[];
   currentPersonnel: Personnel | null;
   currentUser?: AuthUser | null;
   isAdmin?: boolean;
-  onSubmitReport: (report: Partial<AdministrativeReport>) => Promise<void>;
+  onSubmitReport: (
+    report: Partial<AdministrativeReport>,
+    options?: { silent?: boolean }
+  ) => Promise<AdministrativeReport | void>;
 }
 
 const DEFAULT_HOURLY_SLOTS = [
@@ -72,6 +79,15 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   const [challenges, setChallenges] = useState('');
   const [tomorrowPlan, setTomorrowPlan] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Auto-save draft state & concurrency refs
+  const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>('idle');
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+  const activeDraftIdRef = useRef<string | undefined>(undefined);
+  const lastSavedSnapshotRef = useRef<string>('');
+  const isAutoSavingRef = useRef<boolean>(false);
+  const submittingRef = useRef<boolean>(false);
+  const inFlightAutoSaveRef = useRef<Promise<AdministrativeReport | void> | null>(null);
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -140,14 +156,18 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     const handleSaved = (e: any) => {
       const saved: AdministrativeReport = e.detail;
       if (!saved || !saved.id) return;
+      let wasNew = false;
       setItems((prev) => {
         const exists = prev.some((r) => r.id === saved.id);
         if (exists) {
           return prev.map((r) => (r.id === saved.id ? saved : r));
         }
+        wasNew = true;
         return [saved, ...prev];
       });
-      setTotalCount((prev) => prev + 1);
+      if (wasNew) {
+        setTotalCount((prev) => prev + 1);
+      }
     };
     window.addEventListener('crm_admin_report_saved', handleSaved);
     return () => window.removeEventListener('crm_admin_report_saved', handleSaved);
@@ -189,8 +209,182 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     }));
   };
 
+  const buildDraftPayload = useCallback(() => {
+    const activeHourlyList: HourlyWorkLog[] = Object.entries(hourlyLogs)
+      .filter(([_, act]) => act.trim().length > 0)
+      .map(([slot, activity]) => ({
+        slot,
+        activity: activity.trim(),
+      }));
+
+    let finalSummary = tasksSummary.trim();
+    if (!finalSummary && activeHourlyList.length > 0) {
+      finalSummary = activeHourlyList.map((h) => `• ${h.slot}: ${h.activity}`).join('\n');
+    }
+
+    const trimmedChallenges = challenges.trim();
+    const trimmedTomorrow = tomorrowPlan.trim();
+    const targetPId = userIsAdmin ? personnelId : (currentPersonnel?.id || currentUser?.id || personnelId);
+    const selectedPerson = personnelList.find((p) => p.id === targetPId);
+    const targetPName = userIsAdmin
+      ? (selectedPerson?.name || 'کارشناس')
+      : (currentPersonnel?.name || currentUser?.name || selectedPerson?.name || 'کارشناس');
+
+    const hasMeaningfulContent = Boolean(
+      finalSummary || activeHourlyList.length > 0 || trimmedChallenges || trimmedTomorrow
+    );
+
+    const payload: Partial<AdministrativeReport> = {
+      personnel_id: targetPId,
+      personnel_name: targetPName,
+      report_date: reportDate,
+      calls_count: Number(callsCount) || 0,
+      successful_contacts: Number(successfulContacts) || 0,
+      leads_converted: Number(leadsConverted) || 0,
+      tasks_summary: finalSummary,
+      challenges: trimmedChallenges,
+      tomorrow_plan: trimmedTomorrow,
+      hourly_logs: activeHourlyList.length > 0 ? activeHourlyList : undefined,
+    };
+
+    const snapshotKey = JSON.stringify({
+      personnel_id: payload.personnel_id,
+      report_date: payload.report_date,
+      calls_count: payload.calls_count,
+      successful_contacts: payload.successful_contacts,
+      leads_converted: payload.leads_converted,
+      tasks_summary: payload.tasks_summary,
+      challenges: payload.challenges,
+      tomorrow_plan: payload.tomorrow_plan,
+      hourly_logs: activeHourlyList,
+    });
+
+    return { payload, activeHourlyList, finalSummary, hasMeaningfulContent, snapshotKey };
+  }, [
+    hourlyLogs,
+    tasksSummary,
+    challenges,
+    tomorrowPlan,
+    userIsAdmin,
+    personnelId,
+    currentPersonnel,
+    currentUser,
+    personnelList,
+    reportDate,
+    callsCount,
+    successfulContacts,
+    leadsConverted,
+  ]);
+
+  const draftBuilderRef = useRef(buildDraftPayload);
+  draftBuilderRef.current = buildDraftPayload;
+
+  const formatCurrentPersianTime = () => {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    return toPersianDigits(`${hh}:${mm}`);
+  };
+
+  const runAutoSave = useCallback(async () => {
+    if (!showAddModal) return;
+    if (editingReport && editingReport.status === 'submitted') return;
+    if (submittingRef.current || isAutoSavingRef.current) return;
+
+    const { payload, hasMeaningfulContent, snapshotKey } = draftBuilderRef.current();
+    if (!hasMeaningfulContent) return;
+    if (snapshotKey === lastSavedSnapshotRef.current) return;
+
+    isAutoSavingRef.current = true;
+    setAutoSaveStatus('saving');
+
+    const savePromise = (async () => {
+      try {
+        const saved = await onSubmitReport(
+          {
+            ...payload,
+            id: activeDraftIdRef.current,
+            status: 'draft',
+          },
+          { silent: true }
+        );
+
+        lastSavedSnapshotRef.current = snapshotKey;
+        if (saved && saved.id) {
+          activeDraftIdRef.current = saved.id;
+          setEditingReport(saved);
+        }
+        setLastAutoSavedAt(formatCurrentPersianTime());
+        setAutoSaveStatus('saved');
+        return saved;
+      } catch (err) {
+        console.warn('Auto-save draft failed:', err);
+        setAutoSaveStatus('error');
+      } finally {
+        isAutoSavingRef.current = false;
+        inFlightAutoSaveRef.current = null;
+      }
+    })();
+
+    inFlightAutoSaveRef.current = savePromise;
+    await savePromise;
+  }, [showAddModal, editingReport, onSubmitReport]);
+
+  const runAutoSaveRef = useRef(runAutoSave);
+  runAutoSaveRef.current = runAutoSave;
+
+  // Debounced auto-save: triggers 3.5 seconds after user pauses editing
+  useEffect(() => {
+    if (!showAddModal) return;
+    if (editingReport && editingReport.status === 'submitted') return;
+
+    const { hasMeaningfulContent, snapshotKey } = buildDraftPayload();
+    if (!hasMeaningfulContent) return;
+
+    if (snapshotKey !== lastSavedSnapshotRef.current) {
+      if (!isAutoSavingRef.current) {
+        setAutoSaveStatus('dirty');
+      }
+      const timer = setTimeout(() => {
+        runAutoSaveRef.current();
+      }, 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [showAddModal, editingReport, buildDraftPayload]);
+
+  // Periodic safety-net auto-save every 20 seconds while typing continuously + retry on reconnect
+  useEffect(() => {
+    if (!showAddModal) return;
+    const interval = setInterval(() => {
+      runAutoSaveRef.current();
+    }, 20000);
+    const handleOnline = () => {
+      runAutoSaveRef.current();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [showAddModal]);
+
+  const handleCloseModal = () => {
+    setShowAddModal(false);
+    setEditingReport(null);
+    setModalError(null);
+    activeDraftIdRef.current = undefined;
+    lastSavedSnapshotRef.current = '';
+    setAutoSaveStatus('idle');
+    setLastAutoSavedAt(null);
+  };
+
   const handleOpenAddModal = () => {
     setEditingReport(null);
+    activeDraftIdRef.current = undefined;
+    lastSavedSnapshotRef.current = '';
+    setAutoSaveStatus('idle');
+    setLastAutoSavedAt(null);
+    setModalError(null);
     setPersonnelId(currentPersonnel?.id || activePersonnelList[0]?.id || '');
     setReportDate(new Date().toISOString().split('T')[0]);
     setCallsCount(15);
@@ -213,8 +407,11 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
       return;
     }
     setEditingReport(report);
+    activeDraftIdRef.current = report.id;
+    setModalError(null);
+    const normalizedDate = report.report_date ? report.report_date.split('T')[0] : new Date().toISOString().split('T')[0];
     setPersonnelId(report.personnel_id);
-    setReportDate(report.report_date ? report.report_date.split('T')[0] : new Date().toISOString().split('T')[0]);
+    setReportDate(normalizedDate);
     setCallsCount(report.calls_count || 0);
     setSuccessfulContacts(report.successful_contacts || 0);
     setLeadsConverted(report.leads_converted || 0);
@@ -236,6 +433,32 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
         }
       });
     }
+
+    const activeHourlyList: HourlyWorkLog[] = Object.entries(initialLogs)
+      .filter(([_, act]) => act.trim().length > 0)
+      .map(([slot, activity]) => ({
+        slot,
+        activity: activity.trim(),
+      }));
+
+    let initialSummary = (report.tasks_summary || '').trim();
+    if (!initialSummary && activeHourlyList.length > 0) {
+      initialSummary = activeHourlyList.map((h) => `• ${h.slot}: ${h.activity}`).join('\n');
+    }
+
+    lastSavedSnapshotRef.current = JSON.stringify({
+      personnel_id: report.personnel_id,
+      report_date: normalizedDate,
+      calls_count: Number(report.calls_count) || 0,
+      successful_contacts: Number(report.successful_contacts) || 0,
+      leads_converted: Number(report.leads_converted) || 0,
+      tasks_summary: initialSummary,
+      challenges: (report.challenges || '').trim(),
+      tomorrow_plan: (report.tomorrow_plan || '').trim(),
+      hourly_logs: activeHourlyList,
+    });
+    setAutoSaveStatus('idle');
+    setLastAutoSavedAt(null);
     setHourlyLogs(initialLogs);
     setShowAddModal(true);
   };
@@ -247,46 +470,27 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
       return;
     }
 
-    // Compile hourly logs into list
-    const activeHourlyList: HourlyWorkLog[] = Object.entries(hourlyLogs)
-      .filter(([_, act]) => act.trim().length > 0)
-      .map(([slot, activity]) => ({
-        slot,
-        activity: activity.trim(),
-      }));
-
-    // Auto generate summary if empty but hourly logs exist
-    let finalSummary = tasksSummary.trim();
-    if (!finalSummary && activeHourlyList.length > 0) {
-      finalSummary = activeHourlyList.map((h) => `• ${h.slot}: ${h.activity}`).join('\n');
-    }
+    const { payload, activeHourlyList, finalSummary } = buildDraftPayload();
 
     if (!finalSummary && activeHourlyList.length === 0) {
       setModalError('لطفاً شرح اقدامات روزانه یا حداقل یک گزارش ساعتی وارد کنید.');
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setModalError(null);
     try {
-      const targetPId = userIsAdmin ? personnelId : (currentPersonnel?.id || currentUser?.id || personnelId);
-      const selectedPerson = personnelList.find((p) => p.id === targetPId);
-      const targetPName = userIsAdmin
-        ? (selectedPerson?.name || 'کارشناس')
-        : (currentPersonnel?.name || currentUser?.name || selectedPerson?.name || 'کارشناس');
+      // Wait for any in-flight auto-save first so we never create a duplicate draft
+      if (inFlightAutoSaveRef.current) {
+        await inFlightAutoSaveRef.current.catch(() => {});
+      }
+
+      const targetId = activeDraftIdRef.current || (editingReport ? editingReport.id : undefined);
 
       await onSubmitReport({
-        id: editingReport ? editingReport.id : undefined,
-        personnel_id: targetPId,
-        personnel_name: targetPName,
-        report_date: reportDate,
-        calls_count: Number(callsCount),
-        successful_contacts: Number(successfulContacts),
-        leads_converted: Number(leadsConverted),
-        tasks_summary: finalSummary,
-        challenges: challenges.trim(),
-        tomorrow_plan: tomorrowPlan.trim(),
-        hourly_logs: activeHourlyList.length > 0 ? activeHourlyList : undefined,
+        ...payload,
+        id: targetId,
         status: targetStatus,
       });
 
@@ -294,12 +498,11 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
       reloadAdminReports(1);
       setCurrentPage(1);
 
-      setShowAddModal(false);
-      setEditingReport(null);
-      setModalError(null);
+      handleCloseModal();
     } catch (err: any) {
       setModalError(err.message || 'خطا در ثبت یا بروزرسانی گزارش اداری');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -623,20 +826,50 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
 
       {/* Add / Edit Admin Report Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-2 sm:my-6 max-h-[95vh] flex flex-col">
-            <div className="p-4 sm:p-5 bg-slate-50 dark:bg-[#121212] border-b border-slate-200 dark:border-[#282828] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center px-2 sm:px-4 pt-[calc(var(--safe-area-top)+0.5rem)] pb-[calc(var(--safe-area-bottom)+0.5rem)] bg-slate-900/60 dark:bg-black/85 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[calc(100dvh-var(--safe-area-top)-var(--safe-area-bottom)-1.5rem)] sm:max-h-[92vh] flex flex-col">
+            <div className="p-3.5 sm:p-5 bg-slate-50 dark:bg-[#121212] border-b border-slate-200 dark:border-[#282828] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-[#1DB954] flex items-center justify-center flex-shrink-0">
                   <ClipboardCheck className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                     {editingReport ? 'ویرایش گزارش عملکرد روزانه' : 'ثبت گزارش عملکرد روزانه پرسنل'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">
-                    ثبت کارکرد ساعت به ساعت (۹ الی ۲۰)، آمار تماس‌ها و وظایف روزانه
-                  </p>
+                  <div className="flex items-center flex-wrap gap-2 mt-0.5">
+                    <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">
+                      ثبت کارکرد ساعت به ساعت (۹ الی ۲۰)
+                    </p>
+                    <span className="text-slate-300 dark:text-[#444]">•</span>
+                    {autoSaveStatus === 'saving' ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>در حال ذخیره خودکار پیش‌نویس...</span>
+                      </span>
+                    ) : autoSaveStatus === 'saved' ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-[#1DB954]">
+                        <CloudCheck className="w-3.5 h-3.5" />
+                        <span>
+                          پیش‌نویس خودکار ذخیره شد{lastAutoSavedAt ? ` (${lastAutoSavedAt})` : ''}
+                        </span>
+                      </span>
+                    ) : autoSaveStatus === 'dirty' ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-amber-600/90 dark:text-amber-400/90">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                        <span>در انتظار ذخیره خودکار...</span>
+                      </span>
+                    ) : autoSaveStatus === 'error' ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400">
+                        <CloudOff className="w-3 h-3" />
+                        <span>خطا در ذخیره خودکار (تلاش مجدد...)</span>
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-400 dark:text-[#777]">
+                        ذخیره خودکار پیش‌نویس فعال است
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -669,10 +902,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowAddModal(false);
-                    setEditingReport(null);
-                  }}
+                  onClick={handleCloseModal}
                   className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333333] flex items-center justify-center text-slate-500 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   ✕
@@ -850,10 +1080,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
               <div className="pt-4 border-t border-slate-200 dark:border-[#282828] flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowAddModal(false);
-                    setEditingReport(null);
-                  }}
+                  onClick={handleCloseModal}
                   className="h-9 px-4 rounded-full border border-slate-300 dark:border-[#535353] text-xs text-slate-600 dark:text-[#B3B3B3] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#282828] cursor-pointer"
                 >
                   انصراف
