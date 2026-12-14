@@ -30,6 +30,7 @@ import {
   HelpCircle,
   AlertTriangle,
   Award,
+  MoreVertical,
 } from 'lucide-react';
 import {
   Personnel,
@@ -62,6 +63,7 @@ import {
   jalaliToGregorian,
   gregorianToJalali,
   isPersonnelActive,
+  getAvatarUrl,
 } from '../utils';
 
 interface PayrollViewProps {
@@ -112,6 +114,8 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'approved' | 'paid'>('all');
+  const [archiveYearFilter, setArchiveYearFilter] = useState<number | 'all'>('all');
+  const [archiveMonthFilter, setArchiveMonthFilter] = useState<number | 'all'>('all');
 
   // Modals state
   const [editingPersonnel, setEditingPersonnel] = useState<Personnel | null>(null);
@@ -134,6 +138,48 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
   const [paymentRefInput, setPaymentRefInput] = useState('');
   const [isMarkingPaid, setIsMarkingPaid] = useState(false);
 
+  // Slips Archive 3-Dot Action Menu & Delete Confirmation Dialog State
+  const [openSlipMenu, setOpenSlipMenu] = useState<{
+    slip: PayrollSlip;
+    displayName: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [deletingSlip, setDeletingSlip] = useState<{
+    slip: PayrollSlip;
+    displayName: string;
+  } | null>(null);
+  const [isDeletingSlip, setIsDeletingSlip] = useState(false);
+
+  // Duplicate Slip Alert Modal State
+  const [duplicateSlipAlert, setDuplicateSlipAlert] = useState<{
+    mode: 'single' | 'bulk';
+    monthName: string;
+    year: number;
+    duplicates: Array<{
+      personnelId: string;
+      personnelName: string;
+      existingSlip: PayrollSlip;
+    }>;
+    freshItems?: PayrollCalculateItem[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!openSlipMenu) return;
+    const handleClose = () => setOpenSlipMenu(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenSlipMenu(null);
+    };
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openSlipMenu]);
+
   // Compute Gregorian Date Range from Jalali Month
   const getMonthDateRange = (jy: number, jm: number) => {
     const daysInMonth = jm <= 6 ? 31 : jm <= 11 ? 30 : 29;
@@ -144,6 +190,46 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
     const toDate = `${gEnd.gy}-${String(gEnd.gm).padStart(2, '0')}-${String(gEnd.gd).padStart(2, '0')}T23:59:59.999Z`;
 
     return { fromDate, toDate };
+  };
+
+  // Determine the Jalali (year, month) of a payroll slip reliably across any timezone using midpoint timestamp
+  const getSlipJalaliPeriod = (slip: PayrollSlip): { jy: number; jm: number } | null => {
+    const parseMs = (val?: string | null): number | null => {
+      if (!val) return null;
+      const ms = Date.parse(String(val));
+      return Number.isFinite(ms) ? ms : null;
+    };
+    const startMs = parseMs(slip.from_date);
+    const endMs = parseMs(slip.to_date);
+    let targetMs: number | null = null;
+    if (startMs !== null && endMs !== null) {
+      targetMs = Math.round((startMs + endMs) / 2);
+    } else if (startMs !== null) {
+      targetMs = startMs + 12 * 3600 * 1000;
+    } else {
+      targetMs = parseMs(slip.date_created);
+    }
+    if (targetMs === null) return null;
+    const d = new Date(targetMs);
+    const j = gregorianToJalali(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    return { jy: j.jy, jm: j.jm };
+  };
+
+  // Find an existing issued slip for a personnel in a specific Jalali year/month
+  const findExistingSlipForPeriod = (
+    personnelId: string | number,
+    jy: number,
+    jm: number
+  ): PayrollSlip | undefined => {
+    const rawTarget = String(personnelId || '');
+    const cleanTarget = rawTarget.replace(/^p-/, '');
+    return payrollSlips.find((s) => {
+      const sPId = String(s.personnel_id || '');
+      const samePerson = sPId === rawTarget || sPId.replace(/^p-/, '') === cleanTarget;
+      if (!samePerson) return false;
+      const period = getSlipJalaliPeriod(s);
+      return period !== null && period.jy === jy && period.jm === jm;
+    });
   };
 
   // Load salary configs
@@ -327,14 +413,32 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
       setViewingSlip(Array.isArray(created) ? created[0] : (created as PayrollSlip));
       setIsSlipModalOpen(true);
     } catch (err: any) {
+      await loadSlips();
       showToast(err.message || 'خطا در صدور فیش حقوقی', 'error');
     }
   };
 
-  // Finalize / Issue single slip
+  // Finalize / Issue single slip (blocks duplicates in the same Jalali month)
   const handleIssueSlip = async (item: PayrollCalculateItem) => {
     if (!item.has_config) {
       showToast('حکم حقوقی این همکار تعریف نشده است و امکان صدور فیش وجود ندارد.', 'error');
+      return;
+    }
+
+    const existingSlip = findExistingSlipForPeriod(item.personnel_id, selectedYear, selectedMonth);
+    if (existingSlip) {
+      setDuplicateSlipAlert({
+        mode: 'single',
+        monthName: JALALI_MONTH_NAMES[selectedMonth - 1],
+        year: selectedYear,
+        duplicates: [
+          {
+            personnelId: item.personnel_id,
+            personnelName: item.personnel_name,
+            existingSlip,
+          },
+        ],
+      });
       return;
     }
 
@@ -365,11 +469,37 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
       setCalculatedMap({});
       setActiveSubTab('slips');
     } catch (err: any) {
+      await loadSlips();
       showToast(err.message || 'خطا در صدور فیش‌ها', 'error');
     }
   };
 
-  // Issue all calculated slips
+  // Proceed with issuing a verified non-duplicate list of bulk items
+  const proceedWithBulkItems = async (targetItems: PayrollCalculateItem[]) => {
+    if (targetItems.length === 0) return;
+
+    const totalPendingAdj = targetItems.reduce(
+      (sum, it) => sum + Number(it.pending_adjustments_count || 0),
+      0
+    );
+    const totalPendingUnit = targetItems.reduce(
+      (sum, it) => sum + Number(it.pending_unit_commissions_count || 0),
+      0
+    );
+    if (totalPendingAdj > 0 || totalPendingUnit > 0) {
+      setPendingIssueWarning({
+        mode: 'bulk',
+        items: targetItems,
+        pendingAdjustmentsCount: totalPendingAdj,
+        pendingUnitCount: totalPendingUnit,
+      });
+      return;
+    }
+
+    await executeIssueCalculatedSlips(targetItems);
+  };
+
+  // Issue all calculated slips (checks duplicates in selected Jalali month first)
   const handleIssueCalculatedSlips = async () => {
     const calculatedItems = Object.values(calculatedMap).filter((item) => item.has_config);
     if (calculatedItems.length === 0) {
@@ -377,28 +507,38 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
       return;
     }
 
-    const totalPendingAdj = calculatedItems.reduce(
-      (sum, it) => sum + Number(it.pending_adjustments_count || 0),
-      0
-    );
-    const totalPendingUnit = calculatedItems.reduce(
-      (sum, it) => sum + Number(it.pending_unit_commissions_count || 0),
-      0
-    );
-    if (totalPendingAdj > 0 || totalPendingUnit > 0) {
-      setPendingIssueWarning({
+    const duplicateEntries: Array<{
+      personnelId: string;
+      personnelName: string;
+      existingSlip: PayrollSlip;
+    }> = [];
+    const freshItems: PayrollCalculateItem[] = [];
+
+    for (const item of calculatedItems) {
+      const existingSlip = findExistingSlipForPeriod(item.personnel_id, selectedYear, selectedMonth);
+      if (existingSlip) {
+        duplicateEntries.push({
+          personnelId: item.personnel_id,
+          personnelName: item.personnel_name,
+          existingSlip,
+        });
+      } else {
+        freshItems.push(item);
+      }
+    }
+
+    if (duplicateEntries.length > 0) {
+      setDuplicateSlipAlert({
         mode: 'bulk',
-        items: calculatedItems,
-        pendingAdjustmentsCount: totalPendingAdj,
-        pendingUnitCount: totalPendingUnit,
+        monthName: JALALI_MONTH_NAMES[selectedMonth - 1],
+        year: selectedYear,
+        duplicates: duplicateEntries,
+        freshItems,
       });
       return;
     }
 
-    const confirmMsg = `آیا از صدور قطعی فیش حقوقی برای ${toPersianDigits(calculatedItems.length)} نفر از پرسنل محاسبه‌شده در ماه ${JALALI_MONTH_NAMES[selectedMonth - 1]} اطمینان دارید؟`;
-    if (!window.confirm(confirmMsg)) return;
-
-    await executeIssueCalculatedSlips(calculatedItems);
+    await proceedWithBulkItems(freshItems);
   };
 
   // Submit Mark Paid
@@ -422,15 +562,40 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
     }
   };
 
-  // Delete draft slip
-  const handleDeleteSlip = async (id: number | string) => {
-    if (!window.confirm('آیا از حذف این فیش حقوقی اطمینان دارید؟')) return;
+  // Request delete slip (opens confirmation modal)
+  const requestDeleteSlip = (slip: PayrollSlip, displayName?: string) => {
+    const person = personnelList.find((p) => String(p.id) === String(slip.personnel_id));
+    const resolvedName =
+      displayName ||
+      person?.name ||
+      (slip.personnel_name && slip.personnel_name !== String(slip.personnel_id) ? slip.personnel_name : '') ||
+      'همکار گرامی';
+    setOpenSlipMenu(null);
+    setDeletingSlip({ slip, displayName: resolvedName });
+  };
+
+  // Confirm delete slip
+  const handleConfirmDeleteSlip = async () => {
+    if (!deletingSlip) return;
+    setIsDeletingSlip(true);
     try {
-      await deletePayrollSlip(id);
-      showToast('فیش با موفقیت حذف گردید', 'success');
-      await loadSlips();
+      await deletePayrollSlip(deletingSlip.slip.id);
+      if (viewingSlip && String(viewingSlip.id) === String(deletingSlip.slip.id)) {
+        setIsSlipModalOpen(false);
+        setViewingSlip(null);
+      }
+      setCalculatedMap((prev) => {
+        const next = { ...prev };
+        delete next[String(deletingSlip.slip.personnel_id)];
+        return next;
+      });
+      setDeletingSlip(null);
+      showToast('فیش حقوقی با موفقیت حذف گردید', 'success');
+      await Promise.all([loadSlips(), loadAdjustments()]);
     } catch (err: any) {
-      showToast(err.message || 'خطا در حذف فیش', 'error');
+      showToast(err.message || 'خطا در حذف فیش حقوقی', 'error');
+    } finally {
+      setIsDeletingSlip(false);
     }
   };
 
@@ -735,6 +900,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                       const hasConfig = Boolean(cfg);
                       const calculatedItem = calculatedMap[p.id];
                       const isCalculatingThis = calculatingPersonnelIds.has(p.id);
+                      const existingMonthSlip = findExistingSlipForPeriod(p.id, selectedYear, selectedMonth);
 
                       return (
                         <tr
@@ -744,16 +910,40 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           {/* Personnel Info */}
                           <td className="p-3.5">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-[#282828] flex items-center justify-center font-bold text-xs text-slate-700 dark:text-[#1DB954] shrink-0 overflow-hidden">
-                                {p.profile_image || p.avatar ? (
-                                  <img src={p.profile_image || p.avatar} alt={p.name} className="w-full h-full object-cover" />
-                                ) : (
-                                  p.name.charAt(0)
-                                )}
+                              <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-[#282828] flex items-center justify-center font-bold text-xs text-slate-700 dark:text-[#1DB954] shrink-0 overflow-hidden relative">
+                                <span>{p.name.charAt(0)}</span>
+                                {getAvatarUrl(p.profile_image || p.avatar, p.name) ? (
+                                  <img
+                                    src={getAvatarUrl(p.profile_image || p.avatar, p.name)}
+                                    alt={p.name}
+                                    loading="eager"
+                                    decoding="async"
+                                    className="absolute inset-0 w-full h-full object-cover"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                    }}
+                                  />
+                                ) : null}
                               </div>
                               <div>
-                                <span className="font-bold text-slate-900 dark:text-white block">{p.name}</span>
-                                <span className="text-[10px] text-slate-400">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-slate-900 dark:text-white">{p.name}</span>
+                                  {existingMonthSlip && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setViewingSlip(existingMonthSlip);
+                                        setIsSlipModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-500/15 dark:text-blue-400 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/30 text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                      title={`فیش حقوقی این ماه قبلاً صادر شده است (SLIP-${toPersianDigits(existingMonthSlip.id)}) — کلیک برای مشاهده`}
+                                    >
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                      <span>فیش صادر شده</span>
+                                    </button>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-slate-400 block">
                                   {p.role === 'admin'
                                     ? 'مدیر سیستم'
                                     : p.role === 'sales_manager'
@@ -1216,65 +1406,191 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
       {/* ------------------------------------------------------------- */}
       {/* TAB 3: Issued Slips Archive (آرشیو فیش‌ها)                     */}
       {/* ------------------------------------------------------------- */}
-      {activeSubTab === 'slips' && (
+      {activeSubTab === 'slips' && (() => {
+        const archiveYearsSet = new Set<number>([
+          todayJalali.jy - 1,
+          todayJalali.jy,
+          todayJalali.jy + 1,
+        ]);
+        payrollSlips.forEach((s) => {
+          const period = getSlipJalaliPeriod(s);
+          if (period?.jy) archiveYearsSet.add(period.jy);
+        });
+        const availableArchiveYears = Array.from(archiveYearsSet).sort((a, b) => b - a);
+
+        const filteredSlips = payrollSlips.filter((s) => {
+          if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+          if (archiveYearFilter !== 'all' || archiveMonthFilter !== 'all') {
+            const period = getSlipJalaliPeriod(s);
+            if (!period) return false;
+            if (archiveYearFilter !== 'all' && period.jy !== archiveYearFilter) return false;
+            if (archiveMonthFilter !== 'all' && period.jm !== archiveMonthFilter) return false;
+          }
+          return true;
+        });
+
+        const filteredTotalNet = filteredSlips.reduce((sum, s) => sum + (Number(s.net_payable) || 0), 0);
+        const hasDateFilter = archiveYearFilter !== 'all' || archiveMonthFilter !== 'all';
+
+        return (
         <div className="space-y-4">
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626]">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-600 dark:text-[#AAA]">فیلتر وضعیت:</span>
-              {(['all', 'draft', 'approved', 'paid'] as const).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    statusFilter === st
-                      ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black'
-                      : 'bg-slate-100 dark:bg-[#202020] text-slate-600 dark:text-[#888] hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {st === 'all'
-                    ? 'همه'
-                    : st === 'draft'
-                    ? 'پیش‌نویس'
-                    : st === 'approved'
-                    ? 'تایید شده'
-                    : 'واریز شده'}
-                </button>
-              ))}
+          {/* Filter Bar: Status + Jalali Month/Year Date Filter */}
+          <div className="flex flex-col gap-3 p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Status Filter */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-[#AAA]">وضعیت:</span>
+                {(['all', 'draft', 'approved', 'paid'] as const).map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      statusFilter === st
+                        ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black'
+                        : 'bg-slate-100 dark:bg-[#202020] text-slate-600 dark:text-[#888] hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {st === 'all'
+                      ? 'همه'
+                      : st === 'draft'
+                      ? 'پیش‌نویس'
+                      : st === 'approved'
+                      ? 'تایید شده'
+                      : 'واریز شده'}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={loadSlips}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-xs font-bold text-slate-700 dark:text-[#CCC] cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>بروزرسانی آرشیو</span>
+              </button>
             </div>
 
-            <button
-              onClick={loadSlips}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] text-xs font-bold text-slate-700 dark:text-[#CCC] cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>بروزرسانی آرشیو</span>
-            </button>
+            {/* Jalali Month & Year Filter Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-[#242424]">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-[#AAA]">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+                  <span>فیلتر ماه:</span>
+                </div>
+
+                {/* Month Select */}
+                <select
+                  value={archiveMonthFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setArchiveMonthFilter(val === 'all' ? 'all' : Number(val));
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#202020] border border-slate-300 dark:border-[#333] text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                  aria-label="فیلتر بر اساس ماه شمسی"
+                >
+                  <option value="all">همه ماه‌ها</option>
+                  {JALALI_MONTH_NAMES.map((name, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Year Select */}
+                <select
+                  value={archiveYearFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setArchiveYearFilter(val === 'all' ? 'all' : Number(val));
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#202020] border border-slate-300 dark:border-[#333] text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                  aria-label="فیلتر بر اساس سال شمسی"
+                >
+                  <option value="all">همه سال‌ها</option>
+                  {availableArchiveYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {toPersianDigits(yr)}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Quick Current Month Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchiveYearFilter(todayJalali.jy);
+                    setArchiveMonthFilter(todayJalali.jm);
+                  }}
+                  className={`text-[11px] px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer ${
+                    archiveYearFilter === todayJalali.jy && archiveMonthFilter === todayJalali.jm
+                      ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-[#1DB954] dark:text-black dark:border-[#1DB954]'
+                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-500/30 dark:bg-[#1DB954]/10 dark:text-[#1DB954] dark:hover:bg-[#1DB954]/20'
+                  }`}
+                >
+                  ماه جاری ({JALALI_MONTH_NAMES[todayJalali.jm - 1]})
+                </button>
+
+                {hasDateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArchiveYearFilter('all');
+                      setArchiveMonthFilter('all');
+                    }}
+                    className="text-[11px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#242424] dark:hover:bg-[#2e2e2e] text-slate-600 dark:text-[#BBB] font-bold transition-colors cursor-pointer"
+                  >
+                    نمایش همه دوره‌ها
+                  </button>
+                )}
+              </div>
+
+              {/* Filtered Summary */}
+              <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-[#999]">
+                <span>
+                  تعداد: <strong className="font-mono text-slate-900 dark:text-white">{toPersianDigits(filteredSlips.length)} فیش</strong>
+                </span>
+                <span className="text-slate-300 dark:text-[#333]">|</span>
+                <span>
+                  جمع خالص:{' '}
+                  <strong className="font-mono text-emerald-600 dark:text-[#1DB954]">
+                    {formatToman(filteredTotalNet)} تومان
+                  </strong>
+                </span>
+              </div>
+            </div>
           </div>
 
-          {/* Slips Table */}
+          {/* Slips Table - Single-line cells with horizontal scroll on smaller screens */}
           <div className="bg-white dark:bg-[#161616] rounded-2xl border border-slate-200 dark:border-[#262626] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
+              <table className="w-full min-w-max text-xs text-right border-collapse">
                 <thead className="bg-slate-50 dark:bg-[#1a1a1a] text-slate-500 dark:text-[#888] font-bold border-b border-slate-200 dark:border-[#282828]">
                   <tr>
-                    <th className="p-3.5">شماره فیش</th>
-                    <th className="p-3.5">همکار</th>
-                    <th className="p-3.5">بازه تسویه</th>
-                    <th className="p-3.5">ارزش قراردادها</th>
-                    <th className="p-3.5">حقوق پایه</th>
-                    <th className="p-3.5">پورسانت</th>
-                    <th className="p-3.5">مساعده</th>
-                    <th className="p-3.5">پاداش / کسری</th>
-                    <th className="p-3.5">خالص پرداختی</th>
-                    <th className="p-3.5">وضعیت</th>
-                    <th className="p-3.5 text-center">عملیات</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">شماره فیش</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">همکار</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">بازه تسویه</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">ارزش قراردادها</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">حقوق پایه</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">پورسانت</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">مساعده</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">پاداش / کسری</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">خالص پرداختی</th>
+                    <th className="px-3.5 py-3 whitespace-nowrap">وضعیت</th>
+                    <th className="px-3 py-3 text-center whitespace-nowrap">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#222]">
-                  {payrollSlips
-                    .filter((s) => (statusFilter === 'all' ? true : s.status === statusFilter))
-                    .map((slip) => {
+                  {(() => {
+                    if (filteredSlips.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={11} className="p-8 text-center text-slate-500 dark:text-[#888] whitespace-nowrap">
+                            فیش حقوقی در این دسته‌بندی یافت نشد.
+                          </td>
+                        </tr>
+                      );
+                    }
+                    return filteredSlips.map((slip) => {
                       const person = personnelList.find(
                         (p) => String(p.id) === String(slip.personnel_id)
                       );
@@ -1285,73 +1601,98 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           : '') ||
                         person?.username ||
                         'همکار گرامی';
+                      const personRoleLabel = person?.role
+                        ? person.role === 'admin'
+                          ? 'مدیر سیستم'
+                          : person.role === 'sales_manager'
+                          ? 'مدیر فروش'
+                          : person.role === 'marketer'
+                          ? 'کارشناس فروش'
+                          : person.role
+                        : '';
+                      const personAvatar = getAvatarUrl(person?.profile_image || person?.avatar, displayName);
+                      const pctCommVal =
+                        slip.percentage_commission_amount ??
+                        Math.max(0, Number(slip.commission_amount || 0) - Number(slip.unit_commission_amount || 0));
+                      const unitCommVal = Number(slip.unit_commission_amount || 0);
+                      const isMenuOpen = openSlipMenu && String(openSlipMenu.slip.id) === String(slip.id);
 
                       return (
                         <tr key={slip.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1c] transition-colors">
-                          <td className="p-3.5 font-mono font-bold text-slate-900 dark:text-white">
+                          <td className="px-3.5 py-3 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                             SLIP-{toPersianDigits(slip.id)}
                           </td>
 
-                          <td className="p-3.5">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] flex items-center justify-center font-bold text-xs shrink-0">
-                                {displayName.charAt(0)}
+                          <td className="px-3.5 py-3 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                              <div className="relative w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                                <span>{displayName.charAt(0)}</span>
+                                {personAvatar ? (
+                                  <img
+                                    src={personAvatar}
+                                    alt={displayName}
+                                    loading="eager"
+                                    decoding="async"
+                                    className="absolute inset-0 w-full h-full object-cover"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                    }}
+                                  />
+                                ) : null}
                               </div>
-                              <div className="flex flex-col">
-                                <span className="font-bold text-slate-800 dark:text-white">{displayName}</span>
-                                {person?.role && (
-                                  <span className="text-[10px] text-slate-500 dark:text-[#888] font-normal">
-                                    {person.role === 'admin'
-                                      ? 'مدیر سیستم'
-                                      : person.role === 'sales_manager'
-                                      ? 'مدیر فروش'
-                                      : person.role === 'marketer'
-                                      ? 'کارشناس فروش'
-                                      : person.role}
-                                  </span>
-                                )}
-                              </div>
+                              <span className="font-bold text-slate-800 dark:text-white whitespace-nowrap">
+                                {displayName}
+                              </span>
+                              {personRoleLabel && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#242424] text-slate-500 dark:text-[#999] font-normal whitespace-nowrap">
+                                  {personRoleLabel}
+                                </span>
+                              )}
                             </div>
                           </td>
 
-                          <td className="p-3.5 text-slate-500 font-mono">
+                          <td className="px-3.5 py-3 text-slate-500 dark:text-[#AAA] font-mono whitespace-nowrap">
                             {slip.from_date ? formatPersianDate(slip.from_date) : '-'} تا{' '}
                             {slip.to_date ? formatPersianDate(slip.to_date) : '-'}
                           </td>
 
-                          <td className="p-3.5 font-mono text-slate-700 dark:text-[#CCC]">
+                          <td className="px-3.5 py-3 font-mono text-slate-700 dark:text-[#CCC] whitespace-nowrap">
                             {formatToman(slip.total_contracts_amount)} ت
                           </td>
 
-                          <td className="p-3.5 font-mono text-slate-700 dark:text-[#CCC]">
+                          <td className="px-3.5 py-3 font-mono text-slate-700 dark:text-[#CCC] whitespace-nowrap">
                             {formatToman(slip.base_salary_amount)} ت
                           </td>
 
-                          <td className="p-3.5 font-mono text-emerald-600 dark:text-[#1DB954] font-bold">
-                            <div className="flex flex-col">
-                              <span>{formatToman(slip.commission_amount)} ت</span>
-                              {Number(slip.unit_commission_amount || 0) > 0 && (
-                                <span className="text-[10px] font-normal text-slate-500 dark:text-[#888]">
-                                  درصدی {formatToman(slip.percentage_commission_amount ?? Math.max(0, Number(slip.commission_amount || 0) - Number(slip.unit_commission_amount || 0)))} + تعدادی{' '}
-                                  {formatToman(slip.unit_commission_amount)}
-                                </span>
-                              )}
-                            </div>
+                          <td
+                            className="px-3.5 py-3 font-mono text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap"
+                            title={
+                              unitCommVal > 0
+                                ? `پورسانت درصدی: ${formatToman(pctCommVal)} ت | پورسانت تعدادی: ${formatToman(unitCommVal)} ت`
+                                : undefined
+                            }
+                          >
+                            <span className="whitespace-nowrap">{formatToman(slip.commission_amount)} ت</span>
+                            {unitCommVal > 0 && (
+                              <span className="mr-1.5 text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#1DB954]/15 text-emerald-700 dark:text-[#1DB954] whitespace-nowrap">
+                                + تعدادی
+                              </span>
+                            )}
                           </td>
 
-                          <td className="p-3.5 font-mono text-rose-500">
+                          <td className="px-3.5 py-3 font-mono text-rose-500 whitespace-nowrap">
                             {Number(slip.advances_deducted) > 0 ? `- ${formatToman(slip.advances_deducted)} ت` : '-'}
                           </td>
 
-                          <td className="p-3.5 font-mono">
-                            <div className="flex flex-col gap-0.5 text-[11px]">
+                          <td className="px-3.5 py-3 font-mono whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2 text-[11px] whitespace-nowrap">
                               {Number(slip.bonuses_amount) > 0 && (
-                                <span className="text-emerald-600 dark:text-[#1DB954] font-bold">
+                                <span className="text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap">
                                   + {formatToman(slip.bonuses_amount)} ت
                                 </span>
                               )}
                               {Number(slip.deductions_amount) > 0 && (
-                                <span className="text-rose-500 font-bold">
+                                <span className="text-rose-500 font-bold whitespace-nowrap">
                                   - {formatToman(slip.deductions_amount)} ت
                                 </span>
                               )}
@@ -1362,13 +1703,13 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                             </div>
                           </td>
 
-                          <td className="p-3.5 font-mono font-black text-sm text-slate-900 dark:text-white">
+                          <td className="px-3.5 py-3 font-mono font-black text-sm text-slate-900 dark:text-white whitespace-nowrap">
                             {formatToman(slip.net_payable)} تومان
                           </td>
 
-                          <td className="p-3.5">
+                          <td className="px-3.5 py-3 whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                                 slip.status === 'paid'
                                   ? 'bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954]'
                                   : slip.status === 'approved'
@@ -1380,53 +1721,111 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                             </span>
                           </td>
 
-                          <td className="p-3.5 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                onClick={() => {
-                                  setViewingSlip(slip);
-                                  setIsSlipModalOpen(true);
-                                }}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] dark:hover:bg-[#2a2a2a] text-xs font-bold text-slate-800 dark:text-white transition-colors cursor-pointer"
-                                title="مشاهده و چاپ فیش"
-                              >
-                                <Printer className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
-                                <span>چاپ</span>
-                              </button>
-
-                              {slip.status !== 'paid' && (
-                                <button
-                                  onClick={() => {
-                                    setPayingSlip(slip);
-                                    setPaymentRefInput('');
-                                  }}
-                                  className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-[#1DB954]/15 dark:text-[#1DB954] text-xs font-bold cursor-pointer"
-                                  title="ثبت واریز به حساب"
-                                >
-                                  ثبت واریز
-                                </button>
-                              )}
-
-                              {slip.status === 'draft' && (
-                                <button
-                                  onClick={() => handleDeleteSlip(slip.id)}
-                                  className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
-                                  title="حذف پیش‌نویس"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
+                          <td className="px-3 py-3 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isMenuOpen) {
+                                  setOpenSlipMenu(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const menuWidth = 184;
+                                const menuHeight = slip.status !== 'paid' ? 148 : 108;
+                                const openUpward = rect.bottom + menuHeight + 12 > window.innerHeight;
+                                const computedTop = openUpward
+                                  ? Math.max(12, rect.top - menuHeight - 6)
+                                  : rect.bottom + 6;
+                                const computedLeft = Math.min(
+                                  Math.max(12, rect.left),
+                                  window.innerWidth - menuWidth - 12
+                                );
+                                setOpenSlipMenu({
+                                  slip,
+                                  displayName,
+                                  top: computedTop,
+                                  left: computedLeft,
+                                });
+                              }}
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer ${
+                                isMenuOpen
+                                  ? 'bg-emerald-50 border-emerald-400 text-emerald-700 dark:bg-[#1DB954]/20 dark:border-[#1DB954]/50 dark:text-[#1DB954]'
+                                  : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-600 hover:text-slate-900 dark:bg-[#202020] dark:hover:bg-[#2a2a2a] dark:border-[#303030] dark:text-[#B3B3B3] dark:hover:text-white'
+                              }`}
+                              title="عملیات فیش"
+                              aria-label="عملیات فیش"
+                              aria-expanded={Boolean(isMenuOpen)}
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       );
-                    })}
+                    });
+                  })()}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {/* Floating 3-Dot Action Menu Popover */}
+          {openSlipMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setOpenSlipMenu(null)}
+              />
+              <div
+                style={{ top: openSlipMenu.top, left: openSlipMenu.left }}
+                className="fixed z-50 w-46 bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#303030] rounded-2xl shadow-2xl shadow-slate-900/15 dark:shadow-black/80 p-1.5 text-right animate-in fade-in zoom-in-95 duration-100"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openSlipMenu.slip;
+                    setOpenSlipMenu(null);
+                    setViewingSlip(target);
+                    setIsSlipModalOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-[#DDD] dark:hover:text-white dark:hover:bg-[#262626] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-4 h-4 text-emerald-600 dark:text-[#1DB954] shrink-0" />
+                  <span>مشاهده و چاپ فیش</span>
+                </button>
+
+                {openSlipMenu.slip.status !== 'paid' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = openSlipMenu.slip;
+                      setOpenSlipMenu(null);
+                      setPayingSlip(target);
+                      setPaymentRefInput('');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:text-[#1DB954] dark:hover:bg-[#1DB954]/15 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>ثبت واریز به حساب</span>
+                  </button>
+                )}
+
+                <div className="my-1 border-t border-slate-200 dark:border-[#2a2a2a]" />
+
+                <button
+                  type="button"
+                  onClick={() => requestDeleteSlip(openSlipMenu.slip, openSlipMenu.displayName)}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>حذف فیش حقوقی</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ------------------------------------------------------------- */}
       {/* MODALS                                                        */}
@@ -1475,6 +1874,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
           }}
           slip={viewingSlip}
           personnel={personnelList.find((p) => String(p.id) === String(viewingSlip.personnel_id))}
+          onDelete={(slip) => requestDeleteSlip(slip)}
         />
       )}
 
@@ -1650,6 +2050,224 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                 {isMarkingPaid ? 'در حال ثبت...' : 'تایید پرداخت فیش'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Issued Slip Confirmation Modal */}
+      {deletingSlip && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-[#181818] border border-rose-300/60 dark:border-rose-500/40 rounded-2xl p-6 space-y-4 text-right shadow-2xl animate-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  حذف فیش حقوقی
+                </h3>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-[#888]">
+                  SLIP-{toPersianDigits(deletingSlip.slip.id)}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-600 dark:text-[#B3B3B3] leading-relaxed space-y-2">
+              <p>
+                آیا از حذف فیش حقوقی <strong>{deletingSlip.displayName}</strong> به مبلغ خالص{' '}
+                <strong className="font-mono text-slate-900 dark:text-white">
+                  {formatToman(deletingSlip.slip.net_payable)} تومان
+                </strong>{' '}
+                اطمینان دارید؟
+              </p>
+              {deletingSlip.slip.status === 'paid' && (
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300/60 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] font-semibold flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    توجه: این فیش قبلاً با وضعیت «پرداخت شده» ثبت شده است. در صورت اشتباه در صدور، می‌توانید آن را حذف و مجدداً صادر کنید.
+                  </span>
+                </div>
+              )}
+              <p className="text-[11px] text-slate-500 dark:text-[#888]">
+                پس از حذف، پاداش‌ها و کسورات متصل به این فیش آزاد می‌شوند تا در صورت نیاز مجدداً در فیش اصلاح‌شده لحاظ شوند.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletingSlip(null)}
+                disabled={isDeletingSlip}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-[#333] text-xs font-bold text-slate-600 dark:text-[#AAA] hover:bg-slate-50 dark:hover:bg-[#222] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteSlip}
+                disabled={isDeletingSlip}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeletingSlip ? 'در حال حذف...' : 'بله، فیش حذف شود'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate Payroll Slip Warning Modal */}
+      {duplicateSlipAlert && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-[#181818] border border-amber-400/60 dark:border-amber-500/40 rounded-2xl p-6 space-y-4 text-right shadow-2xl animate-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-2.5 text-amber-600 dark:text-amber-400">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  فیش حقوقی قبلاً صادر شده است
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-[#888]">
+                  دوره {duplicateSlipAlert.monthName} {toPersianDigits(duplicateSlipAlert.year)}
+                </p>
+              </div>
+            </div>
+
+            {duplicateSlipAlert.mode === 'single' && duplicateSlipAlert.duplicates[0] ? (
+              <div className="space-y-3 text-xs text-slate-600 dark:text-[#B3B3B3] leading-relaxed">
+                <p>
+                  برای <strong>{duplicateSlipAlert.duplicates[0].personnelName}</strong> در ماه{' '}
+                  <strong>
+                    {duplicateSlipAlert.monthName} {toPersianDigits(duplicateSlipAlert.year)}
+                  </strong>{' '}
+                  قبلاً فیش حقوقی صادر شده است و امکان صدور فیش تکراری وجود ندارد.
+                </p>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2a2a2a] space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-[#888]">شماره فیش ثبت‌شده:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                      SLIP-{toPersianDigits(duplicateSlipAlert.duplicates[0].existingSlip.id)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-[#888]">خالص پرداختی:</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954]">
+                      {formatToman(duplicateSlipAlert.duplicates[0].existingSlip.net_payable)} تومان
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-[#888]">وضعیت:</span>
+                    <span className="font-bold text-slate-800 dark:text-white">
+                      {duplicateSlipAlert.duplicates[0].existingSlip.status === 'paid'
+                        ? 'پرداخت شده'
+                        : duplicateSlipAlert.duplicates[0].existingSlip.status === 'approved'
+                        ? 'تایید شده'
+                        : 'پیش‌نویس'}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-500 dark:text-[#888]">
+                  در صورت نیاز به صدور مجدد، ابتدا فیش قبلی را حذف نمایید.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateSlipAlert(null)}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#333] text-xs font-bold text-slate-600 dark:text-[#AAA] hover:bg-slate-50 dark:hover:bg-[#222] cursor-pointer"
+                  >
+                    بستن
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dup = duplicateSlipAlert.duplicates[0];
+                      setDuplicateSlipAlert(null);
+                      requestDeleteSlip(dup.existingSlip, dup.personnelName);
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>حذف فیش قبلی</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dup = duplicateSlipAlert.duplicates[0];
+                      setDuplicateSlipAlert(null);
+                      setViewingSlip(dup.existingSlip);
+                      setIsSlipModalOpen(true);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-bold cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>مشاهده فیش قبلی</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs text-slate-600 dark:text-[#B3B3B3] leading-relaxed">
+                <p>
+                  برای {toPersianDigits(duplicateSlipAlert.duplicates.length)} نفر از پرسنل زیر در ماه{' '}
+                  <strong>
+                    {duplicateSlipAlert.monthName} {toPersianDigits(duplicateSlipAlert.year)}
+                  </strong>{' '}
+                  قبلاً فیش حقوقی صادر شده است:
+                </p>
+
+                <div className="max-h-40 overflow-y-auto p-2.5 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2a2a2a] space-y-1.5">
+                  {duplicateSlipAlert.duplicates.map((d) => (
+                    <div
+                      key={d.personnelId}
+                      className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-100 dark:border-[#262626]"
+                    >
+                      <span className="font-bold text-slate-800 dark:text-white">{d.personnelName}</span>
+                      <span className="font-mono text-slate-500 dark:text-[#999]">
+                        SLIP-{toPersianDigits(d.existingSlip.id)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {duplicateSlipAlert.freshItems && duplicateSlipAlert.freshItems.length > 0 ? (
+                  <p className="text-[11px] text-slate-500 dark:text-[#888]">
+                    مایلید فیش تکراری برای افراد بالا رد شود و فقط برای{' '}
+                    <strong>{toPersianDigits(duplicateSlipAlert.freshItems.length)} همکار جدید</strong> فیش صادر گردد؟
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-[#888]">
+                    برای تمام پرسنل محاسبه‌شده در این ماه قبلاً فیش صادر شده است. در صورت نیاز، ابتدا فیش‌های قبلی را از آرشیو حذف کنید.
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateSlipAlert(null)}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-[#333] text-xs font-bold text-slate-600 dark:text-[#AAA] hover:bg-slate-50 dark:hover:bg-[#222] cursor-pointer"
+                  >
+                    بستن
+                  </button>
+                  {duplicateSlipAlert.freshItems && duplicateSlipAlert.freshItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const targets = duplicateSlipAlert.freshItems || [];
+                        setDuplicateSlipAlert(null);
+                        await proceedWithBulkItems(targets);
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-bold cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>صدور فقط برای افراد جدید ({toPersianDigits(duplicateSlipAlert.freshItems.length)} نفر)</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

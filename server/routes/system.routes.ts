@@ -989,8 +989,81 @@ interface LocalAvatarCacheItem {
   contentType: string;
 }
 export const localAvatarCacheMap = new Map<string, LocalAvatarCacheItem>();
+const inFlightAssetFetches = new Map<string, Promise<LocalAvatarCacheItem | null>>();
+const AVATAR_UPLOADS_DIR = path.resolve(process.cwd(), 'public/uploads/avatars');
 
-// GET /api/assets/:id (Real photorealistic assets with disk persistence & Directus sync)
+function isImmutableAssetKey(key: string): boolean {
+  return (
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key) ||
+    /^avatar-[a-zA-Z0-9_-]+$/.test(key)
+  );
+}
+
+function getSafeDiskCachePaths(cacheKey: string): { binPath: string; metaPath: string } | null {
+  const hash = crypto.createHash('sha256').update(cacheKey).digest('hex').slice(0, 32);
+  const binPath = path.resolve(AVATAR_UPLOADS_DIR, `cache-${hash}.bin`);
+  const metaPath = path.resolve(AVATAR_UPLOADS_DIR, `cache-${hash}.json`);
+  const baseWithSep = AVATAR_UPLOADS_DIR + path.sep;
+  if (!binPath.startsWith(baseWithSep) || !metaPath.startsWith(baseWithSep)) {
+    return null;
+  }
+  return { binPath, metaPath };
+}
+
+function readAvatarFromDisk(cacheKey: string): LocalAvatarCacheItem | null {
+  try {
+    // 1. Check direct uploaded avatar file (e.g. avatar-<uuid>.webp)
+    if (/^avatar-[a-zA-Z0-9_-]+$/.test(cacheKey)) {
+      const uploadedPath = path.resolve(AVATAR_UPLOADS_DIR, `${cacheKey}.webp`);
+      if (uploadedPath.startsWith(AVATAR_UPLOADS_DIR + path.sep) && fs.existsSync(uploadedPath)) {
+        return { buffer: fs.readFileSync(uploadedPath), contentType: 'image/webp' };
+      }
+    }
+    // 2. Check hashed proxy cache file
+    const paths = getSafeDiskCachePaths(cacheKey);
+    if (paths && fs.existsSync(paths.binPath)) {
+      let contentType = 'image/jpeg';
+      if (fs.existsSync(paths.metaPath)) {
+        try {
+          const meta = JSON.parse(fs.readFileSync(paths.metaPath, 'utf8'));
+          if (meta?.contentType && typeof meta.contentType === 'string') {
+            contentType = meta.contentType;
+          }
+        } catch {}
+      }
+      return { buffer: fs.readFileSync(paths.binPath), contentType };
+    }
+  } catch {}
+  return null;
+}
+
+function writeAvatarToDisk(cacheKey: string, item: LocalAvatarCacheItem): void {
+  try {
+    if (!fs.existsSync(AVATAR_UPLOADS_DIR)) {
+      fs.mkdirSync(AVATAR_UPLOADS_DIR, { recursive: true });
+    }
+    const paths = getSafeDiskCachePaths(cacheKey);
+    if (!paths) return;
+    fs.writeFileSync(paths.binPath, item.buffer);
+    fs.writeFileSync(paths.metaPath, JSON.stringify({ contentType: item.contentType }), 'utf8');
+  } catch {}
+}
+
+function sendCachedAvatarResponse(req: Request, res: Response, cacheKey: string, item: LocalAvatarCacheItem) {
+  const etag = `"av-${crypto.createHash('sha1').update(item.buffer).digest('hex').slice(0, 16)}"`;
+  const cacheControl = isImmutableAssetKey(cacheKey)
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=86400, stale-while-revalidate=604800';
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', cacheControl);
+  if (req.headers['if-none-match'] === etag) {
+    return res.status(304).end();
+  }
+  res.setHeader('Content-Type', item.contentType || 'image/jpeg');
+  return res.send(item.buffer);
+}
+
+// GET /api/assets/:id (Fast resized avatars with memory + disk persistence, request deduplication & Directus sync)
 export const handleAssetProxy = async (req: Request, res: Response, next?: any) => {
   const { id } = req.params;
   if (!id) {
@@ -1004,120 +1077,164 @@ export const handleAssetProxy = async (req: Request, res: Response, next?: any) 
   }
 
   const cleanId = id.replace(/\.[a-zA-Z0-9]+$/, '').replace(/^["']+|["']+$/g, '').trim();
-
-  // 1. Check local cache
-  const cached = localAvatarCacheMap.get(cleanId) || localAvatarCacheMap.get(id);
-  if (cached) {
-    res.setHeader('Content-Type', cached.contentType || 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-    return res.send(cached.buffer);
+  if (!cleanId || cleanId.includes('..') || cleanId.includes('/') || cleanId.includes('\\')) {
+    return res.status(400).send('Invalid asset ID');
   }
 
-  // 2. Fetch directly from Directus /assets/:cleanId if cleanId looks like a file UUID/ID
-  const activeDirectusUrl = (directusUrl || process.env.DIRECTUS_URL || 'https://api.alphadesk.ir').replace(/\/$/, '');
-  const serverAdminToken = directusAdminToken || process.env.DIRECTUS_ADMIN_TOKEN || latestAccessToken || '';
-
-  const headers: Record<string, string> = {
-    'User-Agent': 'AlphaDesk-CRM/1.0',
-    'Accept': 'image/*',
-  };
-  if (serverAdminToken) {
-    headers['Authorization'] = `Bearer ${serverAdminToken}`;
+  // 1. Check in-memory cache (instant <1ms)
+  const memCached = localAvatarCacheMap.get(cleanId) || localAvatarCacheMap.get(id);
+  if (memCached) {
+    return sendCachedAvatarResponse(req, res, cleanId, memCached);
   }
 
-  // Helper to fetch and stream asset from Directus
-  const tryFetchDirectusAsset = async (targetFileId: string): Promise<boolean> => {
-    if (!activeDirectusUrl || !targetFileId) return false;
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const directusAssetUrl = `${activeDirectusUrl}/assets/${encodeURIComponent(targetFileId)}`;
-      let assetRes = await fetch(directusAssetUrl, {
-        headers,
-        signal: controller.signal,
-      }).catch(() => null);
-      clearTimeout(timeoutId);
+  // 2. Check persistent disk cache (survives container/server restarts without hitting Directus)
+  const diskCached = readAvatarFromDisk(cleanId) || (id !== cleanId ? readAvatarFromDisk(id) : null);
+  if (diskCached) {
+    localAvatarCacheMap.set(cleanId, diskCached);
+    if (id !== cleanId) localAvatarCacheMap.set(id, diskCached);
+    return sendCachedAvatarResponse(req, res, cleanId, diskCached);
+  }
 
-      if (!assetRes || !assetRes.ok) {
-        const dlUrl = `${activeDirectusUrl}/files/${encodeURIComponent(targetFileId)}/download`;
-        assetRes = await fetch(dlUrl, { headers }).catch(() => null);
+  // 3. Deduplicate concurrent cold-start requests for the same avatar
+  let fetchPromise = inFlightAssetFetches.get(cleanId);
+  if (!fetchPromise) {
+    fetchPromise = (async (): Promise<LocalAvatarCacheItem | null> => {
+      const activeDirectusUrl = (directusUrl || process.env.DIRECTUS_URL || 'https://api.alphadesk.ir').replace(/\/$/, '');
+      const serverAdminToken = directusAdminToken || process.env.DIRECTUS_ADMIN_TOKEN || latestAccessToken || '';
+
+      const headers: Record<string, string> = {
+        'User-Agent': 'AlphaDesk-CRM/1.0',
+        'Accept': 'image/webp,image/avif,image/*,*/*;q=0.8',
+      };
+      if (serverAdminToken) {
+        headers['Authorization'] = `Bearer ${serverAdminToken}`;
       }
 
-      if (assetRes && assetRes.ok) {
-        const contentType = assetRes.headers.get('content-type') || 'image/jpeg';
-        const buffer = Buffer.from(await assetRes.arrayBuffer());
-        localAvatarCacheMap.set(cleanId, { buffer, contentType });
-        localAvatarCacheMap.set(id, { buffer, contentType });
-        localAvatarCacheMap.set(targetFileId, { buffer, contentType });
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-        res.send(buffer);
-        return true;
-      }
-    } catch (err: any) {
-      console.warn(`[Asset Proxy] Error fetching Directus asset ${targetFileId}:`, err.message);
-    }
-    return false;
-  };
+      const fetchDirectusImage = async (targetFileId: string): Promise<LocalAvatarCacheItem | null> => {
+        if (!activeDirectusUrl || !targetFileId) return null;
 
-  // Try direct asset ID first
-  const isDirectSuccess = await tryFetchDirectusAsset(cleanId);
-  if (isDirectSuccess) return;
-
-  // 3. If direct asset was not found, check if cleanId is user_id, email, or personnel_id to resolve user's avatar in directus_users
-  try {
-    let directusFileId: string | null = null;
-
-    if (!cleanId.startsWith('p-')) {
-      const userRes = await directusFetch(`/users/${encodeURIComponent(cleanId)}?fields=id,avatar.*`).catch(() => null);
-      if (userRes?.data?.avatar) {
-        const av = userRes.data.avatar;
-        directusFileId = typeof av === 'object' && av !== null ? (av.id || av.filename_disk || av.fileId) : String(av);
-      }
-    }
-
-    if (!directusFileId) {
-      const pMatch = personnelData.find(
-        (p) => String(p.id) === cleanId || String(p.user_id) === cleanId || p.email?.toLowerCase() === cleanId.toLowerCase()
-      );
-      if (pMatch?.profile_image) {
-        const fileIdFromProfile = extractFileId(pMatch.profile_image);
-        if (fileIdFromProfile) {
-          directusFileId = fileIdFromProfile;
+        // Check caches for the resolved file ID too
+        const resolvedMem = localAvatarCacheMap.get(targetFileId);
+        if (resolvedMem) return resolvedMem;
+        const resolvedDisk = readAvatarFromDisk(targetFileId);
+        if (resolvedDisk) {
+          localAvatarCacheMap.set(targetFileId, resolvedDisk);
+          return resolvedDisk;
         }
+
+        // Request a lightweight 256x256 cropped thumbnail first (~10-25KB instead of multi-MB originals)
+        const encodedId = encodeURIComponent(targetFileId);
+        const candidateUrls = [
+          `${activeDirectusUrl}/assets/${encodedId}?width=256&height=256&fit=cover&quality=82`,
+          `${activeDirectusUrl}/assets/${encodedId}`,
+          `${activeDirectusUrl}/files/${encodedId}/download`,
+        ];
+
+        for (const url of candidateUrls) {
+          try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+            const assetRes = await fetch(url, { headers, signal: controller.signal }).catch(() => null);
+            clearTimeout(timeoutId);
+
+            if (assetRes && assetRes.ok) {
+              const contentType = assetRes.headers.get('content-type') || 'image/jpeg';
+              if (!contentType.startsWith('image/') && !contentType.includes('octet-stream')) {
+                continue;
+              }
+              const buffer = Buffer.from(await assetRes.arrayBuffer());
+              if (buffer.length > 0) {
+                const item: LocalAvatarCacheItem = { buffer, contentType };
+                localAvatarCacheMap.set(cleanId, item);
+                localAvatarCacheMap.set(id, item);
+                localAvatarCacheMap.set(targetFileId, item);
+                writeAvatarToDisk(cleanId, item);
+                if (targetFileId !== cleanId) {
+                  writeAvatarToDisk(targetFileId, item);
+                }
+                return item;
+              }
+            }
+          } catch (err: any) {
+            console.warn(`[Asset Proxy] Error fetching Directus asset ${targetFileId}:`, err?.message);
+          }
+        }
+        return null;
+      };
+
+      // If cleanId clearly looks like a personnel ID or email, resolve fileId from local personnelData first to avoid wasted 404 roundtrips
+      const looksLikePersonnelOrEmail = cleanId.startsWith('p-') || cleanId.includes('@');
+      if (!looksLikePersonnelOrEmail) {
+        const directItem = await fetchDirectusImage(cleanId);
+        if (directItem) return directItem;
       }
 
-      const targetUserId = pMatch?.user_id || (!cleanId.startsWith('p-') ? cleanId : null);
-      const targetEmail = pMatch?.email || (cleanId.includes('@') ? cleanId : null);
-
-      if (!directusFileId && targetUserId) {
-        const uRes = await directusFetch(`/users/${encodeURIComponent(targetUserId)}?fields=id,avatar.*`).catch(() => null);
-        if (uRes?.data?.avatar) {
-          const av = uRes.data.avatar;
-          directusFileId = typeof av === 'object' && av !== null ? (av.id || av.filename_disk || av.fileId) : String(av);
+      // Resolve via local personnelData or Directus users
+      try {
+        let directusFileId: string | null = null;
+        const pMatch = personnelData.find(
+          (p) => String(p.id) === cleanId || String(p.user_id) === cleanId || p.email?.toLowerCase() === cleanId.toLowerCase()
+        );
+        if (pMatch?.profile_image) {
+          const fileIdFromProfile = extractFileId(pMatch.profile_image);
+          if (fileIdFromProfile && fileIdFromProfile !== cleanId) {
+            directusFileId = fileIdFromProfile;
+          }
         }
-      } else if (!directusFileId && targetEmail) {
-        const uRes = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(targetEmail)}&fields=id,avatar.*&limit=1`).catch(() => null);
-        if (uRes?.data?.[0]?.avatar) {
-          const av = uRes.data[0].avatar;
-          directusFileId = typeof av === 'object' && av !== null ? (av.id || av.filename_disk || av.fileId) : String(av);
+        if (!directusFileId && pMatch?.avatar) {
+          const fileIdFromAvatar = extractFileId(pMatch.avatar);
+          if (fileIdFromAvatar && fileIdFromAvatar !== cleanId) {
+            directusFileId = fileIdFromAvatar;
+          }
         }
-      }
-    }
 
-    if (directusFileId && directusFileId !== cleanId) {
-      const isResolvedSuccess = await tryFetchDirectusAsset(directusFileId);
-      if (isResolvedSuccess) return;
-    }
-  } catch {}
+        if (!directusFileId) {
+          const targetUserId = pMatch?.user_id || (!looksLikePersonnelOrEmail ? cleanId : null);
+          const targetEmail = pMatch?.email || (cleanId.includes('@') ? cleanId : null);
 
-  // 4. Fallback if user has no avatar uploaded in directus_users
+          if (targetUserId) {
+            const uRes = await directusFetch(`/users/${encodeURIComponent(targetUserId)}?fields=id,avatar.*`).catch(() => null);
+            if (uRes?.data?.avatar) {
+              const av = uRes.data.avatar;
+              directusFileId = typeof av === 'object' && av !== null ? (av.id || av.filename_disk || av.fileId) : String(av);
+            }
+          } else if (targetEmail) {
+            const uRes = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(targetEmail)}&fields=id,avatar.*&limit=1`).catch(() => null);
+            if (uRes?.data?.[0]?.avatar) {
+              const av = uRes.data[0].avatar;
+              directusFileId = typeof av === 'object' && av !== null ? (av.id || av.filename_disk || av.fileId) : String(av);
+            }
+          }
+        }
+
+        if (directusFileId && directusFileId !== cleanId) {
+          const resolvedItem = await fetchDirectusImage(directusFileId);
+          if (resolvedItem) return resolvedItem;
+        }
+      } catch {}
+
+      return null;
+    })();
+
+    inFlightAssetFetches.set(cleanId, fetchPromise);
+    fetchPromise.finally(() => {
+      inFlightAssetFetches.delete(cleanId);
+    });
+  }
+
+  const fetched = await fetchPromise;
+  if (fetched) {
+    return sendCachedAvatarResponse(req, res, cleanId, fetched);
+  }
+
+  // 4. Fallback if user has no avatar uploaded in directus_users (XML-escaped initial)
   const pMatch = personnelData.find(
     (p) => String(p.id) === cleanId || String(p.user_id) === cleanId || p.email?.toLowerCase() === cleanId.toLowerCase()
   );
   const nameToUse = pMatch?.name || cleanId || 'کاربر';
-  const initialChar = nameToUse.trim().charAt(0).toUpperCase() || 'U';
-  const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="32" fill="#1DB954"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#000000" font-family="sans-serif" font-size="56" font-weight="900">${initialChar}</text></svg>`;
+  const rawInitial = nameToUse.trim().charAt(0).toUpperCase() || 'U';
+  const safeInitial = rawInitial.replace(/[<>&"']/g, '') || 'U';
+  const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="32" fill="#1DB954"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#000000" font-family="sans-serif" font-size="56" font-weight="900">${safeInitial}</text></svg>`;
   const buffer = Buffer.from(svgContent, 'utf-8');
   res.setHeader('Content-Type', 'image/svg+xml');
   res.setHeader('Cache-Control', 'public, max-age=3600');

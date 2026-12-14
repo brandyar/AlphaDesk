@@ -847,6 +847,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   key={getAvatarUrl(currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, currentPersonnel?.name || currentUser?.name || 'U')}
                   src={getAvatarUrl(currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, currentPersonnel?.name || currentUser?.name || 'U')}
                   alt="avatar"
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority="high"
                   className="absolute inset-0 w-full h-full object-cover z-10 block"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';

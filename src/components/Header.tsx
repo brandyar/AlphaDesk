@@ -410,6 +410,9 @@ export const Header: React.FC<HeaderProps> = ({
                     key={getAvatarUrl(currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, displayName)}
                     src={getAvatarUrl(currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, displayName)}
                     alt={displayName}
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority="high"
                     className="absolute inset-0 w-full h-full object-cover z-10 block"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';

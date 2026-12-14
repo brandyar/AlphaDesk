@@ -11,6 +11,7 @@ import {
   Wallet,
   CheckCircle2,
   Share2,
+  Trash2,
 } from 'lucide-react';
 import { PayrollAdjustment, PayrollSlip, Personnel } from '../../types';
 import { toPersianDigits, formatPersianDate } from '../../utils';
@@ -21,6 +22,7 @@ interface PayrollSlipModalProps {
   onClose: () => void;
   slip: PayrollSlip | null;
   personnel?: Personnel | null;
+  onDelete?: (slip: PayrollSlip) => void;
 }
 
 export const PayrollSlipModal: React.FC<PayrollSlipModalProps> = ({
@@ -28,6 +30,7 @@ export const PayrollSlipModal: React.FC<PayrollSlipModalProps> = ({
   onClose,
   slip,
   personnel,
+  onDelete,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -68,6 +71,17 @@ export const PayrollSlipModal: React.FC<PayrollSlipModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(slip)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-bold transition-colors cursor-pointer"
+                title="حذف این فیش حقوقی"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>حذف فیش</span>
+              </button>
+            )}
             <button
               onClick={handlePrint}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-bold transition-all shadow-sm cursor-pointer"

@@ -215,14 +215,34 @@ function pinTenantForNonSuperAdmin(pTenant?: string | null, pTenantName?: string
   }
 }
 
+const sanitizeAvatarForStorage = (val?: unknown): string => {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  // Only strip huge inline base64 data URIs; keep lightweight /api/assets/... URLs for instant paint
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.length > 512) return '';
+  return trimmed;
+};
+
 try {
   const saved = localStorage.getItem(AUTH_STORAGE_KEY);
   if (saved) {
     const parsed = JSON.parse(saved);
     const savedIat = parsed.session_iat || 0;
     currentAuthToken = parsed.access_token || '';
-    currentAuthUser = parsed.user ? { ...parsed.user, avatar: '', profile_image: '' } : null;
-    currentPersonnelContext = parsed.personnel ? { ...parsed.personnel, avatar: '', profile_image: '' } : null;
+    currentAuthUser = parsed.user
+      ? {
+          ...parsed.user,
+          avatar: sanitizeAvatarForStorage(parsed.user.avatar),
+          profile_image: sanitizeAvatarForStorage(parsed.user.profile_image),
+        }
+      : null;
+    currentPersonnelContext = parsed.personnel
+      ? {
+          ...parsed.personnel,
+          avatar: sanitizeAvatarForStorage(parsed.personnel.avatar),
+          profile_image: sanitizeAvatarForStorage(parsed.personnel.profile_image),
+        }
+      : null;
     currentSessionIat = savedIat || Date.now();
 
     enforceAuthRole();
@@ -300,8 +320,20 @@ export function saveAuthSession(
 
   const sessionToSave = {
     ...data,
-    user: currentAuthUser ? { ...currentAuthUser, avatar: '', profile_image: '' } : null,
-    personnel: currentPersonnelContext ? { ...currentPersonnelContext, avatar: '', profile_image: '' } : null,
+    user: currentAuthUser
+      ? {
+          ...currentAuthUser,
+          avatar: sanitizeAvatarForStorage(currentAuthUser.avatar),
+          profile_image: sanitizeAvatarForStorage((currentAuthUser as { profile_image?: string }).profile_image),
+        }
+      : null,
+    personnel: currentPersonnelContext
+      ? {
+          ...currentPersonnelContext,
+          avatar: sanitizeAvatarForStorage(currentPersonnelContext.avatar),
+          profile_image: sanitizeAvatarForStorage(currentPersonnelContext.profile_image),
+        }
+      : null,
     session_iat: currentSessionIat,
   };
   try {

@@ -1225,6 +1225,56 @@ router.get(['/api/payroll/slips', '/payroll/slips'], async (req: Request, res: R
   res.json(list);
 });
 
+function gregorianToJalaliServer(gy: number, gm: number, gd: number): { jy: number; jm: number; jd: number } {
+  const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  const gy2 = gm > 2 ? gy + 1 : gy;
+  let days =
+    355666 +
+    365 * gy +
+    Math.floor((gy2 + 3) / 4) -
+    Math.floor((gy2 + 99) / 100) +
+    Math.floor((gy2 + 399) / 400) +
+    gd +
+    g_d_m[gm - 1];
+  let jy = -1595 + 33 * Math.floor(days / 12053);
+  days %= 12053;
+  jy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    jy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
+  const jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+  return { jy, jm, jd };
+}
+
+function getSlipJalaliPeriodKey(
+  fromDate?: string | null,
+  toDate?: string | null,
+  fallbackDate?: string | null
+): string | null {
+  const parseMs = (val?: string | null): number | null => {
+    if (!val) return null;
+    const ms = Date.parse(String(val));
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const startMs = parseMs(fromDate);
+  const endMs = parseMs(toDate);
+  let targetMs: number | null = null;
+  if (startMs !== null && endMs !== null) {
+    targetMs = Math.round((startMs + endMs) / 2);
+  } else if (startMs !== null) {
+    targetMs = startMs + 12 * 3600 * 1000;
+  } else {
+    targetMs = parseMs(fallbackDate);
+  }
+  if (targetMs === null) return null;
+  const d = new Date(targetMs);
+  const { jy, jm } = gregorianToJalaliServer(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  return `${jy}-${String(jm).padStart(2, '0')}`;
+}
+
 // --------------------------------------------------------------------------
 // 6. POST /api/payroll/slips - Finalize and Issue Payroll Slip(s)
 // --------------------------------------------------------------------------
@@ -1233,11 +1283,128 @@ router.post(['/api/payroll/slips', '/payroll/slips'], async (req: Request, res: 
     return res.status(403).json({ error: 'دسترسی غیرمجاز.' });
   }
 
-  const { userName, tenantId } = getRequestUser(req);
+  const reqUser = getRequestUser(req);
+  const { userName, tenantId } = reqUser;
   const body = req.body;
   const items = Array.isArray(body) ? body : [body];
   const createdSlips: PayrollSlip[] = [];
   const nowIso = new Date().toISOString();
+
+  // Enforce tenant boundaries for non-super-admins
+  if (!reqUser.isSuperAdmin) {
+    for (const item of items) {
+      const rawPId = String(item?.personnel_id || '');
+      const pObj = personnelData.find((p) => String(p.id) === rawPId);
+      const targetTenant = pObj?.tenant_id || item?.tenant_id;
+      if (targetTenant && !matchesTenant(targetTenant, tenantId)) {
+        return res.status(403).json({ error: 'شما مجوز صدور فیش حقوقی برای سازمان دیگر را ندارید.' });
+      }
+    }
+  }
+
+  // Server-side duplicate slip prevention per personnel + Jalali month
+  const existingSlipsPool: Array<{
+    id: string | number;
+    personnel_id: string;
+    from_date?: string | null;
+    to_date?: string | null;
+    date_created?: string | null;
+  }> = payrollSlipsData.map((s) => ({
+    id: s.id,
+    personnel_id: String(s.personnel_id || ''),
+    from_date: s.from_date,
+    to_date: s.to_date,
+    date_created: s.date_created,
+  }));
+
+  if (directusUrl && directusAdminToken) {
+    try {
+      const existingRes = await directusFetchAllPages(
+        '/items/payroll_slips?fields=id,personnel_id,from_date,to_date,date_created&sort=-id'
+      );
+      if (existingRes?.data && Array.isArray(existingRes.data)) {
+        const seenIds = new Set(existingSlipsPool.map((s) => String(s.id)));
+        for (const s of existingRes.data) {
+          if (seenIds.has(String(s.id))) continue;
+          const pIdStr =
+            typeof s.personnel_id === 'object' && s.personnel_id !== null
+              ? String(s.personnel_id.id)
+              : String(s.personnel_id || '');
+          existingSlipsPool.push({
+            id: s.id,
+            personnel_id: pIdStr,
+            from_date: s.from_date,
+            to_date: s.to_date,
+            date_created: s.date_created,
+          });
+        }
+      }
+    } catch (err: any) {
+      console.warn('Directus duplicate payroll_slips pre-check notice:', err?.message);
+    }
+  }
+
+  const duplicatesFound: Array<{
+    personnel_id: string;
+    personnel_name: string;
+    existing_slip_id: string | number;
+    period_key: string;
+  }> = [];
+  const batchSeenKeys = new Set<string>();
+
+  for (const item of items) {
+    const rawPId = String(item?.personnel_id || '');
+    if (!rawPId) continue;
+    const pObj = personnelData.find((p) => String(p.id) === rawPId);
+    const targetName =
+      (item.personnel_name && item.personnel_name !== rawPId ? item.personnel_name : '') ||
+      pObj?.name ||
+      'همکار گرامی';
+    const incomingPeriodKey = getSlipJalaliPeriodKey(item.from_date, item.to_date, nowIso);
+    if (!incomingPeriodKey) continue;
+
+    const cleanRawPId = rawPId.replace(/^p-/, '');
+    const matchedExisting = existingSlipsPool.find((existing) => {
+      const exPId = String(existing.personnel_id || '');
+      const samePerson =
+        exPId === rawPId ||
+        exPId.replace(/^p-/, '') === cleanRawPId;
+      if (!samePerson) return false;
+      const existingPeriodKey = getSlipJalaliPeriodKey(existing.from_date, existing.to_date, existing.date_created);
+      return existingPeriodKey === incomingPeriodKey;
+    });
+
+    const batchKey = `${cleanRawPId}|${incomingPeriodKey}`;
+    if (matchedExisting) {
+      duplicatesFound.push({
+        personnel_id: rawPId,
+        personnel_name: targetName,
+        existing_slip_id: matchedExisting.id,
+        period_key: incomingPeriodKey,
+      });
+    } else if (batchSeenKeys.has(batchKey)) {
+      duplicatesFound.push({
+        personnel_id: rawPId,
+        personnel_name: targetName,
+        existing_slip_id: 'تکراری در دسته فعلی',
+        period_key: incomingPeriodKey,
+      });
+    } else {
+      batchSeenKeys.add(batchKey);
+    }
+  }
+
+  if (duplicatesFound.length > 0) {
+    const message =
+      duplicatesFound.length === 1
+        ? `فیش حقوقی برای ${duplicatesFound[0].personnel_name} در این ماه قبلاً صادر شده است (شماره فیش: SLIP-${duplicatesFound[0].existing_slip_id}).`
+        : `فیش حقوقی برای ${duplicatesFound.map((d) => d.personnel_name).join('، ')} در این ماه قبلاً صادر شده است.`;
+    return res.status(409).json({
+      error: 'DUPLICATE_PAYROLL_SLIP',
+      message,
+      duplicates: duplicatesFound,
+    });
+  }
 
   for (const item of items) {
     const rawPId = String(item.personnel_id || '');
@@ -1375,17 +1542,35 @@ router.patch(['/api/payroll/slips/:id', '/payroll/slips/:id'], async (req: Reque
     return res.status(403).json({ error: 'دسترسی غیرمجاز.' });
   }
 
-  const { id } = req.params;
+  const rawId = String(req.params.id || '').trim();
+  if (!rawId || !/^[a-zA-Z0-9_-]+$/.test(rawId)) {
+    return res.status(400).json({ error: 'شناسه فیش حقوقی نامعتبر است.' });
+  }
+
+  const reqUser = getRequestUser(req);
   const patch = req.body;
+
+  // Verify tenant ownership before updating
+  const localSlip = payrollSlipsData.find((s) => String(s.id) === rawId);
+  if (localSlip && !reqUser.isSuperAdmin && !matchesTenant(localSlip.tenant_id, reqUser.tenantId)) {
+    return res.status(403).json({ error: 'شما مجوز ویرایش فیش حقوقی سازمان دیگر را ندارید.' });
+  }
 
   if (directusUrl && directusAdminToken) {
     try {
-      const updated = await directusFetch(`/items/payroll_slips/${id}`, {
+      if (!reqUser.isSuperAdmin) {
+        const existingRes = await directusFetch(`/items/payroll_slips/${encodeURIComponent(rawId)}?fields=id,tenant_id,personnel_id`).catch(() => null);
+        const existingSlip = existingRes?.data;
+        if (existingSlip && existingSlip.tenant_id && !matchesTenant(existingSlip.tenant_id, reqUser.tenantId)) {
+          return res.status(403).json({ error: 'شما مجوز ویرایش فیش حقوقی سازمان دیگر را ندارید.' });
+        }
+      }
+      const updated = await directusFetch(`/items/payroll_slips/${encodeURIComponent(rawId)}`, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
       if (updated?.data) {
-        const idx = payrollSlipsData.findIndex((s) => String(s.id) === String(id));
+        const idx = payrollSlipsData.findIndex((s) => String(s.id) === rawId);
         if (idx >= 0) payrollSlipsData[idx] = { ...payrollSlipsData[idx], ...updated.data };
         return res.json(updated.data);
       }
@@ -1394,7 +1579,7 @@ router.patch(['/api/payroll/slips/:id', '/payroll/slips/:id'], async (req: Reque
     }
   }
 
-  const idx = payrollSlipsData.findIndex((s) => String(s.id) === String(id));
+  const idx = payrollSlipsData.findIndex((s) => String(s.id) === rawId);
   if (idx >= 0) {
     payrollSlipsData[idx] = { ...payrollSlipsData[idx], ...patch };
     return res.json(payrollSlipsData[idx]);
@@ -1404,29 +1589,84 @@ router.patch(['/api/payroll/slips/:id', '/payroll/slips/:id'], async (req: Reque
 });
 
 // --------------------------------------------------------------------------
-// 8. DELETE /api/payroll/slips/:id - Delete draft slip
+// 8. DELETE /api/payroll/slips/:id - Delete issued or draft slip
 // --------------------------------------------------------------------------
 router.delete(['/api/payroll/slips/:id', '/payroll/slips/:id'], async (req: Request, res: Response) => {
   if (!hasPayrollAccess(req)) {
     return res.status(403).json({ error: 'دسترسی غیرمجاز.' });
   }
 
-  const { id } = req.params;
+  const rawId = String(req.params.id || '').trim();
+  if (!rawId || !/^[a-zA-Z0-9_-]+$/.test(rawId)) {
+    return res.status(400).json({ error: 'شناسه فیش حقوقی نامعتبر است.' });
+  }
+
+  const reqUser = getRequestUser(req);
+
+  // Check tenant ownership locally first
+  const localSlip = payrollSlipsData.find((s) => String(s.id) === rawId);
+  if (localSlip && !reqUser.isSuperAdmin) {
+    const pObj = personnelData.find((p) => String(p.id) === String(localSlip.personnel_id));
+    const slipTenant = localSlip.tenant_id || pObj?.tenant_id;
+    if (slipTenant && !matchesTenant(slipTenant, reqUser.tenantId)) {
+      return res.status(403).json({ error: 'شما مجوز حذف فیش حقوقی سازمان دیگر را ندارید.' });
+    }
+  }
 
   if (directusUrl && directusAdminToken) {
     try {
-      await directusFetch(`/items/payroll_slips/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    } catch {}
+      // Verify slip exists & tenant matches in Directus
+      const existingRes = await directusFetch(
+        `/items/payroll_slips/${encodeURIComponent(rawId)}?fields=id,tenant_id,personnel_id`
+      ).catch(() => null);
+      const existingSlip = existingRes?.data;
+
+      if (existingSlip && !reqUser.isSuperAdmin) {
+        const pIdStr =
+          typeof existingSlip.personnel_id === 'object' && existingSlip.personnel_id !== null
+            ? String(existingSlip.personnel_id.id)
+            : String(existingSlip.personnel_id || '');
+        const pObj = personnelData.find((p) => String(p.id) === pIdStr);
+        const slipTenant = existingSlip.tenant_id || pObj?.tenant_id;
+        if (slipTenant && !matchesTenant(slipTenant, reqUser.tenantId)) {
+          return res.status(403).json({ error: 'شما مجوز حذف فیش حقوقی سازمان دیگر را ندارید.' });
+        }
+      }
+
+      // Unlink any payroll_adjustments tied to this slip in Directus FIRST (avoids FK constraint errors & restores them for re-issuing)
+      const linkedAdjRes = await directusFetch(
+        `/items/payroll_adjustments?filter[payroll_slip_id][_eq]=${encodeURIComponent(rawId)}&fields=id&limit=200`
+      ).catch(() => null);
+      if (linkedAdjRes?.data && Array.isArray(linkedAdjRes.data)) {
+        for (const adj of linkedAdjRes.data) {
+          if (adj?.id !== undefined && adj?.id !== null) {
+            await directusFetch(`/items/payroll_adjustments/${encodeURIComponent(String(adj.id))}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ payroll_slip_id: null }),
+            }).catch((unlinkErr: any) =>
+              console.warn(`Could not unlink payroll_adjustment ${adj.id} from deleted slip ${rawId}:`, unlinkErr?.message)
+            );
+          }
+        }
+      }
+
+      if (existingSlip) {
+        await directusFetch(`/items/payroll_slips/${encodeURIComponent(rawId)}`, { method: 'DELETE' });
+      }
+    } catch (err: any) {
+      console.error(`Directus payroll_slips DELETE error (${rawId}):`, err?.message);
+      return res.status(502).json({ error: 'خطا در حذف فیش حقوقی از سرور دیتابیس.' });
+    }
   }
 
   // Unlink any local adjustments tied to this deleted slip
   payrollAdjustmentsData.forEach((adj) => {
-    if (String(adj.payroll_slip_id) === String(id)) {
+    if (String(adj.payroll_slip_id) === rawId) {
       adj.payroll_slip_id = null;
     }
   });
 
-  const idx = payrollSlipsData.findIndex((s) => String(s.id) === String(id));
+  const idx = payrollSlipsData.findIndex((s) => String(s.id) === rawId);
   if (idx >= 0) {
     payrollSlipsData.splice(idx, 1);
   }

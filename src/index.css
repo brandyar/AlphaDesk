@@ -159,7 +159,7 @@
     padding-top: var(--safe-area-top);
   }
   .pt-safe-header {
-    padding-top: calc(var(--safe-area-top) + 4px);
+    padding-top: calc(var(--safe-area-top) + 12px);
   }
   @media (min-width: 1024px) {
     .pt-safe-header {
