@@ -50,6 +50,9 @@ var initialPersonnel = [
     name: "\u0645\u062D\u0645\u062F\u0631\u0636\u0627 \u06A9\u06CC\u0627\u0646\u06CC",
     username: "kiani",
     role: "admin",
+    is_super_admin: true,
+    is_tenant_owner: true,
+    tenant_id: "default",
     email: "kiani@company.ir",
     phone: "09121112233",
     status: "active",
@@ -208,6 +211,7 @@ var personnelData = [...initialPersonnel];
 var customersData = [...initialCustomers];
 var reportsData = [...initialReports];
 var coldLeadsData = [...initialColdLeads];
+var adminReportsData = [];
 var contactsData = [...initialContacts];
 var leaveRequestsData = [];
 var advanceRequestsData = [];
@@ -226,6 +230,9 @@ function setReportsData(data) {
 function setColdLeadsData(data) {
   coldLeadsData = data;
 }
+function setAdminReportsData(data) {
+  adminReportsData = data;
+}
 function setContactsData(data) {
   contactsData = data;
 }
@@ -238,6 +245,13 @@ var tenantsData = [
     address: "\u062A\u0647\u0631\u0627\u0646\u060C \u0645\u06CC\u062F\u0627\u0646 \u0648\u0646\u06A9\u060C \u0628\u0631\u062C \u0646\u06AF\u0627\u0631\u060C \u0637\u0628\u0642\u0647 \u06F1\u06F0",
     description: "\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0631\u06A9\u0632\u06CC \u0648 \u067E\u06CC\u0634\u200C\u0641\u0631\u0636 \u0633\u0627\u0645\u0627\u0646\u0647",
     status: "active",
+    subscription_status: "active",
+    subscription_expires_at: null,
+    max_personnel: null,
+    max_customers: null,
+    enabled_modules: ["crm", "cold_leads", "analytics", "payroll", "sms", "admin_reports"],
+    setup_fee_paid: true,
+    setup_fee_paid_at: "2026-01-01T00:00:00.000Z",
     date_created: "2026-01-01T00:00:00.000Z"
   },
   {
@@ -248,18 +262,123 @@ var tenantsData = [
     address: "\u0627\u0635\u0641\u0647\u0627\u0646\u060C \u062E\u06CC\u0627\u0628\u0627\u0646 \u0686\u0647\u0627\u0631\u0628\u0627\u063A \u0628\u0627\u0644\u0627",
     description: "\u0634\u0639\u0628\u0647 \u0628\u0627\u0632\u0631\u06AF\u0627\u0646\u06CC \u0648 \u0641\u0631\u0648\u0634",
     status: "active",
+    subscription_status: "active",
+    subscription_expires_at: null,
+    max_personnel: 15,
+    max_customers: 5e3,
+    enabled_modules: ["crm", "cold_leads", "analytics", "payroll", "sms", "admin_reports"],
+    setup_fee_paid: true,
+    setup_fee_paid_at: "2026-02-01T00:00:00.000Z",
     date_created: "2026-02-01T00:00:00.000Z"
   }
 ];
 function setTenantsData(data) {
   tenantsData = data;
 }
+var tenantMembershipsData = [];
+function setTenantMembershipsData(data) {
+  tenantMembershipsData = data;
+}
+var subscriptionPlansData = [
+  {
+    id: 1,
+    code: "starter",
+    name: "\u067E\u06A9\u06CC\u062C \u0627\u0633\u062A\u0627\u0631\u062A\u0631",
+    description: "\u0645\u0646\u0627\u0633\u0628 \u062A\u06CC\u0645\u200C\u0647\u0627\u06CC \u0641\u0631\u0648\u0634 \u06A9\u0648\u0686\u06A9 \u0648 \u0627\u0633\u062A\u0627\u0631\u062A\u0627\u067E\u200C\u0647\u0627",
+    price_monthly: 99e4,
+    price_quarterly: 269e4,
+    price_yearly: 95e5,
+    setup_fee: 15e5,
+    waive_setup_fee_on_yearly: true,
+    setup_fee_description: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0627\u0648\u0644\u06CC\u0647\u060C \u067E\u06CC\u06A9\u0631\u0628\u0646\u062F\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u0648 \u0622\u0645\u0648\u0632\u0634 \u06A9\u0627\u0631\u0628\u0631\u06CC",
+    trial_days: 7,
+    max_personnel: 5,
+    max_customers: 1e3,
+    max_storage_mb: 1024,
+    enabled_modules: ["crm", "cold_leads", "analytics", "admin_reports"],
+    features_list: [
+      "\u062A\u0627 \u06F5 \u06A9\u0627\u0631\u0628\u0631 \u0647\u0645\u200C\u0632\u0645\u0627\u0646",
+      "\u062A\u0627 \u06F1,\u06F0\u06F0\u06F0 \u067E\u0631\u0648\u0646\u062F\u0647 \u0645\u0634\u062A\u0631\u06CC",
+      "\u062D\u0648\u0636\u0686\u0647 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0622\u0632\u0627\u062F \u0648 \u067E\u06CC\u06AF\u06CC\u0631\u06CC\u200C\u0647\u0627",
+      "\u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u062A\u062D\u0644\u06CC\u0644\u06CC \u0648 \u0646\u0645\u0648\u062F\u0627\u0631\u06CC"
+    ],
+    is_public: true,
+    is_active: true,
+    sort_order: 1
+  },
+  {
+    id: 2,
+    code: "pro",
+    name: "\u067E\u06A9\u06CC\u062C \u062D\u0631\u0641\u0647\u200C\u0627\u06CC",
+    description: "\u0627\u0646\u062A\u062E\u0627\u0628 \u0628\u0631\u062A\u0631 \u0634\u0631\u06A9\u062A\u200C\u0647\u0627\u06CC \u0641\u0631\u0648\u0634 \u062F\u0631 \u062D\u0627\u0644 \u0631\u0634\u062F",
+    price_monthly: 249e4,
+    price_quarterly: 679e4,
+    price_yearly: 239e5,
+    setup_fee: 35e5,
+    waive_setup_fee_on_yearly: true,
+    setup_fee_description: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0627\u062E\u062A\u0635\u0627\u0635\u06CC\u060C \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u067E\u06CC\u0627\u0645\u06A9 \u0648 \u0622\u0645\u0648\u0632\u0634 \u062A\u06CC\u0645 \u0641\u0631\u0648\u0634",
+    trial_days: 0,
+    max_personnel: 20,
+    max_customers: 1e4,
+    max_storage_mb: 5120,
+    enabled_modules: ["crm", "cold_leads", "analytics", "payroll", "sms", "admin_reports"],
+    features_list: [
+      "\u062A\u0627 \u06F2\u06F0 \u06A9\u0627\u0631\u0628\u0631 \u0647\u0645\u200C\u0632\u0645\u0627\u0646",
+      "\u062A\u0627 \u06F1\u06F0,\u06F0\u06F0\u06F0 \u067E\u0631\u0648\u0646\u062F\u0647 \u0645\u0634\u062A\u0631\u06CC",
+      "\u0645\u0627\u0698\u0648\u0644 \u06A9\u0627\u0645\u0644 \u062D\u0642\u0648\u0642\u060C \u067E\u0648\u0631\u0633\u0627\u0646\u062A \u0648 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC",
+      "\u0627\u062A\u0635\u0627\u0644 \u067E\u06CC\u0627\u0645\u06A9 \u0627\u0637\u0644\u0627\u0639\u200C\u0631\u0633\u0627\u0646\u06CC \u0648 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0645\u0631\u062E\u0635\u06CC/\u0645\u0633\u0627\u0639\u062F\u0647"
+    ],
+    is_public: true,
+    is_active: true,
+    sort_order: 2
+  },
+  {
+    id: 3,
+    code: "enterprise",
+    name: "\u067E\u06A9\u06CC\u062C \u0633\u0627\u0632\u0645\u0627\u0646\u06CC",
+    description: "\u0648\u06CC\u0698\u0647 \u0633\u0627\u0632\u0645\u0627\u0646\u200C\u0647\u0627\u06CC \u0628\u0632\u0631\u06AF \u0628\u0627 \u062A\u06CC\u0645 \u0641\u0631\u0648\u0634 \u06AF\u0633\u062A\u0631\u062F\u0647",
+    price_monthly: 0,
+    price_quarterly: 0,
+    price_yearly: 0,
+    setup_fee: 0,
+    waive_setup_fee_on_yearly: false,
+    setup_fee_description: "\u067E\u06CC\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0627\u0645\u0644\u060C \u0627\u0646\u062A\u0642\u0627\u0644 \u062F\u0627\u062F\u0647\u200C\u0647\u0627\u06CC \u0642\u062F\u06CC\u0645\u06CC \u0648 \u062C\u0644\u0633\u0647 \u0622\u0645\u0648\u0632\u0634 \u0627\u062E\u062A\u0635\u0627\u0635\u06CC",
+    is_custom_pricing: true,
+    custom_price_label: "\u062A\u0645\u0627\u0633 \u0628\u06AF\u06CC\u0631\u06CC\u062F",
+    cta_label: "\u062A\u0645\u0627\u0633 \u0628\u0627 \u0641\u0631\u0648\u0634 \u0633\u0627\u0632\u0645\u0627\u0646\u06CC",
+    cta_link: "tel:02188888888",
+    trial_days: 0,
+    max_personnel: 100,
+    max_customers: null,
+    max_storage_mb: 20480,
+    enabled_modules: ["crm", "cold_leads", "analytics", "payroll", "sms", "admin_reports"],
+    features_list: [
+      "\u062A\u0627 \u06F1\u06F0\u06F0 \u06A9\u0627\u0631\u0628\u0631 \u0641\u0639\u0627\u0644",
+      "\u067E\u0631\u0648\u0646\u062F\u0647 \u0645\u0634\u062A\u0631\u06CC \u0646\u0627\u0645\u062D\u062F\u0648\u062F",
+      "\u062A\u0645\u0627\u0645 \u0645\u0627\u0698\u0648\u0644\u200C\u0647\u0627 + \u0641\u0631\u0648\u0634 \u062A\u0639\u062F\u0627\u062F\u06CC \u0648 \u067E\u0648\u0631\u0633\u0627\u0646\u062A \u067E\u0644\u0647\u200C\u0627\u06CC",
+      "\u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0627\u062E\u062A\u0635\u0627\u0635\u06CC \u0648 \u0627\u0646\u062A\u0642\u0627\u0644 \u062F\u0627\u062F\u0647\u200C\u0647\u0627\u06CC \u0642\u062F\u06CC\u0645\u06CC"
+    ],
+    is_public: true,
+    is_active: true,
+    sort_order: 3
+  }
+];
+function setSubscriptionPlansData(data) {
+  subscriptionPlansData = data;
+}
+var subscriptionsData = [];
+var discountCodesData = [];
+function setDiscountCodesData(data) {
+  discountCodesData = data;
+}
+var paymentTransactionsData = [];
 var projectSettingsData = {
   id: 1,
   ippanel_api: "",
   ippanel_sender: "+983000505",
   ippanel_line_number: "+983000505",
-  free_customers_claim_limit: 20
+  free_customers_claim_limit: 20,
+  zarinpal_merchant: ""
 };
 function updateProjectSettingsData(patch) {
   projectSettingsData = { ...projectSettingsData, ...patch };
@@ -278,6 +397,29 @@ function isDirectusCircuitOpen() {
 }
 async function probeDirectusConnection(timeoutMs = 2e3) {
   return true;
+}
+var NAIVE_ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/;
+function normalizeDirectusTimestamps(value) {
+  if (typeof value === "string") {
+    if (NAIVE_ISO_DATETIME_RE.test(value)) {
+      return `${value.replace(" ", "T")}Z`;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      value[i] = normalizeDirectusTimestamps(value[i]);
+    }
+    return value;
+  }
+  if (value && typeof value === "object") {
+    const obj = value;
+    for (const key of Object.keys(obj)) {
+      obj[key] = normalizeDirectusTimestamps(obj[key]);
+    }
+    return value;
+  }
+  return value;
 }
 async function directusFetch(path4, options = {}, retries = 2, timeoutMs = 4500) {
   if (!directusUrl) {
@@ -329,7 +471,8 @@ async function directusFetch(path4, options = {}, retries = 2, timeoutMs = 4500)
       }
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("application/json")) {
-        return await res.json();
+        const json = await res.json();
+        return normalizeDirectusTimestamps(json);
       }
       const text = await res.text();
       return { data: text, text };
@@ -503,7 +646,366 @@ async function directusSafeBatchPatch(collection, patchMap, chunkSize = 50) {
 }
 
 // server/directus/sync.ts
+import crypto2 from "crypto";
+
+// server/services/phoneNormalizer.ts
 import crypto from "crypto";
+function normalizePersianString(str) {
+  if (!str) return "";
+  return String(str).replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/ي/g, "\u06CC").replace(/ك/g, "\u06A9").replace(/ة/g, "\u0647").replace(/ؤ/g, "\u0648").replace(/إ|أ|آ/g, "\u0627").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function normalizeContactValue(value, type) {
+  if (!value) return "";
+  let clean = value.trim();
+  const upper = clean.toUpperCase();
+  if (upper === "NULL" || upper === "UNDEFINED" || upper === "NONE" || upper === "0" || upper === "NULL,NULL" || clean.length === 0) {
+    return "";
+  }
+  const persianDigits = "\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9";
+  const arabicDigits = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669";
+  clean = clean.replace(/[۰-۹]/g, (w) => persianDigits.indexOf(w).toString());
+  clean = clean.replace(/[٠-٩]/g, (w) => arabicDigits.indexOf(w).toString());
+  clean = clean.replace(/[\s\-_()]/g, "");
+  if (type === "mobile" || type === "landline" || !type && /^[+0-9]/.test(clean)) {
+    clean = clean.replace(/^(\+98|0098)/, "0");
+    if (/^9\d{9}$/.test(clean)) {
+      clean = "0" + clean;
+    }
+  } else if (type === "telegram" || type === "instagram") {
+    clean = clean.replace(/^@+/, "").toLowerCase();
+    clean = clean.replace(/^https?:\/\/(www\.)?(t\.me|telegram\.me|instagram\.com)\//i, "");
+    clean = clean.replace(/\/$/, "");
+  } else if (type === "email" || type === "website") {
+    clean = clean.toLowerCase();
+  }
+  const cleanUpper = clean.toUpperCase();
+  if (cleanUpper === "NULL" || cleanUpper === "UNDEFINED" || cleanUpper === "NONE") return "";
+  return clean;
+}
+function cleanCustomerPayloadForDirectus(payload, id, resolvedMarketerId, resolvedMarketerName) {
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  let marketerId = resolvedMarketerId !== void 0 ? resolvedMarketerId : payload.assigned_marketer_id || null;
+  if (!marketerId || marketerId === "\u0647\u0645\u0647" || String(marketerId).trim() === "" || marketerId === "none") {
+    marketerId = null;
+  }
+  let nextFollowup = payload.next_followup_date || null;
+  if (!nextFollowup || String(nextFollowup).trim() === "") {
+    nextFollowup = null;
+  } else {
+    try {
+      nextFollowup = new Date(nextFollowup).toISOString();
+    } catch {
+      nextFollowup = null;
+    }
+  }
+  let deadline = payload.assignment_deadline || null;
+  if (!deadline && payload.assignment_duration_days) {
+    deadline = addDays(/* @__PURE__ */ new Date(), parseInt(payload.assignment_duration_days, 10));
+  } else if (!deadline) {
+    deadline = addDays(/* @__PURE__ */ new Date(), 7);
+  } else {
+    try {
+      deadline = new Date(deadline).toISOString();
+    } catch {
+      deadline = addDays(/* @__PURE__ */ new Date(), 7);
+    }
+  }
+  const clean = {
+    id,
+    company_name: (payload.company_name || "\u0628\u062F\u0648\u0646 \u0646\u0627\u0645").trim(),
+    business_type: (payload.business_type || "").trim(),
+    province: (payload.province || "").trim(),
+    city: (payload.city || "").trim(),
+    mobile_numbers: Array.isArray(payload.mobile_numbers) ? payload.mobile_numbers.filter(Boolean) : payload.mobile_numbers ? [payload.mobile_numbers] : [],
+    landline_numbers: Array.isArray(payload.landline_numbers) ? payload.landline_numbers.filter(Boolean) : payload.landline_numbers ? [payload.landline_numbers] : [],
+    telegram_phone: (payload.telegram_phone || "").trim(),
+    telegram_ids: Array.isArray(payload.telegram_ids) ? payload.telegram_ids.filter(Boolean) : payload.telegram_ids ? [payload.telegram_ids] : [],
+    instagram_ids: Array.isArray(payload.instagram_ids) ? payload.instagram_ids.filter(Boolean) : payload.instagram_ids ? [payload.instagram_ids] : [],
+    emails: Array.isArray(payload.emails) ? payload.emails.filter(Boolean) : payload.emails ? [payload.emails] : [],
+    websites: Array.isArray(payload.websites) ? payload.websites.filter(Boolean) : payload.websites ? [payload.websites] : [],
+    is_ecommerce: Boolean(payload.is_ecommerce),
+    manager_name: (payload.manager_name || "").trim(),
+    manager_phones: Array.isArray(payload.manager_phones) ? payload.manager_phones.filter(Boolean) : payload.manager_phones ? [payload.manager_phones] : [],
+    negotiator_name: (payload.negotiator_name || "").trim(),
+    negotiator_phones: Array.isArray(payload.negotiator_phones) ? payload.negotiator_phones.filter(Boolean) : payload.negotiator_phones ? [payload.negotiator_phones] : [],
+    interview_status: payload.interview_status || "\u0645\u0635\u0627\u062D\u0628\u0647 \u0627\u0648\u0644\u06CC\u0647 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F\u0647",
+    interview_report: (payload.interview_report || "").trim(),
+    interview_score: Number(payload.interview_score) || 5,
+    next_followup_date: nextFollowup,
+    assigned_marketer_id: marketerId,
+    assigned_marketer_name: (resolvedMarketerName || payload.assigned_marketer_name || "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647").trim(),
+    assignment_deadline: deadline,
+    assignment_duration_days: payload.assignment_duration_days ? parseInt(payload.assignment_duration_days, 10) : 7,
+    status: payload.status || "\u062A\u0645\u0627\u0633 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F\u0647",
+    is_expired: Boolean(payload.is_expired),
+    claimed_from_pool: payload.claimed_from_pool !== void 0 ? Boolean(payload.claimed_from_pool) : false,
+    claimed_from_pool_at: payload.claimed_from_pool_at || null,
+    tenant_id: resolveDirectusTenantId(payload.tenant_id) || 1,
+    date_created: payload.date_created || nowIso,
+    date_updated: nowIso
+  };
+  return clean;
+}
+function extractCustomerContacts(payload, customerId) {
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const list = [];
+  const seenContacts = /* @__PURE__ */ new Set();
+  const appendContactSafe = (c, defaultType = "mobile") => {
+    if (!c || !c.value || !String(c.value).trim()) return;
+    const val = String(c.value).trim();
+    const chType = c.channel_type || defaultType;
+    const norm = normalizeContactValue(val, chType);
+    const key = `${chType}:${norm || val.toLowerCase()}`;
+    if (seenContacts.has(key)) return;
+    seenContacts.add(key);
+    const isUuid = c.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id);
+    list.push({
+      id: isUuid ? c.id : crypto.randomUUID(),
+      customer_id: customerId,
+      channel_type: chType,
+      value: val,
+      normalized_value: norm,
+      contact_name: (c.contact_name || "").trim(),
+      contact_role: (c.contact_role || "").trim(),
+      is_primary: Boolean(c.is_primary),
+      notes: (c.notes || "").trim(),
+      date_created: c.date_created || nowIso,
+      date_updated: nowIso
+    });
+  };
+  if (Array.isArray(payload.contacts) && payload.contacts.length > 0) {
+    for (const c of payload.contacts) {
+      appendContactSafe(c, c.channel_type || "mobile");
+    }
+  } else {
+    const mobiles = Array.isArray(payload.mobile_numbers) ? payload.mobile_numbers : [];
+    mobiles.forEach((m, idx) => {
+      appendContactSafe(
+        {
+          value: String(m).trim(),
+          channel_type: "mobile",
+          contact_name: payload.manager_name || "\u0645\u062F\u06CC\u0631",
+          contact_role: idx === 0 ? "\u0645\u0648\u0628\u0627\u06CC\u0644 \u0627\u0635\u0644\u06CC" : "\u0645\u0648\u0628\u0627\u06CC\u0644 \u062F\u0648\u0645",
+          is_primary: idx === 0
+        },
+        "mobile"
+      );
+    });
+    const landlines = Array.isArray(payload.landline_numbers) ? payload.landline_numbers : [];
+    landlines.forEach((l) => {
+      appendContactSafe(
+        {
+          value: String(l).trim(),
+          channel_type: "landline",
+          contact_name: "\u062F\u0641\u062A\u0631 \u0645\u0631\u06A9\u0632\u06CC",
+          contact_role: "\u062A\u0644\u0641\u0646 \u062B\u0627\u0628\u062A",
+          is_primary: false
+        },
+        "landline"
+      );
+    });
+    const telegrams = Array.isArray(payload.telegram_ids) ? payload.telegram_ids : [];
+    telegrams.forEach((t) => {
+      appendContactSafe(
+        {
+          value: String(t).trim(),
+          channel_type: "telegram",
+          contact_name: "\u0627\u06A9\u0627\u0646\u062A \u062A\u0644\u06AF\u0631\u0627\u0645",
+          contact_role: "\u0633\u0648\u0634\u0627\u0644",
+          is_primary: false
+        },
+        "telegram"
+      );
+    });
+    const instagrams = Array.isArray(payload.instagram_ids) ? payload.instagram_ids : [];
+    instagrams.forEach((i) => {
+      appendContactSafe(
+        {
+          value: String(i).trim(),
+          channel_type: "instagram",
+          contact_name: "\u067E\u06CC\u062C \u0627\u06CC\u0646\u0633\u062A\u0627\u06AF\u0631\u0627\u0645",
+          contact_role: "\u0633\u0648\u0634\u0627\u0644",
+          is_primary: false
+        },
+        "instagram"
+      );
+    });
+    const emails = Array.isArray(payload.emails) ? payload.emails : [];
+    emails.forEach((em) => {
+      appendContactSafe(
+        {
+          value: String(em).trim(),
+          channel_type: "email",
+          contact_name: "\u067E\u0633\u062A \u0627\u0644\u06A9\u062A\u0631\u0648\u0646\u06CC\u06A9",
+          contact_role: "\u0627\u06CC\u0645\u06CC\u0644",
+          is_primary: false
+        },
+        "email"
+      );
+    });
+  }
+  if (list.length > 0 && !list.some((c) => c.is_primary)) {
+    list[0].is_primary = true;
+  }
+  return list;
+}
+function customerMatchesContactValue(cust, normalized, channelType) {
+  if (!cust || !normalized) return false;
+  const checkVal = (val, type) => {
+    if (!val) return false;
+    const norm = normalizeContactValue(String(val), type || channelType);
+    return norm !== "" && norm === normalized;
+  };
+  const mobiles = Array.isArray(cust.mobile_numbers) ? cust.mobile_numbers : [];
+  const landlines = Array.isArray(cust.landline_numbers) ? cust.landline_numbers : [];
+  const mgrPhones = Array.isArray(cust.manager_phones) ? cust.manager_phones : [];
+  const negPhones = Array.isArray(cust.negotiator_phones) ? cust.negotiator_phones : [];
+  if (mobiles.some((v) => checkVal(v, "mobile"))) return true;
+  if (landlines.some((v) => checkVal(v, "landline"))) return true;
+  if (mgrPhones.some((v) => checkVal(v, "mobile"))) return true;
+  if (negPhones.some((v) => checkVal(v, "mobile"))) return true;
+  if (cust.telegram_phone && checkVal(cust.telegram_phone, "mobile")) return true;
+  if (channelType === "telegram" || !channelType) {
+    const tids = Array.isArray(cust.telegram_ids) ? cust.telegram_ids : [];
+    if (tids.some((v) => checkVal(v, "telegram"))) return true;
+  }
+  if (channelType === "instagram" || !channelType) {
+    const iids = Array.isArray(cust.instagram_ids) ? cust.instagram_ids : [];
+    if (iids.some((v) => checkVal(v, "instagram"))) return true;
+  }
+  if (channelType === "email" || !channelType) {
+    const emails = Array.isArray(cust.emails) ? cust.emails : [];
+    if (emails.some((v) => checkVal(v, "email"))) return true;
+  }
+  if (channelType === "website" || !channelType) {
+    const webs = Array.isArray(cust.websites) ? cust.websites : [];
+    if (webs.some((v) => checkVal(v, "website"))) return true;
+  }
+  if (Array.isArray(cust.contacts)) {
+    if (cust.contacts.some((ct) => checkVal(ct?.normalized_value || ct?.value, ct?.channel_type))) {
+      return true;
+    }
+  }
+  return false;
+}
+function buildDuplicateResult(expCust, matchedContact, reportsCount = 0) {
+  const statusStr = String(expCust.status || "").trim();
+  const isContract = statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631" || statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F/\u0641\u0627\u06A9\u062A\u0648\u0631";
+  const isBlacklisted = statusStr === "\u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647";
+  const isUnassigned = !expCust.assigned_marketer_id || expCust.assigned_marketer_name === "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647";
+  const neverExpires = Boolean(expCust.never_expires);
+  const isDeadlinePassed = neverExpires ? false : Boolean(
+    expCust.is_expired || expCust.assignment_deadline && Date.now() > new Date(expCust.assignment_deadline).getTime()
+  );
+  const isFreePool = !isContract && !isBlacklisted && !neverExpires && (isDeadlinePassed || isUnassigned);
+  const conflictType = isContract ? "contract" : isFreePool ? "expired" : "active_marketer";
+  let message = "";
+  if (conflictType === "active_marketer") {
+    if (isBlacklisted) {
+      message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647 \u0645\u062A\u0639\u0644\u0642 \u0628\u0647 \u067E\u0631\u0648\u0646\u062F\u0647 \xAB${expCust.company_name}\xBB \u062F\u0631 \u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647 \u0627\u0633\u062A.`;
+    } else {
+      message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647/\u0627\u06A9\u0627\u0646\u062A \u0642\u0628\u0644\u0627\u064B \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \xAB${expCust.company_name}\xBB \u062F\u0631 \u0627\u062E\u062A\u06CC\u0627\u0631 \u0628\u0627\u0632\u0627\u0631\u06CC\u0627\u0628 \xAB${expCust.assigned_marketer_name}\xBB \u062B\u0628\u062A \u0634\u062F\u0647 \u0648 \u0645\u0647\u0644\u062A \u0648\u0627\u06AF\u0630\u0627\u0631\u06CC \u0622\u0646 \u0647\u0646\u0648\u0632 \u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.`;
+    }
+  } else if (conflictType === "contract") {
+    message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647 \u0645\u062A\u0639\u0644\u0642 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0642\u0637\u0639\u06CC \xAB${expCust.company_name}\xBB \u0628\u0627 \u0642\u0631\u0627\u0631\u062F\u0627\u062F \u0631\u0633\u0645\u06CC \u0627\u0633\u062A (\u0628\u0627\u0632\u0627\u0631\u06CC\u0627\u0628: ${expCust.assigned_marketer_name}).`;
+  } else {
+    message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647 \u0627\u0632 \u0642\u0628\u0644 \u062F\u0631 \u0628\u062E\u0634 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0622\u0632\u0627\u062F \u0628\u0631\u0627\u06CC \u067E\u0631\u0648\u0646\u062F\u0647 \xAB${expCust.company_name}\xBB \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F. \u0628\u0627 \u062A\u0623\u06CC\u06CC\u062F \u0627\u0646\u062A\u0642\u0627\u0644 \u0645\u0627\u0644\u06A9\u06CC\u062A\u060C \u067E\u0631\u0648\u0646\u062F\u0647 \u0628\u0647 \u0634\u0645\u0627 \u0645\u0646\u062A\u0642\u0644 \u0634\u062F\u0647 \u0648 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC \u0622\u0646 \u0646\u0645\u0627\u06CC\u0634 \u062F\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.`;
+  }
+  return {
+    isDuplicate: true,
+    conflictType,
+    isFreePool,
+    matchedContact,
+    matchedCustomer: {
+      id: expCust.id,
+      company_name: expCust.company_name,
+      manager_name: expCust.manager_name || "",
+      business_type: expCust.business_type || "",
+      province: expCust.province || "",
+      city: expCust.city || "",
+      assigned_marketer_name: expCust.assigned_marketer_name || "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647",
+      assigned_marketer_id: expCust.assigned_marketer_id || "",
+      assignment_deadline: expCust.assignment_deadline || "",
+      is_expired: isDeadlinePassed || isUnassigned,
+      status: expCust.status,
+      reports_count: reportsCount
+    },
+    message
+  };
+}
+async function asyncCheckContactDuplicate(value, channelType, currentCustomerId) {
+  if (!value || value.trim().length < 3) return null;
+  const normalized = normalizeContactValue(value, channelType);
+  if (!normalized) return null;
+  if (directusUrl && directusAdminToken) {
+    try {
+      const q = `/items/customer_contacts?filter[_or][0][normalized_value][_eq]=${encodeURIComponent(
+        normalized
+      )}&filter[_or][1][value][_eq]=${encodeURIComponent(value.trim())}&fields=*,customer_id.*`;
+      const result = await directusFetch(q);
+      if (result && Array.isArray(result.data) && result.data.length > 0) {
+        for (const item of result.data) {
+          let cust = item.customer_id;
+          const custId = cust && typeof cust === "object" ? cust.id : typeof cust === "string" ? cust : null;
+          if (currentCustomerId && custId && String(custId).toLowerCase() === String(currentCustomerId).toLowerCase()) {
+            continue;
+          }
+          if (custId) {
+            if (typeof cust !== "object" || !cust.company_name) {
+              const fetched = await directusFetch(`/items/customers/${custId}`).catch(() => null);
+              if (fetched && fetched.data) cust = fetched.data;
+            }
+            if (cust) {
+              const expCust2 = computeCustomerExpiration(cust);
+              const repCountRes = await directusFetch(
+                `/items/customer_reports?aggregate[count]=*&filter[customer_id][_eq]=${encodeURIComponent(custId)}`
+              ).catch(() => null);
+              const reportsCount2 = Number(repCountRes?.data?.[0]?.count || 0);
+              return buildDuplicateResult(expCust2, item, reportsCount2);
+            }
+          }
+        }
+      }
+      const cachedCustomers = await ensureCustomersCache().catch(() => []);
+      for (const rawCust of cachedCustomers) {
+        if (currentCustomerId && rawCust?.id && String(rawCust.id).toLowerCase() === String(currentCustomerId).toLowerCase()) {
+          continue;
+        }
+        if (customerMatchesContactValue(rawCust, normalized, channelType)) {
+          const expCust2 = computeCustomerExpiration(rawCust);
+          const repCountRes = await directusFetch(
+            `/items/customer_reports?aggregate[count]=*&filter[customer_id][_eq]=${encodeURIComponent(expCust2.id)}`
+          ).catch(() => null);
+          const reportsCount2 = Number(repCountRes?.data?.[0]?.count || 0);
+          return buildDuplicateResult(expCust2, null, reportsCount2);
+        }
+      }
+      return null;
+    } catch (e) {
+      console.warn("Database duplicate check error:", e.message);
+      return null;
+    }
+  }
+  updateExpirationFlags();
+  const matchedContact = contactsData.find((c) => {
+    if (currentCustomerId && c.customer_id === currentCustomerId) return false;
+    const cNorm = c.normalized_value || normalizeContactValue(c.value, c.channel_type);
+    return cNorm === normalized;
+  });
+  let matchedCustomer = matchedContact ? customersData.find((cust) => cust.id === matchedContact.customer_id) : void 0;
+  if (!matchedCustomer) {
+    matchedCustomer = customersData.find((cust) => {
+      if (currentCustomerId && cust.id === currentCustomerId) return false;
+      return customerMatchesContactValue(cust, normalized, channelType);
+    });
+  }
+  if (!matchedCustomer) return null;
+  const expCust = computeCustomerExpiration(matchedCustomer);
+  const reportsCount = reportsData.filter(
+    (r) => String(r.customer_id) === String(matchedCustomer.id)
+  ).length;
+  return buildDuplicateResult(expCust, matchedContact || null, reportsCount);
+}
 
 // server/directus/cache.ts
 var customersCache = null;
@@ -579,9 +1081,55 @@ async function ensureReportsCache(forceRefresh = false) {
   }
   return reportsCache?.data || reportsData;
 }
+function isPersonnelNeverExpiringServer(p) {
+  if (!p) return false;
+  const topVal = p.never_expire_customers;
+  if (topVal === true || topVal === 1 || topVal === "true") return true;
+  if (topVal === false || topVal === 0 || topVal === "false") return false;
+  const permVal = p.permissions?.never_expire_customers;
+  return permVal === true || permVal === 1 || permVal === "true";
+}
+function getNeverExpiringPersonnelIds() {
+  const ids = /* @__PURE__ */ new Set();
+  for (const p of personnelData) {
+    if (!p || !isPersonnelNeverExpiringServer(p)) continue;
+    if (p.id) {
+      const s = String(p.id).trim();
+      ids.add(s);
+      const raw = s.replace(/^p-/i, "");
+      if (raw && raw !== s) ids.add(raw);
+    }
+    if (p.user_id) {
+      ids.add(String(p.user_id).trim());
+    }
+  }
+  return Array.from(ids);
+}
+function isMarketerNeverExpiring(assignedMarketerId, assignedMarketerName) {
+  const cleanId = assignedMarketerId ? String(assignedMarketerId).trim().toLowerCase() : "";
+  const rawId = cleanId.replace(/^p-/, "");
+  const normName = normalizePersianString(assignedMarketerName);
+  if (!cleanId && !normName) return false;
+  for (const p of personnelData) {
+    if (!p || !isPersonnelNeverExpiringServer(p)) continue;
+    const pId = p.id ? String(p.id).trim().toLowerCase() : "";
+    const rawPId = pId.replace(/^p-/, "");
+    const pUserId = p.user_id ? String(p.user_id).trim().toLowerCase() : "";
+    if (cleanId) {
+      if (pId && (pId === cleanId || rawId && rawPId === rawId)) return true;
+      if (pUserId && (pUserId === cleanId || rawId && pUserId === rawId)) return true;
+    }
+    if (normName && p.name) {
+      const pNameNorm = normalizePersianString(p.name);
+      if (pNameNorm && pNameNorm === normName) return true;
+    }
+  }
+  return false;
+}
 function computeCustomerExpiration(c) {
   if (!c) return c;
-  const isExpired = Boolean(
+  const neverExpires = isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name);
+  const isExpired = neverExpires ? false : Boolean(
     c.assignment_deadline && c.status !== "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" && c.status !== "\u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647" && (/* @__PURE__ */ new Date()).getTime() > new Date(c.assignment_deadline).getTime()
   );
   const rawTenant = c.tenant_id;
@@ -618,6 +1166,7 @@ function computeCustomerExpiration(c) {
     negotiator_phones: Array.isArray(c.negotiator_phones) ? c.negotiator_phones : typeof c.negotiator_phones === "string" ? [c.negotiator_phones] : [],
     contacts,
     is_expired: isExpired,
+    never_expires: neverExpires,
     claimed_from_pool: Boolean(c.claimed_from_pool),
     claimed_from_pool_at: c.claimed_from_pool_at || null,
     tenant_id: tId,
@@ -631,21 +1180,66 @@ var activeCustomerCreationLocks = /* @__PURE__ */ new Set();
 var recentCustomerCreations = [];
 
 // server/middlewares/auth.middleware.ts
-function matchesTenant(itemTenantId, activeTenantId) {
-  if (!activeTenantId || activeTenantId === "all") return true;
-  const itemStr = typeof itemTenantId === "object" && itemTenantId !== null ? String(itemTenantId.id) : itemTenantId !== null && itemTenantId !== void 0 ? String(itemTenantId) : "all";
-  if (itemStr === "all" || itemStr === "null" || itemStr === "undefined" || itemStr === "") return true;
-  if (itemStr === activeTenantId) return true;
-  if (activeTenantId === "default" || activeTenantId === "1") {
-    if (itemStr === "default" || itemStr === "1") return true;
-    if (tenantsData.length > 0) {
-      if (itemStr === String(tenantsData[0].id) || tenantsData[0].slug && itemStr === tenantsData[0].slug) {
-        return true;
+var verifiedSessionsMap = /* @__PURE__ */ new Map();
+var SESSION_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
+function registerVerifiedSession(token, record) {
+  if (!token || !token.trim()) return;
+  verifiedSessionsMap.set(token.trim(), {
+    ...record,
+    createdAt: Date.now()
+  });
+  if (verifiedSessionsMap.size > 1e3) {
+    const now2 = Date.now();
+    for (const [k, v] of verifiedSessionsMap.entries()) {
+      if (now2 - v.createdAt > SESSION_CACHE_MAX_AGE_MS) {
+        verifiedSessionsMap.delete(k);
       }
     }
   }
+}
+function clearAllVerifiedSessions() {
+  verifiedSessionsMap.clear();
+}
+function getVerifiedSession(token) {
+  if (!token) return null;
+  const entry = verifiedSessionsMap.get(token.trim());
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > SESSION_CACHE_MAX_AGE_MS) {
+    verifiedSessionsMap.delete(token.trim());
+    return null;
+  }
+  return entry;
+}
+function isSuperAdminPersonnel(p) {
+  if (!p) return false;
+  if (p.is_super_admin === true || p.is_super_admin === 1 || p.is_super_admin === "true") return true;
+  if (String(p.role || "").trim().toLowerCase() === "super_admin") return true;
+  const email = String(p.email || "").toLowerCase().trim();
+  const username = String(p.username || "").toLowerCase().trim();
+  if (email.includes("kiani") || email === "kiani@company.ir" || username === "kiani" || String(p.id) === "p-1") {
+    return true;
+  }
+  return false;
+}
+function matchesTenant(itemTenantId, activeTenantId) {
+  if (!activeTenantId || activeTenantId === "all") return true;
+  const activeStr = String(activeTenantId).trim();
+  const primaryId = tenantsData.length > 0 ? String(tenantsData[0].id) : "1";
+  const primarySlug = tenantsData.length > 0 && tenantsData[0].slug ? String(tenantsData[0].slug) : "";
+  const isActivePrimary = activeStr === "default" || activeStr === "1" || activeStr === primaryId || Boolean(primarySlug) && activeStr === primarySlug;
+  const itemStr = typeof itemTenantId === "object" && itemTenantId !== null ? String(itemTenantId.id ?? "") : itemTenantId !== null && itemTenantId !== void 0 ? String(itemTenantId).trim() : "";
+  if (itemStr === "all") return true;
+  if (itemStr === "" || itemStr === "null" || itemStr === "undefined") {
+    return isActivePrimary;
+  }
+  if (itemStr === activeStr) return true;
+  if (isActivePrimary) {
+    if (itemStr === "default" || itemStr === "1" || itemStr === primaryId || Boolean(primarySlug) && itemStr === primarySlug) {
+      return true;
+    }
+  }
   const activeTenant = tenantsData.find(
-    (t) => String(t.id) === activeTenantId || t.slug === activeTenantId
+    (t) => String(t.id) === activeStr || t.slug && t.slug === activeStr
   );
   if (activeTenant) {
     if (itemStr === String(activeTenant.id) || activeTenant.slug && itemStr === activeTenant.slug) {
@@ -653,6 +1247,66 @@ function matchesTenant(itemTenantId, activeTenantId) {
     }
   }
   return false;
+}
+function resolveUserAllowedTenantIds(params) {
+  if (params.isSuperAdmin) {
+    return ["all"];
+  }
+  const set = /* @__PURE__ */ new Set();
+  const cleanUserId = String(params.userId || params.personnel?.user_id || "").trim().toLowerCase();
+  const cleanEmail = String(params.userEmail || params.personnel?.email || "").trim().toLowerCase();
+  const cleanPId = String(params.personnel?.id || "").trim().toLowerCase();
+  const addTenantId = (rawTid) => {
+    if (rawTid === null || rawTid === void 0) return;
+    const tid = typeof rawTid === "object" ? String(rawTid.id ?? "").trim() : String(rawTid).trim();
+    if (!tid || tid === "all" || tid === "null" || tid === "undefined") return;
+    if (tid === "default" && tenantsData.length > 0) {
+      set.add(String(tenantsData[0].id));
+    } else {
+      set.add(tid);
+    }
+  };
+  if (params.personnel?.tenant_id) {
+    addTenantId(params.personnel.tenant_id);
+  }
+  if (Array.isArray(params.personnel?.allowed_tenant_ids)) {
+    for (const tid of params.personnel.allowed_tenant_ids) {
+      addTenantId(tid);
+    }
+  }
+  if (Array.isArray(params.personnel?.permissions?.allowed_tenant_ids)) {
+    for (const tid of params.personnel.permissions.allowed_tenant_ids) {
+      addTenantId(tid);
+    }
+  }
+  for (const m of tenantMembershipsData) {
+    if (!m || m.status !== "active") continue;
+    const mUser = String(m.user_id || "").trim().toLowerCase();
+    const mPers = String(m.personnel_id || "").trim().toLowerCase();
+    if (cleanUserId && mUser && mUser === cleanUserId || cleanPId && mPers && mPers === cleanPId) {
+      addTenantId(m.tenant_id);
+    }
+  }
+  for (const p of personnelData) {
+    if (!p || p.status === "inactive" || p.active === false) continue;
+    const pUser = String(p.user_id || "").trim().toLowerCase();
+    const pEmail = String(p.email || "").trim().toLowerCase();
+    if (cleanUserId && pUser && pUser === cleanUserId || cleanEmail && pEmail && pEmail === cleanEmail) {
+      addTenantId(p.tenant_id);
+    }
+  }
+  if (cleanUserId) {
+    for (const t of tenantsData) {
+      if (t.owner_user_id && String(t.owner_user_id).trim().toLowerCase() === cleanUserId) {
+        addTenantId(t.id);
+      }
+    }
+  }
+  if (set.size === 0) {
+    const fallback = tenantsData.length > 0 ? String(tenantsData[0].id) : "1";
+    set.add(fallback);
+  }
+  return Array.from(set);
 }
 function getRequestTenantId(req) {
   const headerTenant = req.headers["x-tenant-id"];
@@ -747,18 +1401,20 @@ function getTehranWorkdayKey(timestampMs = Date.now(), timeZone = "Asia/Tehran",
 }
 function getRequestUser(req) {
   const reqAuth = req.headers["authorization"] || "";
+  let bearerToken = "";
   if (reqAuth) {
-    const token = reqAuth.replace(/^Bearer\s+/i, "").trim();
-    if (token) setLatestAccessToken(token);
+    bearerToken = reqAuth.replace(/^Bearer\s+/i, "").trim();
+    if (bearerToken) setLatestAccessToken(bearerToken);
   }
-  const userId = req.headers["x-user-id"] || req.query.user_id || "";
-  const personnelId = req.headers["x-personnel-id"] || req.query.personnel_id || userId;
+  const verifiedSession = getVerifiedSession(bearerToken);
+  const userId = verifiedSession?.userId || req.headers["x-user-id"] || req.query.user_id || "";
+  const personnelId = verifiedSession?.personnelId || req.headers["x-personnel-id"] || req.query.personnel_id || userId;
   const userRole = req.headers["x-user-role"] || req.query.user_role || "";
-  const roleId = req.headers["x-role-id"] || req.query.role_id || "";
+  const roleId = verifiedSession?.roleId || req.headers["x-role-id"] || req.query.role_id || "";
   const rawUserName = req.headers["x-user-name"];
   let userName = safeDecodeURIComponent(rawUserName);
-  const userEmail = req.headers["x-user-email"] || "";
-  const tenantId = getRequestTenantId(req);
+  const userEmail = verifiedSession?.email || req.headers["x-user-email"] || "";
+  const requestedTenantId = getRequestTenantId(req);
   const rawSessionIat = req.headers["x-session-iat"];
   const sessionIat = rawSessionIat ? parseInt(rawSessionIat, 10) : 0;
   const isDayExpired = false;
@@ -769,7 +1425,7 @@ function getRequestUser(req) {
   const rawUid = cleanPId ? cleanPId.replace(/^p-/, "") : "";
   const cleanUId = userId ? String(userId).trim().toLowerCase() : "";
   const cleanEmail = userEmail ? String(userEmail).trim().toLowerCase() : "";
-  const pMatch = personnelData.find((p) => {
+  const matchingPersonnelList = personnelData.filter((p) => {
     if (!p) return false;
     const pId = p.id ? String(p.id).trim().toLowerCase() : "";
     const pUserId = p.user_id ? String(p.user_id).trim().toLowerCase() : "";
@@ -781,6 +1437,7 @@ function getRequestUser(req) {
     if (cleanEmail && pEmail && pEmail === cleanEmail) return true;
     return false;
   });
+  let pMatch = (requestedTenantId && requestedTenantId !== "all" ? matchingPersonnelList.find((p) => matchesTenant(p.tenant_id, requestedTenantId)) : null) || matchingPersonnelList[0] || null;
   if (!userName && pMatch?.name) {
     userName = pMatch.name;
   }
@@ -788,38 +1445,70 @@ function getRequestUser(req) {
     pMatch && (pMatch.status === "inactive" || pMatch.active === false)
   );
   const hasUserContext = Boolean(
-    (userId || personnelId || userEmail || req.headers["authorization"]) && !isSessionRevoked && !isInactive
+    (verifiedSession || userId || personnelId || userEmail || req.headers["authorization"]) && !isSessionRevoked && !isInactive
   );
   const isDirectusSystemAdmin = Boolean(
-    DIRECTUS_ADMIN_ROLE_IDS.includes(roleId)
+    verifiedSession?.isDirectusAdmin || DIRECTUS_ADMIN_ROLE_IDS.includes(roleId)
   );
-  const emailMw = (pMatch?.email || userEmail || "").toLowerCase().trim();
-  const usernameMw = (pMatch?.username || "").toLowerCase().trim();
-  const isMwMasterAdmin = emailMw.includes("kiani") || emailMw === "kiani@company.ir" || usernameMw === "kiani" || String(pMatch?.id) === "p-1";
-  const isSystemAdmin = Boolean(
-    hasUserContext && (isMwMasterAdmin || pMatch?.role === "admin")
+  const isSuperAdmin = Boolean(
+    hasUserContext && (matchingPersonnelList.some((p) => isSuperAdminPersonnel(p)) || !pMatch && isDirectusSystemAdmin)
+  );
+  const allowedTenantIds = hasUserContext ? resolveUserAllowedTenantIds({
+    personnel: pMatch,
+    userId,
+    userEmail,
+    isSuperAdmin
+  }) : [];
+  let effectiveTenantId = requestedTenantId;
+  if (hasUserContext && !isSuperAdmin) {
+    const isRequestedAllowed = requestedTenantId && requestedTenantId !== "all" && allowedTenantIds.some((aid) => matchesTenant(aid, requestedTenantId));
+    if (isRequestedAllowed) {
+      const matchedAllowed = allowedTenantIds.find((aid) => matchesTenant(aid, requestedTenantId));
+      effectiveTenantId = matchedAllowed || requestedTenantId;
+    } else {
+      effectiveTenantId = allowedTenantIds[0] || (tenantsData.length > 0 ? String(tenantsData[0].id) : "1");
+    }
+    const tenantSpecificP = matchingPersonnelList.find(
+      (p) => matchesTenant(p.tenant_id, effectiveTenantId)
+    );
+    if (tenantSpecificP) {
+      pMatch = tenantSpecificP;
+    }
+  }
+  const effectiveMembership = !isSuperAdmin && hasUserContext ? tenantMembershipsData.find(
+    (m) => m.status === "active" && matchesTenant(m.tenant_id, effectiveTenantId) && (cleanUId && String(m.user_id || "").toLowerCase() === cleanUId || pMatch?.id && String(m.personnel_id || "").toLowerCase() === String(pMatch.id).toLowerCase())
+  ) : null;
+  const effectiveRole = isSuperAdmin ? "super_admin" : effectiveMembership?.role || pMatch?.role || userRole || "marketer";
+  const isTenantOwner = Boolean(
+    hasUserContext && (pMatch?.is_tenant_owner === true || effectiveMembership?.is_owner === true)
+  );
+  const isOrgAdmin = Boolean(
+    hasUserContext && (isSuperAdmin || effectiveRole === "admin" || pMatch?.role === "admin" || isTenantOwner)
   );
   const isPersonnelAdmin = Boolean(
-    hasUserContext && (isSystemAdmin || pMatch?.role === "admin" || pMatch?.role === "sales_manager")
+    hasUserContext && (isOrgAdmin || effectiveRole === "sales_manager" || pMatch?.role === "sales_manager")
   );
   const canViewAllCustomers = Boolean(
-    isSystemAdmin || pMatch?.role === "admin" || pMatch?.role === "sales_manager" || pMatch?.permissions?.can_view_all_customers === true
+    isOrgAdmin || effectiveRole === "sales_manager" || pMatch?.role === "sales_manager" || pMatch?.permissions?.can_view_all_customers === true
   );
-  const reportViewScope = isSystemAdmin || pMatch?.role === "admin" || pMatch?.role === "sales_manager" ? pMatch?.permissions?.report_view_scope || "all" : pMatch?.permissions?.report_view_scope || "own_only";
+  const reportViewScope = isOrgAdmin || effectiveRole === "sales_manager" || pMatch?.role === "sales_manager" ? pMatch?.permissions?.report_view_scope || "all" : pMatch?.permissions?.report_view_scope || "own_only";
   const visibleReportPersonnelIds = pMatch?.permissions?.visible_report_personnel_ids || [];
   return {
     userId: isSessionRevoked || isInactive ? "" : userId,
-    personnelId: isSessionRevoked || isInactive ? "" : personnelId,
-    userRole: pMatch ? pMatch.role : userRole || "marketer",
+    personnelId: isSessionRevoked || isInactive ? "" : pMatch?.id || personnelId,
+    userRole: effectiveRole,
     roleId,
-    isAdmin: isSystemAdmin,
+    isSuperAdmin,
+    isAdmin: isOrgAdmin,
+    isTenantOwner,
     isPersonnelAdmin,
     canViewAllCustomers,
     reportViewScope,
     visibleReportPersonnelIds,
+    allowedTenantIds,
     userName: isSessionRevoked || isInactive ? "" : userName,
     userEmail: isSessionRevoked || isInactive ? "" : userEmail,
-    tenantId,
+    tenantId: effectiveTenantId,
     isAuthenticated: hasUserContext,
     isSessionRevoked,
     isDayExpired,
@@ -828,7 +1517,7 @@ function getRequestUser(req) {
 }
 function checkInactivePersonnel(req, res, next) {
   const path4 = req.path || "";
-  if (path4.startsWith("/health") || path4.startsWith("/api/health") || path4.startsWith("/api/auth/login") || path4.startsWith("/auth/login") || path4.startsWith("/api/assets") || path4.startsWith("/assets")) {
+  if (path4.startsWith("/health") || path4.startsWith("/api/health") || path4.startsWith("/api/auth/login") || path4.startsWith("/auth/login") || path4.startsWith("/api/auth/register") || path4.startsWith("/api/billing/plans") || path4.startsWith("/api/billing/validate-discount") || path4.startsWith("/api/billing/check-slug") || path4.startsWith("/api/billing/checkout") || path4.startsWith("/api/billing/callback") || path4.startsWith("/api/billing/order-status") || path4.startsWith("/api/assets") || path4.startsWith("/assets")) {
     return next();
   }
   const user = getRequestUser(req);
@@ -867,22 +1556,175 @@ function resolveDirectusTenantId(rawTenant) {
   }
   return validIds[0] || 1;
 }
+function buildDirectusTenantFilter(tenantId, andIdx) {
+  if (!tenantId || tenantId === "all") {
+    return { clause: "", consumed: false };
+  }
+  const tenantNum = resolveDirectusTenantId(tenantId);
+  if (!tenantNum || tenantNum < 1) {
+    return { clause: "", consumed: false };
+  }
+  const defaultTenantNum = resolveDirectusTenantId("default") || 1;
+  if (tenantNum === defaultTenantNum) {
+    return {
+      clause: `&filter[_and][${andIdx}][_or][0][tenant_id][_eq]=${tenantNum}&filter[_and][${andIdx}][_or][1][tenant_id][_null]=true`,
+      consumed: true
+    };
+  }
+  return {
+    clause: `&filter[_and][${andIdx}][tenant_id][_eq]=${tenantNum}`,
+    consumed: true
+  };
+}
+var TENANT_META_MARKER_RE = /\n?<!--alphadesk_meta:(\{[\s\S]*?\})-->$/;
+function sanitizeTenantSlug(rawSlug, fallback) {
+  const cleaned = String(rawSlug ?? "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\u0600-\u06FF_-]+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+  return cleaned || fallback;
+}
+function decodeTenantMeta(rawDescription) {
+  const raw = String(rawDescription || "");
+  const match = raw.match(TENANT_META_MARKER_RE);
+  if (!match) {
+    return { description: raw.trim(), phone: "", address: "" };
+  }
+  let phone = "";
+  let address = "";
+  try {
+    const parsed = JSON.parse(match[1]);
+    if (parsed && typeof parsed === "object") {
+      if (typeof parsed.phone === "string") phone = parsed.phone.trim();
+      if (typeof parsed.address === "string") address = parsed.address.trim();
+    }
+  } catch {
+  }
+  const cleanDescription = raw.replace(TENANT_META_MARKER_RE, "").trim();
+  return { description: cleanDescription, phone, address };
+}
+function encodeTenantMeta(description, phone, address) {
+  const cleanDesc = String(description || "").replace(TENANT_META_MARKER_RE, "").trim();
+  const cleanPhone = String(phone || "").trim();
+  const cleanAddress = String(address || "").trim();
+  if (!cleanPhone && !cleanAddress) {
+    return cleanDesc;
+  }
+  const metaJson = JSON.stringify({ phone: cleanPhone, address: cleanAddress });
+  return cleanDesc ? `${cleanDesc}
+<!--alphadesk_meta:${metaJson}-->` : `<!--alphadesk_meta:${metaJson}-->`;
+}
+function parseJsonStringArray(val) {
+  if (val === null || val === void 0) return null;
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v).trim()).filter(Boolean);
+    } catch {
+      return trimmed.split(/[,،\n]+/).map((v) => v.trim()).filter(Boolean);
+    }
+  }
+  return null;
+}
+function extractRelationId(val) {
+  if (val === null || val === void 0 || val === "") return null;
+  if (typeof val === "object") {
+    return val.id !== void 0 && val.id !== null ? String(val.id) : null;
+  }
+  return String(val);
+}
+function mapDirectusTenant(t) {
+  const decoded = decodeTenantMeta(t?.description);
+  const nativePhone = typeof t?.phone === "string" ? t.phone.trim() : "";
+  const nativeAddress = typeof t?.address === "string" ? t.address.trim() : "";
+  const rawMaxPers = t?.max_personnel;
+  const rawMaxCust = t?.max_customers;
+  const maxPersonnel = rawMaxPers !== null && rawMaxPers !== void 0 && rawMaxPers !== "" && Number(rawMaxPers) > 0 ? Number(rawMaxPers) : null;
+  const maxCustomers = rawMaxCust !== null && rawMaxCust !== void 0 && rawMaxCust !== "" && Number(rawMaxCust) > 0 ? Number(rawMaxCust) : null;
+  return {
+    id: String(t?.id ?? "default"),
+    name: t?.name || "\u0633\u0627\u0632\u0645\u0627\u0646 " + (t?.id ?? ""),
+    slug: t?.slug || "org-" + (t?.id ?? ""),
+    logo: t?.logo || "",
+    description: decoded.description,
+    phone: nativePhone || decoded.phone || "",
+    address: nativeAddress || decoded.address || "",
+    status: t?.status === "inactive" ? "inactive" : "active",
+    owner_user_id: extractRelationId(t?.owner_user_id),
+    plan_id: extractRelationId(t?.plan_id),
+    current_subscription_id: extractRelationId(t?.current_subscription_id),
+    subscription_status: t?.subscription_status || null,
+    subscription_expires_at: t?.subscription_expires_at || null,
+    max_personnel: maxPersonnel,
+    max_customers: maxCustomers,
+    enabled_modules: parseJsonStringArray(t?.enabled_modules),
+    trial_used: Boolean(t?.trial_used),
+    setup_fee_paid: Boolean(t?.setup_fee_paid),
+    setup_fee_paid_at: t?.setup_fee_paid_at || null,
+    suspended_reason: t?.suspended_reason || null,
+    date_created: t?.date_created || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+var tenantContactFieldsChecked = false;
+var hasNativeTenantContactFields = false;
+async function ensureDirectusTenantContactFields() {
+  if (!directusUrl || !directusAdminToken) return false;
+  if (tenantContactFieldsChecked) return hasNativeTenantContactFields;
+  tenantContactFieldsChecked = true;
+  try {
+    const fieldsRes = await directusFetch("/fields/tenants", {}, 1, 3500).catch(() => null);
+    const existingFields = new Set(
+      Array.isArray(fieldsRes?.data) ? fieldsRes.data.map((f) => String(f?.field || "")) : []
+    );
+    let hasPhone = existingFields.has("phone");
+    let hasAddress = existingFields.has("address");
+    if (!hasPhone) {
+      const createdPhone = await directusFetch(
+        "/fields/tenants",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            field: "phone",
+            type: "string",
+            meta: { interface: "input", special: null },
+            schema: { max_length: 100, is_nullable: true }
+          })
+        },
+        0,
+        3500
+      ).catch(() => null);
+      if (createdPhone?.data?.field === "phone") hasPhone = true;
+    }
+    if (!hasAddress) {
+      const createdAddress = await directusFetch(
+        "/fields/tenants",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            field: "address",
+            type: "text",
+            meta: { interface: "input-multiline", special: null },
+            schema: { is_nullable: true }
+          })
+        },
+        0,
+        3500
+      ).catch(() => null);
+      if (createdAddress?.data?.field === "address") hasAddress = true;
+    }
+    hasNativeTenantContactFields = hasPhone && hasAddress;
+  } catch {
+    hasNativeTenantContactFields = false;
+  }
+  return hasNativeTenantContactFields;
+}
 async function ensureDirectusTenants() {
   if (!directusUrl || !directusAdminToken) return;
   try {
+    await ensureDirectusTenantContactFields().catch(() => false);
     const res = await directusFetch("/items/tenants?limit=100&sort=id");
     if (res && Array.isArray(res.data) && res.data.length > 0) {
-      const mappedTenants = res.data.map((t) => ({
-        id: String(t.id),
-        name: t.name || "\u0633\u0627\u0632\u0645\u0627\u0646 " + t.id,
-        slug: t.slug || "org-" + t.id,
-        logo: t.logo || "",
-        description: t.description || "",
-        phone: t.phone || "",
-        address: t.address || "",
-        status: t.status === "inactive" ? "inactive" : "active",
-        date_created: t.date_created || (/* @__PURE__ */ new Date()).toISOString()
-      }));
+      const mappedTenants = res.data.map((t) => mapDirectusTenant(t));
       setTenantsData(mappedTenants);
       console.log(`Directus tenants synchronized (${mappedTenants.length} tenants).`);
     } else {
@@ -897,15 +1739,7 @@ async function ensureDirectusTenants() {
         })
       });
       if (created?.data) {
-        const defaultTenant = {
-          id: String(created.data.id),
-          name: created.data.name,
-          slug: created.data.slug,
-          logo: created.data.logo || "",
-          description: created.data.description || "",
-          status: "active",
-          date_created: created.data.date_created || (/* @__PURE__ */ new Date()).toISOString()
-        };
+        const defaultTenant = mapDirectusTenant(created.data);
         setTenantsData([defaultTenant]);
         console.log("Directus default tenant created with ID:", created.data.id);
       }
@@ -1083,7 +1917,7 @@ async function getSafeDirectusPersonnelForeignKey(rawIdentifier, fallbackName) {
       if (userRes?.data?.id) {
         const u = userRes.data;
         const uName = `${u.first_name || ""} ${u.last_name || ""}`.trim() || u.email;
-        const newPId = crypto.randomUUID();
+        const newPId = crypto2.randomUUID();
         const createdP = await directusFetch("/items/personnel", {
           method: "POST",
           body: JSON.stringify({
@@ -1163,7 +1997,7 @@ async function resolvePersonnelId(rawIdentifier, fallbackName) {
         if (userRes?.data?.id) {
           const u = userRes.data;
           const uName = `${u.first_name || ""} ${u.last_name || ""}`.trim() || u.email;
-          const newPId = crypto.randomUUID();
+          const newPId = crypto2.randomUUID();
           await directusFetch("/items/personnel", {
             method: "POST",
             body: JSON.stringify({
@@ -1403,13 +2237,119 @@ async function syncDirectusTenantSettings() {
         tenantSettingsMap.set(tId, {
           id: item.id !== void 0 ? String(item.id) : `ts-${tId}`,
           tenant_id: tId,
-          sms_phones: phones
+          sms_phones: phones,
+          enable_unit_sales_commission: Boolean(item.enable_unit_sales_commission),
+          unit_commission_catalog: Array.isArray(item.unit_commission_catalog) ? item.unit_commission_catalog : []
         });
       }
       console.log(`Directus tenant_settings synchronized (${res.data.length} records).`);
     }
   } catch (err) {
     console.warn("Could not sync tenant_settings from Directus:", err.message);
+  }
+}
+function mapDirectusSubscriptionPlan(raw) {
+  const parseList = (v) => {
+    if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
+    if (typeof v === "string" && v.trim()) {
+      try {
+        const parsed = JSON.parse(v);
+        if (Array.isArray(parsed)) return parsed.map((x) => String(x).trim()).filter(Boolean);
+      } catch {
+        return v.split(/[,،\n]+/).map((x) => x.trim()).filter(Boolean);
+      }
+    }
+    return [];
+  };
+  return {
+    id: raw?.id,
+    code: String(raw?.code || `plan-${raw?.id ?? ""}`).trim(),
+    name: String(raw?.name || "\u067E\u0644\u0646 \u0627\u0634\u062A\u0631\u0627\u06A9").trim(),
+    description: raw?.description ? String(raw.description) : "",
+    price_monthly: Number(raw?.price_monthly) || 0,
+    price_quarterly: Number(raw?.price_quarterly) || 0,
+    price_yearly: Number(raw?.price_yearly) || 0,
+    setup_fee: Math.max(0, Number(raw?.setup_fee) || 0),
+    waive_setup_fee_on_yearly: Boolean(raw?.waive_setup_fee_on_yearly),
+    setup_fee_description: raw?.setup_fee_description ? String(raw.setup_fee_description).trim() : null,
+    is_custom_pricing: Boolean(raw?.is_custom_pricing),
+    custom_price_label: raw?.custom_price_label ? String(raw.custom_price_label).trim() : null,
+    cta_label: raw?.cta_label ? String(raw.cta_label).trim() : null,
+    cta_link: raw?.cta_link ? String(raw.cta_link).trim() : null,
+    trial_days: Number(raw?.trial_days) || 0,
+    max_personnel: Number(raw?.max_personnel) || 5,
+    max_customers: raw?.max_customers !== null && raw?.max_customers !== void 0 && raw?.max_customers !== "" && Number(raw?.max_customers) > 0 ? Number(raw.max_customers) : null,
+    max_storage_mb: raw?.max_storage_mb !== null && raw?.max_storage_mb !== void 0 && raw?.max_storage_mb !== "" ? Number(raw.max_storage_mb) : null,
+    enabled_modules: parseList(raw?.enabled_modules),
+    features_list: parseList(raw?.features_list),
+    is_public: raw?.is_public !== false && raw?.is_public !== 0,
+    is_active: raw?.is_active !== false && raw?.is_active !== 0,
+    sort_order: Number(raw?.sort_order) || 0
+  };
+}
+async function syncDirectusTenantMemberships() {
+  if (!directusUrl || !directusAdminToken) return;
+  try {
+    const res = await directusFetch("/items/tenant_memberships?limit=2000&sort=id");
+    if (res && Array.isArray(res.data)) {
+      const mapped = res.data.map((m) => ({
+        id: m.id,
+        user_id: extractRelationId(m.user_id) || "",
+        tenant_id: extractDirectusTenantIdString(m.tenant_id),
+        personnel_id: extractRelationId(m.personnel_id),
+        role: String(m.role || "marketer"),
+        is_owner: Boolean(m.is_owner),
+        status: m.status || "active",
+        date_created: m.date_created
+      }));
+      setTenantMembershipsData(mapped);
+      console.log(`Directus tenant_memberships synchronized (${mapped.length} records).`);
+    }
+  } catch (err) {
+    console.warn("Could not sync tenant_memberships from Directus:", err.message);
+  }
+}
+async function syncDirectusSubscriptionPlans() {
+  if (!directusUrl || !directusAdminToken) return;
+  try {
+    const res = await directusFetch("/items/subscription_plans?limit=200&sort=sort_order,id");
+    if (res && Array.isArray(res.data) && res.data.length > 0) {
+      const mapped = res.data.map((p) => mapDirectusSubscriptionPlan(p));
+      setSubscriptionPlansData(mapped);
+      console.log(`Directus subscription_plans synchronized (${mapped.length} plans).`);
+    }
+  } catch (err) {
+    console.warn("Could not sync subscription_plans from Directus:", err.message);
+  }
+}
+async function syncDirectusDiscountCodes() {
+  if (!directusUrl || !directusAdminToken) return;
+  try {
+    const res = await directusFetch("/items/discount_codes?limit=500&sort=-id");
+    if (res && Array.isArray(res.data)) {
+      const mapped = res.data.map((d) => {
+        const rawAppliesTo = String(d.applies_to || "all").trim();
+        const appliesTo = rawAppliesTo === "subscription_only" || rawAppliesTo === "setup_fee_only" ? rawAppliesTo : "all";
+        return {
+          id: d.id,
+          code: String(d.code || "").trim().toUpperCase(),
+          discount_type: d.discount_type === "fixed" ? "fixed" : "percent",
+          value: Number(d.value) || 0,
+          applies_to: appliesTo,
+          max_discount_amount: d.max_discount_amount !== null && d.max_discount_amount !== void 0 && d.max_discount_amount !== "" ? Number(d.max_discount_amount) : null,
+          usage_limit: d.usage_limit !== null && d.usage_limit !== void 0 && d.usage_limit !== "" ? Number(d.usage_limit) : null,
+          used_count: Number(d.used_count) || 0,
+          valid_from: d.valid_from || null,
+          valid_until: d.valid_until || null,
+          applicable_plan_ids: Array.isArray(d.applicable_plan_ids) ? d.applicable_plan_ids : null,
+          is_active: d.is_active !== false && d.is_active !== 0
+        };
+      });
+      setDiscountCodesData(mapped);
+      console.log(`Directus discount_codes synchronized (${mapped.length} codes).`);
+    }
+  } catch (err) {
+    console.warn("Could not sync discount_codes from Directus:", err.message);
   }
 }
 
@@ -1445,15 +2385,898 @@ function rateLimiter(req, res, next) {
   next();
 }
 
+// server/services/subscription.service.ts
+import crypto3 from "crypto";
+var GRACE_PERIOD_DAYS = 5;
+var BILLING_CYCLE_DAYS = {
+  monthly: 30,
+  quarterly: 90,
+  yearly: 365,
+  trial: 14,
+  custom: 30
+};
+function findTenantRecord(tenantId) {
+  if (!tenantId || tenantId === "all") return null;
+  return tenantsData.find((t) => matchesTenant(t.id, tenantId) || t.slug && t.slug === tenantId) || null;
+}
+function computeEffectiveSubscriptionStatus(tenant) {
+  if (!tenant) {
+    return {
+      status: "active",
+      daysRemaining: null,
+      graceDaysRemaining: 0,
+      isWriteAllowed: true,
+      isSuspended: false
+    };
+  }
+  if (tenant.subscription_status === "suspended" || tenant.status === "inactive") {
+    return {
+      status: "suspended",
+      daysRemaining: 0,
+      graceDaysRemaining: 0,
+      isWriteAllowed: false,
+      isSuspended: true,
+      reason: tenant.suspended_reason || "\u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u06CC\u0646 \u0633\u0627\u0632\u0645\u0627\u0646 \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0645\u0639\u0644\u0642 \u0634\u062F\u0647 \u0627\u0633\u062A."
+    };
+  }
+  if (!tenant.subscription_expires_at) {
+    const rawStatus = tenant.subscription_status || "active";
+    return {
+      status: rawStatus === "expired" ? "expired" : rawStatus,
+      daysRemaining: null,
+      graceDaysRemaining: 0,
+      isWriteAllowed: rawStatus !== "expired",
+      isSuspended: false
+    };
+  }
+  const expiresAtMs = new Date(tenant.subscription_expires_at).getTime();
+  if (isNaN(expiresAtMs)) {
+    return {
+      status: "active",
+      daysRemaining: null,
+      graceDaysRemaining: 0,
+      isWriteAllowed: true,
+      isSuspended: false
+    };
+  }
+  const nowMs = Date.now();
+  const diffMs = expiresAtMs - nowMs;
+  if (diffMs > 0) {
+    const daysRemaining = Math.ceil(diffMs / 864e5);
+    const status = tenant.subscription_status === "trialing" ? "trialing" : "active";
+    return {
+      status,
+      daysRemaining,
+      graceDaysRemaining: 0,
+      isWriteAllowed: true,
+      isSuspended: false
+    };
+  }
+  const elapsedMs = Math.abs(diffMs);
+  const graceWindowMs = GRACE_PERIOD_DAYS * 864e5;
+  if (elapsedMs <= graceWindowMs) {
+    const graceDaysRemaining = Math.max(1, Math.ceil((graceWindowMs - elapsedMs) / 864e5));
+    return {
+      status: "grace_period",
+      daysRemaining: 0,
+      graceDaysRemaining,
+      isWriteAllowed: true,
+      isSuspended: false,
+      reason: `\u0645\u0647\u0644\u062A \u0627\u0634\u062A\u0631\u0627\u06A9 \u0634\u0645\u0627 \u0628\u0647 \u067E\u0627\u06CC\u0627\u0646 \u0631\u0633\u06CC\u062F\u0647 \u0627\u0633\u062A \u0648 ${graceDaysRemaining} \u0631\u0648\u0632 \u0641\u0631\u0635\u062A \u062A\u0645\u062F\u06CC\u062F \u062F\u0627\u0631\u06CC\u062F.`
+    };
+  }
+  return {
+    status: "expired",
+    daysRemaining: 0,
+    graceDaysRemaining: 0,
+    isWriteAllowed: false,
+    isSuspended: false,
+    reason: "\u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A. \u062C\u0647\u062A \u0627\u062F\u0627\u0645\u0647 \u062B\u0628\u062A \u0648 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0644\u0637\u0641\u0627\u064B \u0627\u0634\u062A\u0631\u0627\u06A9 \u0631\u0627 \u062A\u0645\u062F\u06CC\u062F \u06A9\u0646\u06CC\u062F."
+  };
+}
+async function checkPersonnelQuota(tenantId) {
+  const tenant = findTenantRecord(tenantId);
+  const max = tenant?.max_personnel && Number(tenant.max_personnel) > 0 ? Number(tenant.max_personnel) : null;
+  let current = personnelData.filter(
+    (p) => p && p.status !== "inactive" && p.active !== false && matchesTenant(p.tenant_id, tenantId)
+  ).length;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const resolvedNum = resolveDirectusTenantId(tenantId);
+      const tVal = resolvedNum !== null ? resolvedNum : tenantId;
+      const res = await directusFetch(
+        `/items/personnel?filter[tenant_id][_eq]=${encodeURIComponent(String(tVal))}&filter[status][_neq]=inactive&limit=1&meta=filter_count`
+      ).catch(() => null);
+      if (res?.meta?.filter_count !== void 0) {
+        current = Number(res.meta.filter_count);
+      }
+    } catch {
+    }
+  }
+  if (max === null) {
+    return { allowed: true, current, max: null };
+  }
+  return { allowed: current < max, current, max };
+}
+async function checkCustomerQuota(tenantId) {
+  const tenant = findTenantRecord(tenantId);
+  const max = tenant?.max_customers && Number(tenant.max_customers) > 0 ? Number(tenant.max_customers) : null;
+  let current = customersData.filter((c) => c && matchesTenant(c.tenant_id, tenantId)).length;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const resolvedNum = resolveDirectusTenantId(tenantId);
+      const tVal = resolvedNum !== null ? resolvedNum : tenantId;
+      const res = await directusFetch(
+        `/items/customers?filter[tenant_id][_eq]=${encodeURIComponent(String(tVal))}&limit=1&meta=filter_count`
+      ).catch(() => null);
+      if (res?.meta?.filter_count !== void 0) {
+        current = Number(res.meta.filter_count);
+      }
+    } catch {
+    }
+  }
+  if (max === null) {
+    return { allowed: true, current, max: null };
+  }
+  return { allowed: current < max, current, max };
+}
+function checkModuleEnabled(tenantId, moduleKey) {
+  const tenant = findTenantRecord(tenantId);
+  if (!tenant) return true;
+  if (!Array.isArray(tenant.enabled_modules) || tenant.enabled_modules.length === 0) {
+    return true;
+  }
+  return tenant.enabled_modules.includes(moduleKey);
+}
+function getPlanPriceForCycle(plan, billingCycle) {
+  if (billingCycle === "trial") return 0;
+  if (billingCycle === "quarterly") {
+    return Number(plan.price_quarterly ?? Number(plan.price_monthly || 0) * 3);
+  }
+  if (billingCycle === "yearly") {
+    return Number(plan.price_yearly ?? Number(plan.price_monthly || 0) * 10);
+  }
+  return Number(plan.price_monthly || 0);
+}
+async function findPlanByIdOrCode(planIdOrCode) {
+  const key = String(planIdOrCode || "").trim();
+  if (!key) return null;
+  if (subscriptionPlansData.length === 0 && directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await syncDirectusSubscriptionPlans();
+  }
+  const localMatch = subscriptionPlansData.find(
+    (p) => String(p.id) === key || String(p.code).toLowerCase() === key.toLowerCase()
+  );
+  if (localMatch) return localMatch;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await syncDirectusSubscriptionPlans();
+    return subscriptionPlansData.find(
+      (p) => String(p.id) === key || String(p.code).toLowerCase() === key.toLowerCase()
+    ) || null;
+  }
+  return null;
+}
+function computeSetupFeeForOrder(params) {
+  const rawSetupFee = Math.max(0, Math.round(Number(params.plan.setup_fee || 0)));
+  if (params.billingCycle === "trial") {
+    return {
+      setupFeeAmount: 0,
+      rawSetupFee,
+      waivedOnYearly: false,
+      alreadyPaid: false,
+      waivedOnTrial: rawSetupFee > 0
+    };
+  }
+  const isExistingOrder = params.transactionType === "renewal" || params.transactionType === "upgrade";
+  if (isExistingOrder && params.tenant?.setup_fee_paid) {
+    return {
+      setupFeeAmount: 0,
+      rawSetupFee,
+      waivedOnYearly: false,
+      alreadyPaid: true,
+      waivedOnTrial: false
+    };
+  }
+  if (rawSetupFee > 0 && params.billingCycle === "yearly" && Boolean(params.plan.waive_setup_fee_on_yearly)) {
+    return {
+      setupFeeAmount: 0,
+      rawSetupFee,
+      waivedOnYearly: true,
+      alreadyPaid: false,
+      waivedOnTrial: false
+    };
+  }
+  return {
+    setupFeeAmount: rawSetupFee,
+    rawSetupFee,
+    waivedOnYearly: false,
+    alreadyPaid: false,
+    waivedOnTrial: false
+  };
+}
+async function validateAndCalculatePricing(params) {
+  const subscriptionAmount = Math.max(
+    0,
+    Math.round(getPlanPriceForCycle(params.plan, params.billingCycle))
+  );
+  const setupCalc = computeSetupFeeForOrder({
+    plan: params.plan,
+    billingCycle: params.billingCycle,
+    transactionType: params.transactionType || "new_tenant",
+    tenant: params.tenant || null
+  });
+  const setupFeeAmount = setupCalc.setupFeeAmount;
+  const baseAmount = subscriptionAmount + setupFeeAmount;
+  let discountAmount = 0;
+  let discountRecord = null;
+  let discountError;
+  const rawCode = String(params.discountCodeStr || "").trim();
+  if (rawCode && baseAmount > 0) {
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      await syncDirectusDiscountCodes();
+    }
+    const found = discountCodesData.find(
+      (d) => String(d.code || "").trim().toLowerCase() === rawCode.toLowerCase()
+    );
+    if (!found) {
+      discountError = "\u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0648\u0627\u0631\u062F \u0634\u062F\u0647 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.";
+    } else if (!found.is_active) {
+      discountError = "\u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A.";
+    } else {
+      const nowMs = Date.now();
+      if (found.valid_from && new Date(found.valid_from).getTime() > nowMs) {
+        discountError = "\u0632\u0645\u0627\u0646 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0647\u0646\u0648\u0632 \u0641\u0631\u0627 \u0646\u0631\u0633\u06CC\u062F\u0647 \u0627\u0633\u062A.";
+      } else if (found.valid_until && new Date(found.valid_until).getTime() < nowMs) {
+        discountError = "\u0645\u0647\u0644\u062A \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0628\u0647 \u067E\u0627\u06CC\u0627\u0646 \u0631\u0633\u06CC\u062F\u0647 \u0627\u0633\u062A.";
+      } else if (found.usage_limit !== null && found.usage_limit !== void 0 && Number(found.usage_limit) > 0 && Number(found.used_count || 0) >= Number(found.usage_limit)) {
+        discountError = "\u0633\u0642\u0641 \u062A\u0639\u062F\u0627\u062F \u062F\u0641\u0639\u0627\u062A \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u062A\u06A9\u0645\u06CC\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A.";
+      } else if (Array.isArray(found.applicable_plan_ids) && found.applicable_plan_ids.length > 0 && !found.applicable_plan_ids.some(
+        (pid) => String(pid) === String(params.plan.id) || String(pid).toLowerCase() === String(params.plan.code).toLowerCase()
+      )) {
+        discountError = "\u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0628\u0631\u0627\u06CC \u067E\u0644\u0646 \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u0642\u0627\u0628\u0644 \u0627\u0639\u0645\u0627\u0644 \u0646\u06CC\u0633\u062A.";
+      } else {
+        const appliesTo = found.applies_to || "all";
+        const eligibleAmount = appliesTo === "subscription_only" ? subscriptionAmount : appliesTo === "setup_fee_only" ? setupFeeAmount : baseAmount;
+        if (eligibleAmount <= 0) {
+          if (appliesTo === "setup_fee_only") {
+            discountError = "\u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0641\u0642\u0637 \u0631\u0648\u06CC \u0647\u0632\u06CC\u0646\u0647 \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0642\u0627\u0628\u0644 \u0627\u0639\u0645\u0627\u0644 \u0627\u0633\u062A \u0648 \u0633\u0641\u0627\u0631\u0634 \u0641\u0639\u0644\u06CC \u0641\u0627\u0642\u062F \u0647\u0632\u06CC\u0646\u0647 \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0645\u06CC\u200C\u0628\u0627\u0634\u062F.";
+          } else if (appliesTo === "subscription_only") {
+            discountError = "\u0627\u06CC\u0646 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0641\u0642\u0637 \u0631\u0648\u06CC \u0647\u0632\u06CC\u0646\u0647 \u0627\u0634\u062A\u0631\u0627\u06A9 \u0642\u0627\u0628\u0644 \u0627\u0639\u0645\u0627\u0644 \u0627\u0633\u062A.";
+          } else {
+            discountError = "\u0645\u0628\u0644\u063A \u0645\u0634\u0645\u0648\u0644 \u062A\u062E\u0641\u06CC\u0641 \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u0633\u0641\u0627\u0631\u0634 \u0635\u0641\u0631 \u0627\u0633\u062A.";
+          }
+        } else {
+          discountRecord = found;
+          if (found.discount_type === "percent") {
+            const pct = Math.min(100, Math.max(0, Number(found.value || 0)));
+            discountAmount = Math.round(eligibleAmount * pct / 100);
+            if (found.max_discount_amount !== null && found.max_discount_amount !== void 0 && Number(found.max_discount_amount) > 0) {
+              discountAmount = Math.min(discountAmount, Number(found.max_discount_amount));
+            }
+          } else {
+            discountAmount = Math.max(0, Math.round(Number(found.value || 0)));
+          }
+          discountAmount = Math.min(eligibleAmount, discountAmount);
+        }
+      }
+    }
+  }
+  const taxAmount = 0;
+  const finalAmount = Math.max(0, baseAmount - discountAmount + taxAmount);
+  return {
+    subscriptionAmount,
+    setupFeeAmount,
+    rawSetupFee: setupCalc.rawSetupFee,
+    setupFeeWaivedOnYearly: setupCalc.waivedOnYearly,
+    setupFeeAlreadyPaid: setupCalc.alreadyPaid,
+    setupFeeWaivedOnTrial: setupCalc.waivedOnTrial,
+    baseAmount,
+    discountAmount,
+    taxAmount,
+    finalAmount,
+    discountRecord,
+    discountError
+  };
+}
+var inFlightProvisionIds = /* @__PURE__ */ new Set();
+function addDaysIso(baseDate, days) {
+  return new Date(baseDate.getTime() + days * 864e5).toISOString();
+}
+async function persistTransactionPatch(txId, patch) {
+  const localIdx = paymentTransactionsData.findIndex((t) => String(t.id) === String(txId));
+  if (localIdx !== -1) {
+    paymentTransactionsData[localIdx] = {
+      ...paymentTransactionsData[localIdx],
+      ...patch
+    };
+  }
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await directusFetch(`/items/payment_transactions/${encodeURIComponent(txId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    }).catch((e) => console.warn("Directus payment_transactions patch warning:", e.message));
+  }
+}
+async function provisionPaidTransaction(transactionId) {
+  const cleanTxId = String(transactionId);
+  if (inFlightProvisionIds.has(cleanTxId)) {
+    throw new Error("\u0641\u0631\u0622\u06CC\u0646\u062F \u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u0627\u06CC\u0646 \u0633\u0641\u0627\u0631\u0634 \u0647\u0645\u200C\u0627\u06A9\u0646\u0648\u0646 \u062F\u0631 \u062D\u0627\u0644 \u0627\u062C\u0631\u0627 \u0627\u0633\u062A.");
+  }
+  inFlightProvisionIds.add(cleanTxId);
+  try {
+    let tx = null;
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      const res = await directusFetch(
+        `/items/payment_transactions/${encodeURIComponent(cleanTxId)}`
+      ).catch(() => null);
+      if (res?.data) {
+        tx = { ...res.data, id: String(res.data.id) };
+      }
+    }
+    if (!tx) {
+      tx = paymentTransactionsData.find((t) => String(t.id) === cleanTxId) || null;
+    }
+    if (!tx) {
+      throw new Error("\u062A\u0631\u0627\u06A9\u0646\u0634 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u062C\u0647\u062A \u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u06CC\u0627\u0641\u062A \u0646\u0634\u062F.");
+    }
+    if (tx.provisioning_status === "completed") {
+      const existingTenant = tx.tenant_id ? findTenantRecord(String(tx.tenant_id)) : null;
+      return {
+        alreadyProvisioned: true,
+        transaction: tx,
+        tenant: existingTenant
+      };
+    }
+    if (tx.status !== "paid") {
+      throw new Error("\u062A\u0631\u0627\u06A9\u0646\u0634 \u0647\u0646\u0648\u0632 \u062F\u0631 \u0648\u0636\u0639\u06CC\u062A \u067E\u0631\u062F\u0627\u062E\u062A\u200C\u0634\u062F\u0647 \u062A\u0627\u06CC\u06CC\u062F \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
+    }
+    await persistTransactionPatch(cleanTxId, {
+      provisioning_status: "in_progress",
+      provisioning_error: null
+    });
+    const plan = tx.plan_id ? await findPlanByIdOrCode(String(tx.plan_id)) : null;
+    if (!plan) {
+      throw new Error("\u067E\u0644\u0646 \u0627\u0634\u062A\u0631\u0627\u06A9 \u0645\u0631\u062A\u0628\u0637 \u0628\u0627 \u0627\u06CC\u0646 \u0633\u0641\u0627\u0631\u0634 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F.");
+    }
+    const cycle = tx.billing_cycle || "monthly";
+    const cycleDays = cycle === "trial" ? Math.max(1, Number(plan.trial_days || 14)) : BILLING_CYCLE_DAYS[cycle] || 30;
+    const now2 = /* @__PURE__ */ new Date();
+    const nowIso = now2.toISOString();
+    const snapshotLimits = {
+      max_personnel: plan.max_personnel ?? null,
+      max_customers: plan.max_customers ?? null,
+      max_storage_mb: plan.max_storage_mb ?? null,
+      enabled_modules: Array.isArray(plan.enabled_modules) ? plan.enabled_modules : []
+    };
+    let provisionedTenant = null;
+    let createdSubscription = null;
+    if (tx.transaction_type === "new_tenant") {
+      const payload = tx.checkout_payload && typeof tx.checkout_payload === "object" ? tx.checkout_payload : {};
+      const orgName = String(payload.company_name || payload.tenant_name || "\u0633\u0627\u0632\u0645\u0627\u0646 \u062C\u062F\u06CC\u062F").trim();
+      let orgSlug = String(payload.slug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+      if (!orgSlug) {
+        orgSlug = `org-${Date.now().toString(36)}`;
+      }
+      if (tenantsData.some((t) => t.slug && t.slug.toLowerCase() === orgSlug)) {
+        orgSlug = `${orgSlug}-${Math.floor(100 + Math.random() * 900)}`;
+      }
+      const expiresAtIso = addDaysIso(now2, cycleDays);
+      const graceEndsIso = addDaysIso(new Date(expiresAtIso), GRACE_PERIOD_DAYS);
+      const subStatus = cycle === "trial" ? "trialing" : "active";
+      let createdTenantId = crypto3.randomUUID();
+      const setupFeeSettled = cycle !== "trial";
+      const tenantCreateBody = {
+        name: orgName,
+        slug: orgSlug,
+        phone: String(payload.company_phone || tx.buyer_phone || "").trim(),
+        address: String(payload.company_address || "").trim(),
+        description: String(payload.company_description || "").trim(),
+        status: "active",
+        owner_user_id: tx.buyer_user_id || null,
+        plan_id: plan.id,
+        subscription_status: subStatus,
+        subscription_expires_at: expiresAtIso,
+        max_personnel: plan.max_personnel ?? null,
+        max_customers: plan.max_customers ?? null,
+        enabled_modules: snapshotLimits.enabled_modules,
+        trial_used: cycle === "trial",
+        setup_fee_paid: setupFeeSettled,
+        setup_fee_paid_at: setupFeeSettled ? nowIso : null
+      };
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        const tRes = await directusFetch("/items/tenants", {
+          method: "POST",
+          body: JSON.stringify(tenantCreateBody)
+        });
+        if (tRes?.data?.id !== void 0) {
+          createdTenantId = String(tRes.data.id);
+          provisionedTenant = mapDirectusTenant(tRes.data);
+        }
+      }
+      if (!provisionedTenant) {
+        provisionedTenant = mapDirectusTenant({
+          id: createdTenantId,
+          ...tenantCreateBody,
+          date_created: nowIso
+        });
+      }
+      tenantsData.push(provisionedTenant);
+      const resolvedDirectusTenantVal = resolveDirectusTenantId(createdTenantId) ?? createdTenantId;
+      const buyerPhone = String(tx.buyer_phone || payload.buyer_phone || "").trim();
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        await directusFetch("/items/tenant_settings", {
+          method: "POST",
+          body: JSON.stringify({
+            tenant_id: resolvedDirectusTenantVal,
+            sms_phones: buyerPhone,
+            enable_unit_sales_commission: false
+          })
+        }).catch(() => {
+        });
+      }
+      tenantSettingsMap.set(createdTenantId, {
+        id: `ts-${createdTenantId}`,
+        tenant_id: createdTenantId,
+        sms_phones: buyerPhone ? [buyerPhone] : [],
+        enable_unit_sales_commission: false
+      });
+      const ownerPersonnelId = crypto3.randomUUID();
+      const buyerEmail = String(tx.buyer_email || payload.buyer_email || "").trim().toLowerCase();
+      const buyerName = String(tx.buyer_name || payload.buyer_name || orgName).trim();
+      const buyerUsername = String(payload.buyer_username || "").trim() || (buyerEmail ? buyerEmail.split("@")[0] : `admin_${orgSlug}`);
+      const ownerPersonnelPayload = {
+        id: ownerPersonnelId,
+        tenant_id: resolvedDirectusTenantVal,
+        name: buyerName,
+        username: buyerUsername,
+        email: buyerEmail,
+        phone: buyerPhone,
+        role: "admin",
+        is_super_admin: false,
+        is_tenant_owner: true,
+        status: "active",
+        user_id: tx.buyer_user_id || null,
+        permissions: {
+          allowed_menus: [
+            "dashboard",
+            "customers",
+            "free_customers",
+            "reports",
+            "analytics",
+            "cold_leads",
+            "admin_reports",
+            "payroll",
+            "team",
+            "personal_portal",
+            "subscription"
+          ],
+          allowed_tenant_ids: [createdTenantId],
+          can_view_all_customers: true,
+          can_edit_customer: true,
+          can_delete_customer: true,
+          can_export_data: true,
+          can_switch_ownership: true,
+          can_extend_ownership: true,
+          can_manage_leads: true,
+          can_approve_leaves: true,
+          can_approve_advances: true,
+          can_request_bonus: true,
+          can_approve_bonuses: true,
+          can_manage_personnel: true,
+          can_manage_tenants: false,
+          report_view_scope: "all",
+          visible_report_personnel_ids: []
+        }
+      };
+      let savedPersonnelId = ownerPersonnelId;
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        const pRes = await directusFetch("/items/personnel", {
+          method: "POST",
+          body: JSON.stringify(ownerPersonnelPayload)
+        }).catch((e) => {
+          console.warn("Directus owner personnel create warning:", e.message);
+          return null;
+        });
+        if (pRes?.data?.id) {
+          savedPersonnelId = String(pRes.data.id);
+        }
+      }
+      personnelData.push({
+        ...ownerPersonnelPayload,
+        id: savedPersonnelId,
+        tenant_id: createdTenantId,
+        tenant_name: orgName,
+        allowed_tenant_ids: [createdTenantId],
+        active: true
+      });
+      const membershipPayload = {
+        user_id: tx.buyer_user_id || savedPersonnelId,
+        tenant_id: resolvedDirectusTenantVal,
+        personnel_id: savedPersonnelId,
+        role: "admin",
+        is_owner: true,
+        status: "active"
+      };
+      let membershipId = crypto3.randomUUID();
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        const mRes = await directusFetch("/items/tenant_memberships", {
+          method: "POST",
+          body: JSON.stringify(membershipPayload)
+        }).catch((e) => {
+          console.warn("Directus tenant_memberships create warning:", e.message);
+          return null;
+        });
+        if (mRes?.data?.id) membershipId = String(mRes.data.id);
+      }
+      const membershipRecord = {
+        id: membershipId,
+        user_id: String(membershipPayload.user_id),
+        tenant_id: createdTenantId,
+        personnel_id: savedPersonnelId,
+        role: "admin",
+        is_owner: true,
+        status: "active",
+        date_created: nowIso
+      };
+      tenantMembershipsData.push(membershipRecord);
+      const subPayload = {
+        tenant_id: resolvedDirectusTenantVal,
+        plan_id: plan.id,
+        billing_cycle: cycle,
+        status: subStatus,
+        starts_at: nowIso,
+        expires_at: expiresAtIso,
+        grace_ends_at: graceEndsIso,
+        snapshot_limits: snapshotLimits,
+        price_paid: Number(tx.final_amount || 0),
+        created_by: tx.buyer_user_id || savedPersonnelId
+      };
+      let subId = crypto3.randomUUID();
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        const sRes = await directusFetch("/items/subscriptions", {
+          method: "POST",
+          body: JSON.stringify(subPayload)
+        }).catch((e) => {
+          console.warn("Directus subscriptions create warning:", e.message);
+          return null;
+        });
+        if (sRes?.data?.id) subId = String(sRes.data.id);
+        await directusFetch(`/items/tenants/${encodeURIComponent(createdTenantId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ current_subscription_id: subId })
+        }).catch(() => {
+        });
+      }
+      createdSubscription = {
+        id: subId,
+        tenant_id: createdTenantId,
+        plan_id: plan.id,
+        billing_cycle: cycle,
+        status: subStatus,
+        starts_at: nowIso,
+        expires_at: expiresAtIso,
+        grace_ends_at: graceEndsIso,
+        snapshot_limits: snapshotLimits,
+        price_paid: Number(tx.final_amount || 0),
+        created_by: tx.buyer_user_id || savedPersonnelId,
+        date_created: nowIso
+      };
+      subscriptionsData.unshift(createdSubscription);
+      provisionedTenant.current_subscription_id = subId;
+      await persistTransactionPatch(cleanTxId, {
+        tenant_id: resolvedDirectusTenantVal,
+        subscription_id: subId,
+        provisioning_status: "completed",
+        provisioning_error: null
+      });
+      tx.tenant_id = createdTenantId;
+      tx.subscription_id = subId;
+      tx.provisioning_status = "completed";
+    } else {
+      const targetTenantId = String(tx.tenant_id || "");
+      const existingTenant = findTenantRecord(targetTenantId);
+      if (!existingTenant) {
+        throw new Error("\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0631\u062A\u0628\u0637 \u0628\u0627 \u0627\u06CC\u0646 \u0633\u0641\u0627\u0631\u0634 \u062A\u0645\u062F\u06CC\u062F/\u0627\u0631\u062A\u0642\u0627 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F.");
+      }
+      const currentExpMs = existingTenant.subscription_expires_at ? new Date(existingTenant.subscription_expires_at).getTime() : 0;
+      const anchorDate = tx.transaction_type === "renewal" && currentExpMs > Date.now() ? new Date(currentExpMs) : now2;
+      const newExpiresAtIso = addDaysIso(anchorDate, cycleDays);
+      const graceEndsIso = addDaysIso(new Date(newExpiresAtIso), GRACE_PERIOD_DAYS);
+      const subStatus = cycle === "trial" ? "trialing" : "active";
+      const resolvedDirectusTenantVal = resolveDirectusTenantId(existingTenant.id) ?? existingTenant.id;
+      if (tx.transaction_type === "upgrade" && existingTenant.current_subscription_id) {
+        const prevSubId = String(existingTenant.current_subscription_id);
+        const prevIdx = subscriptionsData.findIndex((s) => String(s.id) === prevSubId);
+        if (prevIdx !== -1) subscriptionsData[prevIdx].status = "upgraded";
+        if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+          await directusFetch(`/items/subscriptions/${encodeURIComponent(prevSubId)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "upgraded" })
+          }).catch(() => {
+          });
+        }
+      }
+      const subPayload = {
+        tenant_id: resolvedDirectusTenantVal,
+        plan_id: plan.id,
+        billing_cycle: cycle,
+        status: subStatus,
+        starts_at: anchorDate.toISOString(),
+        expires_at: newExpiresAtIso,
+        grace_ends_at: graceEndsIso,
+        snapshot_limits: snapshotLimits,
+        price_paid: Number(tx.final_amount || 0),
+        created_by: tx.buyer_user_id || null
+      };
+      let subId = crypto3.randomUUID();
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        const sRes = await directusFetch("/items/subscriptions", {
+          method: "POST",
+          body: JSON.stringify(subPayload)
+        }).catch(() => null);
+        if (sRes?.data?.id) subId = String(sRes.data.id);
+      }
+      createdSubscription = {
+        id: subId,
+        tenant_id: existingTenant.id,
+        plan_id: plan.id,
+        billing_cycle: cycle,
+        status: subStatus,
+        starts_at: anchorDate.toISOString(),
+        expires_at: newExpiresAtIso,
+        grace_ends_at: graceEndsIso,
+        snapshot_limits: snapshotLimits,
+        price_paid: Number(tx.final_amount || 0),
+        created_by: tx.buyer_user_id || null,
+        date_created: nowIso
+      };
+      subscriptionsData.unshift(createdSubscription);
+      const tenantPatch = {
+        status: "active",
+        plan_id: plan.id,
+        current_subscription_id: subId,
+        subscription_status: subStatus,
+        subscription_expires_at: newExpiresAtIso,
+        max_personnel: plan.max_personnel ?? null,
+        max_customers: plan.max_customers ?? null,
+        enabled_modules: snapshotLimits.enabled_modules,
+        suspended_reason: null
+      };
+      if (cycle !== "trial" && !existingTenant.setup_fee_paid) {
+        tenantPatch.setup_fee_paid = true;
+        tenantPatch.setup_fee_paid_at = nowIso;
+      }
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        await directusFetch(`/items/tenants/${encodeURIComponent(existingTenant.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(tenantPatch)
+        }).catch((e) => console.warn("Directus tenant renewal patch warning:", e.message));
+      }
+      Object.assign(existingTenant, tenantPatch);
+      provisionedTenant = existingTenant;
+      await persistTransactionPatch(cleanTxId, {
+        subscription_id: subId,
+        provisioning_status: "completed",
+        provisioning_error: null
+      });
+      tx.subscription_id = subId;
+      tx.provisioning_status = "completed";
+    }
+    if (tx.discount_code_id) {
+      const dId = String(tx.discount_code_id);
+      const dIdx = discountCodesData.findIndex((d) => String(d.id) === dId);
+      const nextCount = (dIdx !== -1 ? Number(discountCodesData[dIdx].used_count || 0) : 0) + 1;
+      if (dIdx !== -1) discountCodesData[dIdx].used_count = nextCount;
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        await directusFetch(`/items/discount_codes/${encodeURIComponent(dId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ used_count: nextCount })
+        }).catch(() => {
+        });
+      }
+    }
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      syncDirectusTenantMemberships().catch(() => {
+      });
+      ensureDirectusTenants().catch(() => {
+      });
+    }
+    return {
+      alreadyProvisioned: false,
+      transaction: tx,
+      tenant: provisionedTenant,
+      subscription: createdSubscription
+    };
+  } catch (err) {
+    await persistTransactionPatch(cleanTxId, {
+      provisioning_status: "failed",
+      provisioning_error: err?.message || "\u062E\u0637\u0627 \u062F\u0631 \u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0634\u062A\u0631\u0627\u06A9"
+    }).catch(() => {
+    });
+    throw err;
+  } finally {
+    inFlightProvisionIds.delete(cleanTxId);
+  }
+}
+async function assignManualSubscriptionBySuperAdmin(params) {
+  const tenant = findTenantRecord(params.tenantId);
+  if (!tenant) {
+    throw new Error("\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F.");
+  }
+  const now2 = /* @__PURE__ */ new Date();
+  const nowIso = now2.toISOString();
+  const plan = params.planId ? await findPlanByIdOrCode(params.planId) : null;
+  if (params.statusOverride === "suspended") {
+    const patch = {
+      subscription_status: "suspended",
+      suspended_reason: params.suspendedReason || "\u0645\u0639\u0644\u0642\u200C\u0634\u062F\u0647 \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0627\u0631\u0634\u062F \u0633\u0627\u0645\u0627\u0646\u0647"
+    };
+    if (params.setupFeePaid !== void 0) {
+      patch.setup_fee_paid = Boolean(params.setupFeePaid);
+      patch.setup_fee_paid_at = params.setupFeePaid ? tenant.setup_fee_paid_at || nowIso : null;
+    }
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      await directusFetch(`/items/tenants/${encodeURIComponent(tenant.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch)
+      }).catch(() => {
+      });
+    }
+    Object.assign(tenant, patch);
+    return { tenant };
+  }
+  const cycle = params.billingCycle || "custom";
+  const days = params.durationDays && Number(params.durationDays) > 0 ? Number(params.durationDays) : BILLING_CYCLE_DAYS[cycle] || 30;
+  const currentExpMs = tenant.subscription_expires_at ? new Date(tenant.subscription_expires_at).getTime() : 0;
+  const anchor = currentExpMs > Date.now() ? new Date(currentExpMs) : now2;
+  const expiresAtIso = addDaysIso(anchor, days);
+  const graceEndsIso = addDaysIso(new Date(expiresAtIso), GRACE_PERIOD_DAYS);
+  const effectiveStatus = params.statusOverride || (cycle === "trial" ? "trialing" : "active");
+  const resolvedMaxPersonnel = params.maxPersonnel !== void 0 ? params.maxPersonnel : plan ? plan.max_personnel ?? null : tenant.max_personnel ?? null;
+  const resolvedMaxCustomers = params.maxCustomers !== void 0 ? params.maxCustomers : plan ? plan.max_customers ?? null : tenant.max_customers ?? null;
+  const resolvedModules = params.enabledModules !== void 0 ? params.enabledModules : plan ? plan.enabled_modules || [] : tenant.enabled_modules || [];
+  const resolvedDirectusTenantVal = resolveDirectusTenantId(tenant.id) ?? tenant.id;
+  const subPayload = {
+    tenant_id: resolvedDirectusTenantVal,
+    plan_id: plan?.id || tenant.plan_id || null,
+    billing_cycle: cycle,
+    status: effectiveStatus,
+    starts_at: nowIso,
+    expires_at: expiresAtIso,
+    grace_ends_at: graceEndsIso,
+    snapshot_limits: {
+      max_personnel: resolvedMaxPersonnel,
+      max_customers: resolvedMaxCustomers,
+      enabled_modules: resolvedModules
+    },
+    price_paid: 0,
+    created_by: params.adminId || "super_admin"
+  };
+  let subId = crypto3.randomUUID();
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    const sRes = await directusFetch("/items/subscriptions", {
+      method: "POST",
+      body: JSON.stringify(subPayload)
+    }).catch(() => null);
+    if (sRes?.data?.id) subId = String(sRes.data.id);
+  }
+  const subRecord = {
+    id: subId,
+    tenant_id: tenant.id,
+    plan_id: plan?.id || tenant.plan_id || "",
+    billing_cycle: cycle,
+    status: effectiveStatus,
+    starts_at: nowIso,
+    expires_at: expiresAtIso,
+    grace_ends_at: graceEndsIso,
+    snapshot_limits: subPayload.snapshot_limits,
+    price_paid: 0,
+    created_by: params.adminId || "super_admin",
+    date_created: nowIso
+  };
+  subscriptionsData.unshift(subRecord);
+  const tenantPatch = {
+    status: "active",
+    plan_id: plan?.id || tenant.plan_id || null,
+    current_subscription_id: subId,
+    subscription_status: effectiveStatus,
+    subscription_expires_at: expiresAtIso,
+    max_personnel: resolvedMaxPersonnel,
+    max_customers: resolvedMaxCustomers,
+    enabled_modules: resolvedModules,
+    suspended_reason: null
+  };
+  if (params.setupFeePaid !== void 0) {
+    tenantPatch.setup_fee_paid = Boolean(params.setupFeePaid);
+    tenantPatch.setup_fee_paid_at = params.setupFeePaid ? tenant.setup_fee_paid_at || nowIso : null;
+  }
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await directusFetch(`/items/tenants/${encodeURIComponent(tenant.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(tenantPatch)
+    }).catch(() => {
+    });
+  }
+  Object.assign(tenant, tenantPatch);
+  return { tenant, subscription: subRecord };
+}
+
+// server/middlewares/subscriptionGuard.middleware.ts
+var EXEMPT_PREFIXES = [
+  "/health",
+  "/api/health",
+  "/bff-status",
+  "/api/bff-status",
+  "/api/auth",
+  "/auth",
+  "/api/billing",
+  "/api/tenants",
+  "/api/project-settings",
+  "/api/assets",
+  "/assets",
+  "/uploads"
+];
+var MODULE_ROUTE_RULES = [
+  { prefix: "/api/payroll", moduleKey: "payroll", label: "\u062D\u0642\u0648\u0642 \u0648 \u062F\u0633\u062A\u0645\u0632\u062F" },
+  { prefix: "/payroll", moduleKey: "payroll", label: "\u062D\u0642\u0648\u0642 \u0648 \u062F\u0633\u062A\u0645\u0632\u062F" },
+  { prefix: "/api/analytics", moduleKey: "analytics", label: "\u06AF\u0632\u0627\u0631\u0634\u0627\u062A \u0646\u0645\u0648\u062F\u0627\u0631\u06CC" },
+  { prefix: "/api/cold-leads", moduleKey: "cold_leads", label: "\u0628\u0627\u0646\u06A9 \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627" },
+  { prefix: "/api/admin-reports", moduleKey: "admin_reports", label: "\u06AF\u0632\u0627\u0631\u0634 \u0639\u0645\u0644\u06A9\u0631\u062F \u067E\u0631\u0633\u0646\u0644" }
+];
+function subscriptionGuard(req, res, next) {
+  const reqPath = req.path || "";
+  if (!reqPath.startsWith("/api/") && !reqPath.startsWith("/payroll") && !reqPath.startsWith("/customer-reports") && !reqPath.startsWith("/reports") && !reqPath.startsWith("/contacts")) {
+    return next();
+  }
+  if (EXEMPT_PREFIXES.some((prefix) => reqPath.startsWith(prefix))) {
+    return next();
+  }
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated || reqUser.isSuperAdmin) {
+    return next();
+  }
+  const tenantId = reqUser.tenantId;
+  if (!tenantId || tenantId === "all") {
+    return next();
+  }
+  const tenant = findTenantRecord(tenantId);
+  if (!tenant) {
+    return next();
+  }
+  const state = computeEffectiveSubscriptionStatus(tenant);
+  if (state.isSuspended) {
+    return res.status(403).json({
+      error: "TENANT_SUSPENDED",
+      message: state.reason || "\u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u06CC\u0646 \u0633\u0627\u0632\u0645\u0627\u0646 \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0645\u0639\u0644\u0642 \u0634\u062F\u0647 \u0627\u0633\u062A."
+    });
+  }
+  const isMutating = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
+  if (isMutating && !state.isWriteAllowed) {
+    return res.status(402).json({
+      error: "SUBSCRIPTION_EXPIRED",
+      message: state.reason || "\u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u0634\u0645\u0627 \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A \u0648 \u0633\u0627\u0645\u0627\u0646\u0647 \u062F\u0631 \u062D\u0627\u0644\u062A \u0641\u0642\u0637-\u062E\u0648\u0627\u0646\u062F\u0646\u06CC \u0642\u0631\u0627\u0631 \u062F\u0627\u0631\u062F. \u0644\u0637\u0641\u0627\u064B \u0627\u0634\u062A\u0631\u0627\u06A9 \u062E\u0648\u062F \u0631\u0627 \u062A\u0645\u062F\u06CC\u062F \u06A9\u0646\u06CC\u062F."
+    });
+  }
+  for (const rule of MODULE_ROUTE_RULES) {
+    if (reqPath.startsWith(rule.prefix) && !checkModuleEnabled(tenantId, rule.moduleKey)) {
+      return res.status(403).json({
+        error: "MODULE_NOT_IN_PLAN",
+        message: `\u0645\u0627\u0698\u0648\u0644 \xAB${rule.label}\xBB \u062F\u0631 \u067E\u0644\u0646 \u0641\u0639\u0644\u06CC \u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u0634\u0645\u0627 \u0641\u0639\u0627\u0644 \u0646\u06CC\u0633\u062A. \u062C\u0647\u062A \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0644\u0637\u0641\u0627\u064B \u067E\u0644\u0646 \u062E\u0648\u062F \u0631\u0627 \u0627\u0631\u062A\u0642\u0627 \u062F\u0647\u06CC\u062F.`
+      });
+    }
+  }
+  next();
+}
+
 // server/routes/auth.routes.ts
-import { Router as Router3 } from "express";
-import crypto6 from "crypto";
+import { Router as Router4 } from "express";
+import crypto7 from "crypto";
 import fs2 from "fs";
 import os from "os";
 import path2 from "path";
 
 // server/services/sms.service.ts
-import crypto2 from "crypto";
+import crypto4 from "crypto";
 async function getPersonnelFullName(identifier, fallback) {
   const clean = identifier ? String(identifier).trim() : "";
   const searchFallback = fallback ? String(fallback).trim() : "";
@@ -1668,6 +3491,9 @@ function resolvePatternVariables(patternCode, recipientPhone, variables = {}) {
 }
 var cachedWorkingAttemptLabel = null;
 var tenantAdminPhonesCache = /* @__PURE__ */ new Map();
+function resetSmsEndpointCache() {
+  cachedWorkingAttemptLabel = null;
+}
 var SMS_DEDUP_WINDOW_MS = 60 * 1e3;
 var MAX_RECENT_SMS_CACHE_SIZE = 2e3;
 var inFlightSmsMap = /* @__PURE__ */ new Map();
@@ -1703,7 +3529,7 @@ function buildSmsDedupKey(cleanPhone, patternCode, cleanVars) {
     pattern: patternCode.trim(),
     vars: stableEntries
   });
-  return crypto2.createHash("sha256").update(payload).digest("hex");
+  return crypto4.createHash("sha256").update(payload).digest("hex");
 }
 function invalidateTenantAdminPhonesCache(tenantId) {
   if (tenantId !== void 0 && tenantId !== null) {
@@ -1765,19 +3591,41 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
     }
   }
   const dispatchPromise = (async () => {
-    const senderLine = (overrideSender || projectSettingsData.ippanel_sender || projectSettingsData.ippanel_line_number || "90001356").trim();
-    const senderWithoutPlus = senderLine.replace(/^\+/, "");
+    const senderLine = (overrideSender || projectSettingsData.ippanel_sender || projectSettingsData.ippanel_line_number || "+983000505").trim();
+    const senderDigits = senderLine.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/\s+/g, "");
+    const senderE164 = senderDigits.startsWith("+98") ? senderDigits : senderDigits.startsWith("0098") ? "+" + senderDigits.slice(2) : senderDigits.startsWith("98") && senderDigits.length >= 7 ? "+" + senderDigits : "+98" + senderDigits.replace(/^0+/, "");
+    const senderWithoutPlus = senderE164.replace(/^\+/, "");
     const cleanPhoneE164 = cleanPhone.startsWith("0") ? "+98" + cleanPhone.substring(1) : cleanPhone.startsWith("+98") ? cleanPhone : "+98" + cleanPhone;
     const cleanPhone98 = cleanPhone.startsWith("0") ? "98" + cleanPhone.substring(1) : cleanPhone;
+    const edgePayloadE164 = {
+      sending_type: "pattern",
+      from_number: senderE164,
+      code: cleanPattern,
+      recipients: [cleanPhoneE164],
+      params: cleanVars
+    };
+    const edgePayloadRawSender = {
+      sending_type: "pattern",
+      from_number: senderLine,
+      code: cleanPattern,
+      recipients: [cleanPhoneE164],
+      params: cleanVars
+    };
+    const api2Payload = {
+      code: cleanPattern,
+      sender: senderE164,
+      recipient: cleanPhone,
+      variable: cleanVars
+    };
     const restPayload98 = {
       pattern_code: cleanPattern,
-      originator: senderLine,
+      originator: senderE164,
       recipient: cleanPhone98,
       values: cleanVars
     };
     const restPayload09 = {
       pattern_code: cleanPattern,
-      originator: senderLine,
+      originator: senderE164,
       recipient: cleanPhone,
       values: cleanVars
     };
@@ -1787,24 +3635,33 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
       recipient: cleanPhone98,
       values: cleanVars
     };
-    const api2Payload = {
-      code: cleanPattern,
-      sender: senderLine,
-      recipient: cleanPhone,
-      variable: cleanVars
-    };
-    const edgePayload = {
-      sending_type: "pattern",
-      from_number: senderLine,
-      code: cleanPattern,
-      recipients: [cleanPhoneE164],
-      params: cleanVars
-    };
     console.log(
-      `[IPPanel SMS] Sending pattern '${cleanPattern}' to ${cleanPhone} (sender: ${senderLine}) with variables:`,
+      `[IPPanel SMS] Sending pattern '${cleanPattern}' to ${cleanPhone} (sender: ${senderE164}) with variables:`,
       cleanVars
     );
     const baseAttempts = [
+      // Priority 1: IPPanel Edge API with official raw Authorization header
+      {
+        url: "https://edge.ippanel.com/v1/api/send",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: cleanApiKey
+        },
+        body: JSON.stringify(edgePayloadE164),
+        label: "edge.ippanel.com (Edge API)"
+      },
+      ...senderLine !== senderE164 ? [
+        {
+          url: "https://edge.ippanel.com/v1/api/send",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: cleanApiKey
+          },
+          body: JSON.stringify(edgePayloadRawSender),
+          label: "edge.ippanel.com (Edge API - raw sender)"
+        }
+      ] : [],
+      // Priority 2: Legacy api2 pattern endpoint fallback
       {
         url: "https://api2.ippanel.com/api/v1/sms/pattern/normal/send",
         headers: {
@@ -1814,6 +3671,7 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
         body: JSON.stringify(api2Payload),
         label: "api2.ippanel.com (apikey)"
       },
+      // Priority 3: Legacy rest pattern endpoint fallbacks
       {
         url: "https://rest.ippanel.com/v1/messages/patterns/send",
         headers: {
@@ -1822,6 +3680,15 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
         },
         body: JSON.stringify(restPayload98),
         label: "rest.ippanel.com (apikey, 989...)"
+      },
+      {
+        url: "https://edge.ippanel.com/v1/api/send",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `AccessKey ${cleanApiKey}`
+        },
+        body: JSON.stringify(edgePayloadE164),
+        label: "edge.ippanel.com (AccessKey)"
       },
       {
         url: "https://api2.ippanel.com/api/v1/sms/pattern/normal/send",
@@ -1842,24 +3709,6 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
         label: "rest.ippanel.com (apikey, 09...)"
       },
       {
-        url: "https://edge.ippanel.com/v1/api/send",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `AccessKey ${cleanApiKey}`
-        },
-        body: JSON.stringify(edgePayload),
-        label: "edge.ippanel.com (AccessKey)"
-      },
-      {
-        url: "https://edge.ippanel.com/v1/api/send",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: cleanApiKey
-        },
-        body: JSON.stringify(edgePayload),
-        label: "edge.ippanel.com (apikey)"
-      },
-      {
         url: "https://rest.ippanel.com/v1/messages/patterns/send",
         headers: {
           "Content-Type": "application/json",
@@ -1876,19 +3725,10 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
         },
         body: JSON.stringify(restPayloadAltSender),
         label: "rest.ippanel.com (alt sender)"
-      },
-      {
-        url: "https://ippanel.com/api/v1/sms/pattern/normal/send",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: cleanApiKey
-        },
-        body: JSON.stringify(api2Payload),
-        label: "ippanel.com (apikey)"
       }
     ];
     const attempts = [...baseAttempts];
-    if (cachedWorkingAttemptLabel) {
+    if (cachedWorkingAttemptLabel && !overrideApiKey && !overrideSender) {
       const cachedIdx = attempts.findIndex((a) => a.label === cachedWorkingAttemptLabel);
       if (cachedIdx > 0) {
         const [favored] = attempts.splice(cachedIdx, 1);
@@ -1898,6 +3738,7 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
     let lastError = "";
     for (const attempt of attempts) {
       const controller = new AbortController();
+      const attemptStart = Date.now();
       const timeoutTimer = setTimeout(() => controller.abort(), 12e3);
       try {
         const res = await fetch(attempt.url, {
@@ -1906,19 +3747,42 @@ async function sendIppanelSmsPattern(recipientPhone, patternCode, variables = {}
           body: attempt.body,
           signal: controller.signal
         });
+        const durationMs = Date.now() - attemptStart;
         if (res.ok) {
           const json = await res.json().catch(() => ({}));
+          const isPayloadError = json?.meta?.status === false || String(json?.status || "").toLowerCase() === "error" || typeof json?.code === "number" && json.code >= 400;
+          if (isPayloadError) {
+            const payloadErrMsg = json?.meta?.message || json?.data?.error || json?.message || json?.error || "\u062E\u0637\u0627 \u062F\u0631 \u067E\u0627\u0633\u062E \u062F\u0631\u06AF\u0627\u0647 \u067E\u06CC\u0627\u0645\u06A9";
+            console.warn(
+              `[IPPanel SMS] ${attempt.label} returned logical error (${durationMs}ms):`,
+              payloadErrMsg
+            );
+            lastError = String(payloadErrMsg);
+            if (lastError.includes("\u0627\u0639\u062A\u0628\u0627\u0631") || lastError.includes("balance") || lastError.includes("credit")) {
+              break;
+            }
+            continue;
+          }
           cachedWorkingAttemptLabel = attempt.label;
-          const msgId = String(json?.data || json?.bulk_id || json?.message_id || json?.id || "OK");
+          const rawMsgId = Array.isArray(json?.data?.message_outbox_ids) && json.data.message_outbox_ids[0] || json?.data?.bulk_id || json?.data?.message_id || (typeof json?.data === "string" || typeof json?.data === "number" ? json.data : "") || json?.bulk_id || json?.message_id || json?.id || "OK";
+          const msgId = String(rawMsgId);
           recentSentSmsMap.set(dedupKey, { timestamp: Date.now(), messageId: msgId });
-          console.log(`[IPPanel SMS] Successfully sent via ${attempt.label}:`, json);
+          console.log(
+            `[IPPanel SMS] Successfully sent via ${attempt.label} in ${durationMs}ms:`,
+            json
+          );
           return {
             success: true,
-            messageId: msgId
+            messageId: msgId,
+            endpoint: attempt.label,
+            durationMs
           };
         } else {
           const errBody = await res.text().catch(() => "");
-          console.warn(`[IPPanel SMS] ${attempt.label} failed with status ${res.status}:`, errBody);
+          console.warn(
+            `[IPPanel SMS] ${attempt.label} failed with status ${res.status} (${durationMs}ms):`,
+            errBody
+          );
           let detailedMsg = errBody;
           try {
             const parsed = JSON.parse(errBody);
@@ -2051,842 +3915,22 @@ async function sendTenantAdminsSmsPattern(tenantId, patternCode, variables = {},
 }
 
 // server/routes/personnel.routes.ts
-import { Router } from "express";
-import crypto3 from "crypto";
-var router = Router();
-function enrichPersonnel(p) {
-  if (!p) return p;
-  let tid = "default";
-  let tName = p.tenant_name || "";
-  if (p.tenant_id && typeof p.tenant_id === "object") {
-    tid = String(p.tenant_id.id || p.tenant_id.slug || "default");
-    if (!tName && p.tenant_id.name) tName = p.tenant_id.name;
-  } else if (p.tenant_id !== void 0 && p.tenant_id !== null) {
-    tid = String(p.tenant_id);
-  }
-  if (!tName) {
-    if (tid === "default" || tid === "1") tName = "\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0631\u06A9\u0632\u06CC \u0622\u0644\u0641\u0627\u062F\u0633\u06A9";
-    else tName = `\u0633\u0627\u0632\u0645\u0627\u0646 / \u0634\u0639\u0628\u0647 ${tid}`;
-  }
-  const allowed = Array.isArray(p.allowed_tenant_ids) ? p.allowed_tenant_ids.map(String) : p.permissions?.allowed_tenant_ids && Array.isArray(p.permissions.allowed_tenant_ids) ? p.permissions.allowed_tenant_ids.map(String) : [tid];
-  const formattedAvatar = formatAvatarUrl(p.avatar) || (typeof p.avatar === "string" ? p.avatar : "");
-  const statusLower = String(p.status || "").trim().toLowerCase();
-  const isInactiveStatus = statusLower === "inactive" || statusLower === "suspended" || statusLower === "disabled" || statusLower === "archived" || statusLower === "\u063A\u06CC\u0631\u0641\u0639\u0627\u0644";
-  const isActiveFlag = p.active !== false && p.active !== 0 && p.active !== "false" && p.active !== "0" && !isInactiveStatus;
-  return {
-    ...p,
-    id: String(p.id),
-    tenant_id: tid,
-    tenant_name: tName,
-    allowed_tenant_ids: allowed,
-    permissions: {
-      ...p.permissions || {},
-      allowed_tenant_ids: allowed
-    },
-    active: isActiveFlag,
-    avatar: formattedAvatar
-  };
-}
-router.get("/", async (req, res) => {
-  const tenantId = getRequestTenantId(req);
-  let userAvatarMap = {};
-  if (directusUrl && !isDirectusCircuitOpen()) {
-    try {
-      const usersRes = await directusFetch("/users?fields=id,email,avatar.*&limit=500").catch(
-        () => null
-      );
-      if (usersRes && Array.isArray(usersRes.data)) {
-        for (const u of usersRes.data) {
-          if (u.id && u.avatar) {
-            const formatted = formatAvatarUrl(u.avatar);
-            if (formatted) {
-              userAvatarMap[String(u.id)] = formatted;
-              if (u.email) userAvatarMap[u.email.toLowerCase().trim()] = formatted;
-            }
-          }
-        }
-      }
-      const resp = await directusFetch("/items/personnel?sort=id&limit=500");
-      if (resp?.data && Array.isArray(resp.data)) {
-        setPersonnelData(resp.data);
-        const mapped = await Promise.all(
-          resp.data.map(async (p) => {
-            const enriched = enrichPersonnel(p);
-            let profileImg = formatAvatarUrl(p.profile_image || enriched.profile_image);
-            let userAvatar = enriched.user_id && userAvatarMap[enriched.user_id] || enriched.email && userAvatarMap[enriched.email.toLowerCase().trim()];
-            if (!userAvatar && enriched.user_id && !String(enriched.user_id).startsWith("p-")) {
-              try {
-                const uRes = await directusFetch(`/users/${enriched.user_id}?fields=id,avatar.*`).catch(() => null);
-                if (uRes?.data?.avatar) {
-                  userAvatar = formatAvatarUrl(uRes.data.avatar);
-                }
-              } catch {
-              }
-            }
-            if (!userAvatar && enriched.email) {
-              try {
-                const em = String(enriched.email).toLowerCase().trim();
-                const uRes = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(em)}&fields=id,avatar.*&limit=1`).catch(() => null);
-                if (uRes?.data?.[0]?.avatar) {
-                  userAvatar = formatAvatarUrl(uRes.data[0].avatar);
-                }
-              } catch {
-              }
-            }
-            let avatar = profileImg || userAvatar || formatAvatarUrl(enriched.avatar) || (typeof enriched.avatar === "string" ? enriched.avatar : "");
-            return { ...enriched, profile_image: profileImg || avatar, avatar };
-          })
-        );
-        if (tenantId && tenantId !== "all") {
-          const filtered = mapped.filter(
-            (p) => p.tenant_id === tenantId || p.allowed_tenant_ids?.includes(tenantId)
-          );
-          return res.json(filtered);
-        }
-        return res.json(mapped);
-      }
-    } catch (e) {
-      console.warn("Personnel query fallback:", e.message);
-    }
-  }
-  let list = personnelData.map((p) => {
-    const enriched = enrichPersonnel(p);
-    let profileImg = formatAvatarUrl(enriched.profile_image || p.profile_image);
-    let userAvatar = enriched.user_id && userAvatarMap[enriched.user_id] || enriched.email && userAvatarMap[enriched.email.toLowerCase().trim()];
-    let avatar = profileImg || userAvatar || formatAvatarUrl(enriched.avatar) || (typeof enriched.avatar === "string" ? enriched.avatar : "");
-    return { ...enriched, profile_image: profileImg || avatar, avatar };
-  });
-  if (tenantId && tenantId !== "all") {
-    list = list.filter(
-      (p) => p.tenant_id === tenantId || p.allowed_tenant_ids?.includes(tenantId)
-    );
-  }
-  res.json(list);
-});
-router.post("/", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0627\u06CC\u062C\u0627\u062F \u0647\u0645\u06A9\u0627\u0631 \u062C\u062F\u06CC\u062F \u0627\u0633\u062A." });
-  }
-  const payload = req.body;
-  if (!payload.name) {
-    return res.status(400).json({ error: "\u0646\u0627\u0645 \u0648 \u0646\u0627\u0645 \u062E\u0627\u0646\u0648\u0627\u062F\u06AF\u06CC \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
-  }
-  const newPId = payload.id || crypto3.randomUUID();
-  const cleanEmail = payload.email ? String(payload.email).trim().toLowerCase() : "";
-  const targetTenantId = payload.tenant_id || getRequestTenantId(req) || "default";
-  const resolvedTenantNum = resolveDirectusTenantId(targetTenantId);
-  let createdUserId = null;
-  if (directusUrl && directusAdminToken && cleanEmail && payload.password) {
-    try {
-      const nameParts = String(payload.name).trim().split(" ");
-      const fname = nameParts[0] || "\u0647\u0645\u06A9\u0627\u0631";
-      const lname = nameParts.slice(1).join(" ") || "\u062C\u062F\u06CC\u062F";
-      const createdU = await directusFetch("/users", {
-        method: "POST",
-        body: JSON.stringify({
-          email: cleanEmail,
-          password: payload.password,
-          first_name: fname,
-          last_name: lname,
-          role: DIRECTUS_STAFF_ROLE_ID,
-          status: "active"
-        })
-      }).catch(() => null);
-      if (createdU?.data?.id) {
-        createdUserId = createdU.data.id;
-      }
-    } catch {
-    }
-  }
-  const allowedTenants = Array.isArray(payload.allowed_tenant_ids) ? payload.allowed_tenant_ids : [targetTenantId];
-  const newPersonnel = {
-    id: newPId,
-    tenant_id: targetTenantId,
-    allowed_tenant_ids: allowedTenants,
-    name: String(payload.name).trim(),
-    username: payload.username ? String(payload.username).trim() : cleanEmail.split("@")[0],
-    role: payload.role || "marketer",
-    email: cleanEmail,
-    phone: (payload.phone || "").trim(),
-    phones: Array.isArray(payload.phones) ? payload.phones : [],
-    emergency_contact_name: (payload.emergency_contact_name || "").trim(),
-    emergency_contact_phone: (payload.emergency_contact_phone || "").trim(),
-    emergency_contact_relation: (payload.emergency_contact_relation || "").trim(),
-    family_contacts: payload.family_contacts || null,
-    permissions: {
-      allowed_menus: payload.permissions?.allowed_menus || [
-        "dashboard",
-        "customers",
-        "reports",
-        "analytics"
-      ],
-      allowed_tenant_ids: allowedTenants,
-      can_view_all_customers: Boolean(payload.permissions?.can_view_all_customers),
-      can_edit_customer: Boolean(payload.permissions?.can_edit_customer),
-      can_delete_customer: Boolean(payload.permissions?.can_delete_customer),
-      can_export_data: Boolean(payload.permissions?.can_export_data),
-      can_switch_ownership: Boolean(payload.permissions?.can_switch_ownership),
-      can_extend_ownership: Boolean(payload.permissions?.can_extend_ownership),
-      can_manage_leads: Boolean(payload.permissions?.can_manage_leads),
-      can_approve_leaves: Boolean(payload.permissions?.can_approve_leaves),
-      can_approve_advances: Boolean(payload.permissions?.can_approve_advances),
-      can_request_bonus: Boolean(payload.permissions?.can_request_bonus),
-      can_approve_bonuses: Boolean(payload.permissions?.can_approve_bonuses),
-      can_manage_personnel: Boolean(payload.permissions?.can_manage_personnel),
-      can_manage_tenants: Boolean(payload.permissions?.can_manage_tenants),
-      report_view_scope: payload.permissions?.report_view_scope || "own_only",
-      visible_report_personnel_ids: payload.permissions?.visible_report_personnel_ids || []
-    },
-    avatar: payload.avatar || "",
-    status: payload.status || "active",
-    active: payload.status !== "inactive",
-    user_id: createdUserId || payload.user_id || null,
-    bank_card_number: (payload.bank_card_number || "").trim(),
-    iban: (payload.iban || "").trim(),
-    national_id: (payload.national_id || "").trim()
-  };
-  if (directusUrl && directusAdminToken) {
-    try {
-      const directusPayload = {
-        ...newPersonnel,
-        tenant_id: resolvedTenantNum
-      };
-      const createdP = await directusFetch("/items/personnel", {
-        method: "POST",
-        body: JSON.stringify(directusPayload)
-      });
-      if (createdP?.data) {
-        const item = enrichPersonnel({
-          ...newPersonnel,
-          ...createdP.data,
-          id: String(createdP.data.id)
-        });
-        personnelData.push(item);
-        return res.status(201).json(item);
-      }
-    } catch (e) {
-      console.warn("Personnel create error in Directus:", e.message);
-    }
-  }
-  personnelData.push(newPersonnel);
-  res.status(201).json(newPersonnel);
-});
-router.patch("/:id", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0647\u0645\u06A9\u0627\u0631 \u0627\u0633\u062A." });
-  }
-  const { id } = req.params;
-  const patch = req.body;
-  if (patch.status) {
-    patch.active = patch.status !== "inactive";
-  } else if (patch.active !== void 0) {
-    patch.status = patch.active ? "active" : "inactive";
-  }
-  const idx = personnelData.findIndex((p) => String(p.id) === String(id));
-  if (idx !== -1) {
-    personnelData[idx] = enrichPersonnel({ ...personnelData[idx], ...patch });
-  }
-  if (directusUrl && directusAdminToken) {
-    try {
-      const directusPatch = { ...patch };
-      if (patch.tenant_id) {
-        directusPatch.tenant_id = resolveDirectusTenantId(patch.tenant_id);
-      }
-      const imgVal = patch.profile_image || patch.avatar;
-      if (typeof imgVal === "string") {
-        const fileMatch = imgVal.match(/\/api\/assets\/([a-zA-Z0-9\-_]+)/);
-        if (fileMatch && fileMatch[1]) {
-          directusPatch.profile_image = fileMatch[1];
-        } else if (!imgVal.startsWith("http://") && !imgVal.startsWith("https://") && !imgVal.startsWith("/")) {
-          directusPatch.profile_image = imgVal;
-        }
-      }
-      const patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        body: JSON.stringify(directusPatch)
-      });
-      const targetUserId = patch.user_id || (idx !== -1 ? personnelData[idx]?.user_id : null);
-      if (patch.status && targetUserId) {
-        await directusFetch(`/users/${targetUserId}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: patch.status === "inactive" ? "suspended" : "active"
-          })
-        }).catch((e) => console.warn("Could not update directus_users status:", e.message));
-      }
-      if (patched?.data) {
-        const item = enrichPersonnel({
-          ...idx !== -1 ? personnelData[idx] : {},
-          ...patched.data,
-          id: String(patched.data.id)
-        });
-        if (idx !== -1) personnelData[idx] = item;
-        return res.json(item);
-      }
-    } catch (e) {
-      console.warn("Directus personnel patch error:", e.message);
-    }
-  }
-  if (idx === -1) return res.status(404).json({ error: "\u0647\u0645\u06A9\u0627\u0631 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
-  res.json(personnelData[idx]);
-});
-router.delete("/:id", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u0647\u0645\u06A9\u0627\u0631 \u0627\u0633\u062A." });
-  }
-  const { id } = req.params;
-  setPersonnelData(personnelData.filter((p) => String(p.id) !== String(id)));
-  if (directusUrl && directusAdminToken) {
-    try {
-      await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, { method: "DELETE" });
-    } catch (e) {
-      console.warn("Directus personnel delete error:", e.message);
-    }
-  }
-  res.json({ success: true });
-});
-router.post("/batch-permissions", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u062F\u0633\u062A\u0631\u0633\u06CC\u200C\u0647\u0627 \u0627\u0633\u062A." });
-  }
-  const { personnel_ids, permissions } = req.body;
-  if (!Array.isArray(personnel_ids) || personnel_ids.length === 0 || !permissions) {
-    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647\u200C\u0647\u0627\u06CC \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0648 \u0645\u0627\u062A\u0631\u06CC\u0633 \u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
-  }
-  for (const pid of personnel_ids) {
-    const idx = personnelData.findIndex((p) => String(p.id) === String(pid));
-    if (idx !== -1) {
-      personnelData[idx].permissions = {
-        ...personnelData[idx].permissions || { allowed_menus: [] },
-        ...permissions
-      };
-    }
-    if (directusUrl && directusAdminToken) {
-      try {
-        await directusFetch(`/items/personnel/${encodeURIComponent(pid)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ permissions })
-        });
-      } catch {
-      }
-    }
-  }
-  res.json({ success: true, updatedCount: personnel_ids.length });
-});
-router.post("/batch-delete", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u06AF\u0631\u0648\u0647\u06CC \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0627\u0633\u062A." });
-  }
-  const { personnel_ids } = req.body;
-  if (!Array.isArray(personnel_ids) || personnel_ids.length === 0) {
-    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647\u200C\u0647\u0627\u06CC \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
-  }
-  const idSet = new Set(personnel_ids.map(String));
-  setPersonnelData(personnelData.filter((p) => !idSet.has(String(p.id))));
-  if (directusUrl && directusAdminToken) {
-    for (const pid of personnel_ids) {
-      try {
-        await directusFetch(`/items/personnel/${encodeURIComponent(pid)}`, { method: "DELETE" });
-      } catch {
-      }
-    }
-  }
-  res.json({ success: true, deletedCount: personnel_ids.length });
-});
-router.post("/me/profile", async (req, res) => {
-  const reqUser = getRequestUser(req);
-  if (!reqUser.isAuthenticated) {
-    return res.status(401).json({
-      error: "UNAUTHORIZED",
-      message: "\u0646\u0634\u0633\u062A \u06A9\u0627\u0631\u0628\u0631\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0645\u062C\u062F\u062F\u0627\u064B \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u062F."
-    });
-  }
-  const { userId, personnelId, userEmail, userName, isAdmin } = reqUser;
-  const {
-    name,
-    phone,
-    username,
-    bank_card_number,
-    iban,
-    national_id,
-    avatar,
-    emergency_contact_name,
-    emergency_contact_phone,
-    emergency_contact_relation,
-    family_contacts,
-    phones
-  } = req.body;
-  const targetId = personnelId || userId;
-  const existing = personnelData.find(
-    (p) => p.id === targetId || userId && p.user_id === userId || userEmail && p.email?.toLowerCase() === userEmail?.toLowerCase()
-  );
-  if (!isAdmin) {
-    const hasUnauthorizedIdentityChange = name !== void 0 && String(name).trim() !== String(existing?.name || "").trim() || phone !== void 0 && String(phone).trim() !== String(existing?.phone || "").trim() || username !== void 0 && String(username).trim() !== String(existing?.username || "").trim() || national_id !== void 0 && String(national_id).trim() !== String(existing?.national_id || "").trim() || avatar !== void 0 && String(avatar || "").trim() !== String(existing?.avatar || existing?.profile_image || "").trim() || emergency_contact_name !== void 0 || emergency_contact_phone !== void 0 || emergency_contact_relation !== void 0 || family_contacts !== void 0 || phones !== void 0;
-    if (hasUnauthorizedIdentityChange) {
-      return res.status(403).json({
-        error: "FORBIDDEN",
-        message: "\u062A\u0646\u0647\u0627 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062A\u063A\u06CC\u06CC\u0631 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0648\u06CC\u062A\u06CC \u0648 \u067E\u0631\u0633\u0646\u0644\u06CC \u0645\u06CC\u200C\u0628\u0627\u0634\u062F. \u0634\u0645\u0627 \u0641\u0642\u0637 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC\u062F \u0634\u0645\u0627\u0631\u0647 \u06A9\u0627\u0631\u062A \u0628\u0627\u0646\u06A9\u06CC \u0648 \u0634\u0645\u0627\u0631\u0647 \u0634\u0628\u0627 \u0631\u0627 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u06A9\u0646\u06CC\u062F."
-      });
-    }
-  }
-  const personnelPatch = {};
-  if (isAdmin) {
-    if (name !== void 0) personnelPatch.name = String(name).trim();
-    if (phone !== void 0) personnelPatch.phone = String(phone).trim();
-    if (username !== void 0) personnelPatch.username = String(username).trim();
-    if (national_id !== void 0) personnelPatch.national_id = String(national_id).trim();
-    if (avatar !== void 0) personnelPatch.avatar = avatar;
-    if (emergency_contact_name !== void 0) personnelPatch.emergency_contact_name = String(emergency_contact_name).trim();
-    if (emergency_contact_phone !== void 0) personnelPatch.emergency_contact_phone = String(emergency_contact_phone).trim();
-    if (emergency_contact_relation !== void 0) personnelPatch.emergency_contact_relation = String(emergency_contact_relation).trim();
-    if (family_contacts !== void 0) personnelPatch.family_contacts = family_contacts;
-    if (phones !== void 0) personnelPatch.phones = phones;
-  }
-  if (bank_card_number !== void 0) personnelPatch.bank_card_number = String(bank_card_number).trim();
-  if (iban !== void 0) personnelPatch.iban = String(iban).trim();
-  let targetPersonnel = null;
-  if (directusUrl && directusAdminToken && targetId) {
-    try {
-      const directusPersonnelPatch = { ...personnelPatch };
-      if (isAdmin && avatar !== void 0) {
-        const fileId = extractFileId(avatar);
-        if (fileId) directusPersonnelPatch.avatar = fileId;
-        else if (!avatar) directusPersonnelPatch.avatar = null;
-        else delete directusPersonnelPatch.avatar;
-      }
-      const patched = await directusFetch(`/items/personnel/${encodeURIComponent(targetId)}`, {
-        method: "PATCH",
-        body: JSON.stringify(directusPersonnelPatch)
-      });
-      if (patched?.data) {
-        targetPersonnel = enrichPersonnel(patched.data);
-      }
-      if (isAdmin && userId) {
-        const fileId = extractFileId(avatar);
-        const userPatch = {};
-        if (name !== void 0) userPatch.first_name = String(name).trim();
-        if (avatar !== void 0) {
-          if (fileId) userPatch.avatar = fileId;
-          else if (!avatar) userPatch.avatar = null;
-        }
-        if (Object.keys(userPatch).length > 0) {
-          await directusFetch(`/users/${userId}`, {
-            method: "PATCH",
-            body: JSON.stringify(userPatch)
-          }).catch(() => {
-          });
-        }
-      }
-    } catch (err) {
-      console.warn("Directus personnel profile PATCH warning:", err.message);
-    }
-  }
-  const idx = personnelData.findIndex(
-    (p) => p.id === targetId || userId && p.user_id === userId || userEmail && p.email?.toLowerCase() === userEmail?.toLowerCase()
-  );
-  if (idx >= 0) {
-    personnelData[idx] = { ...personnelData[idx], ...personnelPatch };
-    if (!targetPersonnel) targetPersonnel = personnelData[idx];
-  } else {
-    const newLocal = {
-      id: targetId || "p-1",
-      name: (isAdmin ? name : void 0) || userName || "\u06A9\u0627\u0631\u0628\u0631 \u0633\u06CC\u0633\u062A\u0645",
-      email: userEmail || "",
-      phone: (isAdmin ? phone : void 0) || "",
-      role: "marketer",
-      status: "active",
-      active: true,
-      ...personnelPatch
-    };
-    personnelData.push(newLocal);
-    if (!targetPersonnel) targetPersonnel = newLocal;
-  }
-  res.json({
-    success: true,
-    personnel: targetPersonnel,
-    message: "\u0645\u0634\u062E\u0635\u0627\u062A \u067E\u0631\u0648\u0641\u0627\u06CC\u0644 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0645\u0631\u06A9\u0632\u06CC \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F."
-  });
-});
-var personnel_routes_default = router;
+import { Router as Router3 } from "express";
+import crypto6 from "crypto";
 
 // server/routes/system.routes.ts
-import { Router as Router2 } from "express";
+import { Router } from "express";
 import crypto5 from "crypto";
 import fs from "fs";
 import path from "path";
-
-// server/services/phoneNormalizer.ts
-import crypto4 from "crypto";
-function normalizePersianString(str) {
-  if (!str) return "";
-  return String(str).replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/ي/g, "\u06CC").replace(/ك/g, "\u06A9").replace(/ة/g, "\u0647").replace(/ؤ/g, "\u0648").replace(/إ|أ|آ/g, "\u0627").replace(/\s+/g, " ").trim().toLowerCase();
-}
-function normalizeContactValue(value, type) {
-  if (!value) return "";
-  let clean = value.trim();
-  const upper = clean.toUpperCase();
-  if (upper === "NULL" || upper === "UNDEFINED" || upper === "NONE" || upper === "0" || upper === "NULL,NULL" || clean.length === 0) {
-    return "";
-  }
-  const persianDigits = "\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9";
-  const arabicDigits = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669";
-  clean = clean.replace(/[۰-۹]/g, (w) => persianDigits.indexOf(w).toString());
-  clean = clean.replace(/[٠-٩]/g, (w) => arabicDigits.indexOf(w).toString());
-  clean = clean.replace(/[\s\-_()]/g, "");
-  if (type === "mobile" || type === "landline" || !type && /^[+0-9]/.test(clean)) {
-    clean = clean.replace(/^(\+98|0098)/, "0");
-    if (/^9\d{9}$/.test(clean)) {
-      clean = "0" + clean;
-    }
-  } else if (type === "telegram" || type === "instagram") {
-    clean = clean.replace(/^@+/, "").toLowerCase();
-    clean = clean.replace(/^https?:\/\/(www\.)?(t\.me|telegram\.me|instagram\.com)\//i, "");
-    clean = clean.replace(/\/$/, "");
-  } else if (type === "email" || type === "website") {
-    clean = clean.toLowerCase();
-  }
-  const cleanUpper = clean.toUpperCase();
-  if (cleanUpper === "NULL" || cleanUpper === "UNDEFINED" || cleanUpper === "NONE") return "";
-  return clean;
-}
-function cleanCustomerPayloadForDirectus(payload, id, resolvedMarketerId, resolvedMarketerName) {
-  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  let marketerId = resolvedMarketerId !== void 0 ? resolvedMarketerId : payload.assigned_marketer_id || null;
-  if (!marketerId || marketerId === "\u0647\u0645\u0647" || String(marketerId).trim() === "" || marketerId === "none") {
-    marketerId = null;
-  }
-  let nextFollowup = payload.next_followup_date || null;
-  if (!nextFollowup || String(nextFollowup).trim() === "") {
-    nextFollowup = null;
-  } else {
-    try {
-      nextFollowup = new Date(nextFollowup).toISOString();
-    } catch {
-      nextFollowup = null;
-    }
-  }
-  let deadline = payload.assignment_deadline || null;
-  if (!deadline && payload.assignment_duration_days) {
-    deadline = addDays(/* @__PURE__ */ new Date(), parseInt(payload.assignment_duration_days, 10));
-  } else if (!deadline) {
-    deadline = addDays(/* @__PURE__ */ new Date(), 7);
-  } else {
-    try {
-      deadline = new Date(deadline).toISOString();
-    } catch {
-      deadline = addDays(/* @__PURE__ */ new Date(), 7);
-    }
-  }
-  const clean = {
-    id,
-    company_name: (payload.company_name || "\u0628\u062F\u0648\u0646 \u0646\u0627\u0645").trim(),
-    business_type: (payload.business_type || "").trim(),
-    province: (payload.province || "").trim(),
-    city: (payload.city || "").trim(),
-    mobile_numbers: Array.isArray(payload.mobile_numbers) ? payload.mobile_numbers.filter(Boolean) : payload.mobile_numbers ? [payload.mobile_numbers] : [],
-    landline_numbers: Array.isArray(payload.landline_numbers) ? payload.landline_numbers.filter(Boolean) : payload.landline_numbers ? [payload.landline_numbers] : [],
-    telegram_phone: (payload.telegram_phone || "").trim(),
-    telegram_ids: Array.isArray(payload.telegram_ids) ? payload.telegram_ids.filter(Boolean) : payload.telegram_ids ? [payload.telegram_ids] : [],
-    instagram_ids: Array.isArray(payload.instagram_ids) ? payload.instagram_ids.filter(Boolean) : payload.instagram_ids ? [payload.instagram_ids] : [],
-    emails: Array.isArray(payload.emails) ? payload.emails.filter(Boolean) : payload.emails ? [payload.emails] : [],
-    websites: Array.isArray(payload.websites) ? payload.websites.filter(Boolean) : payload.websites ? [payload.websites] : [],
-    is_ecommerce: Boolean(payload.is_ecommerce),
-    manager_name: (payload.manager_name || "").trim(),
-    manager_phones: Array.isArray(payload.manager_phones) ? payload.manager_phones.filter(Boolean) : payload.manager_phones ? [payload.manager_phones] : [],
-    negotiator_name: (payload.negotiator_name || "").trim(),
-    negotiator_phones: Array.isArray(payload.negotiator_phones) ? payload.negotiator_phones.filter(Boolean) : payload.negotiator_phones ? [payload.negotiator_phones] : [],
-    interview_status: payload.interview_status || "\u0645\u0635\u0627\u062D\u0628\u0647 \u0627\u0648\u0644\u06CC\u0647 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F\u0647",
-    interview_report: (payload.interview_report || "").trim(),
-    interview_score: Number(payload.interview_score) || 5,
-    next_followup_date: nextFollowup,
-    assigned_marketer_id: marketerId,
-    assigned_marketer_name: (resolvedMarketerName || payload.assigned_marketer_name || "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647").trim(),
-    assignment_deadline: deadline,
-    assignment_duration_days: payload.assignment_duration_days ? parseInt(payload.assignment_duration_days, 10) : 7,
-    status: payload.status || "\u062A\u0645\u0627\u0633 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F\u0647",
-    is_expired: Boolean(payload.is_expired),
-    claimed_from_pool: payload.claimed_from_pool !== void 0 ? Boolean(payload.claimed_from_pool) : false,
-    claimed_from_pool_at: payload.claimed_from_pool_at || null,
-    tenant_id: resolveDirectusTenantId(payload.tenant_id) || 1,
-    date_created: payload.date_created || nowIso,
-    date_updated: nowIso
-  };
-  return clean;
-}
-function extractCustomerContacts(payload, customerId) {
-  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  const list = [];
-  const seenContacts = /* @__PURE__ */ new Set();
-  const appendContactSafe = (c, defaultType = "mobile") => {
-    if (!c || !c.value || !String(c.value).trim()) return;
-    const val = String(c.value).trim();
-    const chType = c.channel_type || defaultType;
-    const norm = normalizeContactValue(val, chType);
-    const key = `${chType}:${norm || val.toLowerCase()}`;
-    if (seenContacts.has(key)) return;
-    seenContacts.add(key);
-    const isUuid = c.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id);
-    list.push({
-      id: isUuid ? c.id : crypto4.randomUUID(),
-      customer_id: customerId,
-      channel_type: chType,
-      value: val,
-      normalized_value: norm,
-      contact_name: (c.contact_name || "").trim(),
-      contact_role: (c.contact_role || "").trim(),
-      is_primary: Boolean(c.is_primary),
-      notes: (c.notes || "").trim(),
-      date_created: c.date_created || nowIso,
-      date_updated: nowIso
-    });
-  };
-  if (Array.isArray(payload.contacts) && payload.contacts.length > 0) {
-    for (const c of payload.contacts) {
-      appendContactSafe(c, c.channel_type || "mobile");
-    }
-  } else {
-    const mobiles = Array.isArray(payload.mobile_numbers) ? payload.mobile_numbers : [];
-    mobiles.forEach((m, idx) => {
-      appendContactSafe(
-        {
-          value: String(m).trim(),
-          channel_type: "mobile",
-          contact_name: payload.manager_name || "\u0645\u062F\u06CC\u0631",
-          contact_role: idx === 0 ? "\u0645\u0648\u0628\u0627\u06CC\u0644 \u0627\u0635\u0644\u06CC" : "\u0645\u0648\u0628\u0627\u06CC\u0644 \u062F\u0648\u0645",
-          is_primary: idx === 0
-        },
-        "mobile"
-      );
-    });
-    const landlines = Array.isArray(payload.landline_numbers) ? payload.landline_numbers : [];
-    landlines.forEach((l) => {
-      appendContactSafe(
-        {
-          value: String(l).trim(),
-          channel_type: "landline",
-          contact_name: "\u062F\u0641\u062A\u0631 \u0645\u0631\u06A9\u0632\u06CC",
-          contact_role: "\u062A\u0644\u0641\u0646 \u062B\u0627\u0628\u062A",
-          is_primary: false
-        },
-        "landline"
-      );
-    });
-    const telegrams = Array.isArray(payload.telegram_ids) ? payload.telegram_ids : [];
-    telegrams.forEach((t) => {
-      appendContactSafe(
-        {
-          value: String(t).trim(),
-          channel_type: "telegram",
-          contact_name: "\u0627\u06A9\u0627\u0646\u062A \u062A\u0644\u06AF\u0631\u0627\u0645",
-          contact_role: "\u0633\u0648\u0634\u0627\u0644",
-          is_primary: false
-        },
-        "telegram"
-      );
-    });
-    const instagrams = Array.isArray(payload.instagram_ids) ? payload.instagram_ids : [];
-    instagrams.forEach((i) => {
-      appendContactSafe(
-        {
-          value: String(i).trim(),
-          channel_type: "instagram",
-          contact_name: "\u067E\u06CC\u062C \u0627\u06CC\u0646\u0633\u062A\u0627\u06AF\u0631\u0627\u0645",
-          contact_role: "\u0633\u0648\u0634\u0627\u0644",
-          is_primary: false
-        },
-        "instagram"
-      );
-    });
-    const emails = Array.isArray(payload.emails) ? payload.emails : [];
-    emails.forEach((em) => {
-      appendContactSafe(
-        {
-          value: String(em).trim(),
-          channel_type: "email",
-          contact_name: "\u067E\u0633\u062A \u0627\u0644\u06A9\u062A\u0631\u0648\u0646\u06CC\u06A9",
-          contact_role: "\u0627\u06CC\u0645\u06CC\u0644",
-          is_primary: false
-        },
-        "email"
-      );
-    });
-  }
-  if (list.length > 0 && !list.some((c) => c.is_primary)) {
-    list[0].is_primary = true;
-  }
-  return list;
-}
-function customerMatchesContactValue(cust, normalized, channelType) {
-  if (!cust || !normalized) return false;
-  const checkVal = (val, type) => {
-    if (!val) return false;
-    const norm = normalizeContactValue(String(val), type || channelType);
-    return norm !== "" && norm === normalized;
-  };
-  const mobiles = Array.isArray(cust.mobile_numbers) ? cust.mobile_numbers : [];
-  const landlines = Array.isArray(cust.landline_numbers) ? cust.landline_numbers : [];
-  const mgrPhones = Array.isArray(cust.manager_phones) ? cust.manager_phones : [];
-  const negPhones = Array.isArray(cust.negotiator_phones) ? cust.negotiator_phones : [];
-  if (mobiles.some((v) => checkVal(v, "mobile"))) return true;
-  if (landlines.some((v) => checkVal(v, "landline"))) return true;
-  if (mgrPhones.some((v) => checkVal(v, "mobile"))) return true;
-  if (negPhones.some((v) => checkVal(v, "mobile"))) return true;
-  if (cust.telegram_phone && checkVal(cust.telegram_phone, "mobile")) return true;
-  if (channelType === "telegram" || !channelType) {
-    const tids = Array.isArray(cust.telegram_ids) ? cust.telegram_ids : [];
-    if (tids.some((v) => checkVal(v, "telegram"))) return true;
-  }
-  if (channelType === "instagram" || !channelType) {
-    const iids = Array.isArray(cust.instagram_ids) ? cust.instagram_ids : [];
-    if (iids.some((v) => checkVal(v, "instagram"))) return true;
-  }
-  if (channelType === "email" || !channelType) {
-    const emails = Array.isArray(cust.emails) ? cust.emails : [];
-    if (emails.some((v) => checkVal(v, "email"))) return true;
-  }
-  if (channelType === "website" || !channelType) {
-    const webs = Array.isArray(cust.websites) ? cust.websites : [];
-    if (webs.some((v) => checkVal(v, "website"))) return true;
-  }
-  if (Array.isArray(cust.contacts)) {
-    if (cust.contacts.some((ct) => checkVal(ct?.normalized_value || ct?.value, ct?.channel_type))) {
-      return true;
-    }
-  }
-  return false;
-}
-function buildDuplicateResult(expCust, matchedContact, reportsCount = 0) {
-  const statusStr = String(expCust.status || "").trim();
-  const isContract = statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631" || statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F/\u0641\u0627\u06A9\u062A\u0648\u0631";
-  const isBlacklisted = statusStr === "\u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647";
-  const isUnassigned = !expCust.assigned_marketer_id || expCust.assigned_marketer_name === "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647";
-  const isDeadlinePassed = Boolean(
-    expCust.is_expired || expCust.assignment_deadline && Date.now() > new Date(expCust.assignment_deadline).getTime()
-  );
-  const isFreePool = !isContract && !isBlacklisted && (isDeadlinePassed || isUnassigned);
-  const conflictType = isContract ? "contract" : isFreePool ? "expired" : "active_marketer";
-  let message = "";
-  if (conflictType === "active_marketer") {
-    if (isBlacklisted) {
-      message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647 \u0645\u062A\u0639\u0644\u0642 \u0628\u0647 \u067E\u0631\u0648\u0646\u062F\u0647 \xAB${expCust.company_name}\xBB \u062F\u0631 \u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647 \u0627\u0633\u062A.`;
-    } else {
-      message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647/\u0627\u06A9\u0627\u0646\u062A \u0642\u0628\u0644\u0627\u064B \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \xAB${expCust.company_name}\xBB \u062F\u0631 \u0627\u062E\u062A\u06CC\u0627\u0631 \u0628\u0627\u0632\u0627\u0631\u06CC\u0627\u0628 \xAB${expCust.assigned_marketer_name}\xBB \u062B\u0628\u062A \u0634\u062F\u0647 \u0648 \u0645\u0647\u0644\u062A \u0648\u0627\u06AF\u0630\u0627\u0631\u06CC \u0622\u0646 \u0647\u0646\u0648\u0632 \u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.`;
-    }
-  } else if (conflictType === "contract") {
-    message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647 \u0645\u062A\u0639\u0644\u0642 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0642\u0637\u0639\u06CC \xAB${expCust.company_name}\xBB \u0628\u0627 \u0642\u0631\u0627\u0631\u062F\u0627\u062F \u0631\u0633\u0645\u06CC \u0627\u0633\u062A (\u0628\u0627\u0632\u0627\u0631\u06CC\u0627\u0628: ${expCust.assigned_marketer_name}).`;
-  } else {
-    message = `\u0627\u06CC\u0646 \u0634\u0645\u0627\u0631\u0647 \u0627\u0632 \u0642\u0628\u0644 \u062F\u0631 \u0628\u062E\u0634 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0622\u0632\u0627\u062F \u0628\u0631\u0627\u06CC \u067E\u0631\u0648\u0646\u062F\u0647 \xAB${expCust.company_name}\xBB \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F. \u0628\u0627 \u062A\u0623\u06CC\u06CC\u062F \u0627\u0646\u062A\u0642\u0627\u0644 \u0645\u0627\u0644\u06A9\u06CC\u062A\u060C \u067E\u0631\u0648\u0646\u062F\u0647 \u0628\u0647 \u0634\u0645\u0627 \u0645\u0646\u062A\u0642\u0644 \u0634\u062F\u0647 \u0648 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC \u0622\u0646 \u0646\u0645\u0627\u06CC\u0634 \u062F\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.`;
-  }
-  return {
-    isDuplicate: true,
-    conflictType,
-    isFreePool,
-    matchedContact,
-    matchedCustomer: {
-      id: expCust.id,
-      company_name: expCust.company_name,
-      manager_name: expCust.manager_name || "",
-      business_type: expCust.business_type || "",
-      province: expCust.province || "",
-      city: expCust.city || "",
-      assigned_marketer_name: expCust.assigned_marketer_name || "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647",
-      assigned_marketer_id: expCust.assigned_marketer_id || "",
-      assignment_deadline: expCust.assignment_deadline || "",
-      is_expired: isDeadlinePassed || isUnassigned,
-      status: expCust.status,
-      reports_count: reportsCount
-    },
-    message
-  };
-}
-async function asyncCheckContactDuplicate(value, channelType, currentCustomerId) {
-  if (!value || value.trim().length < 3) return null;
-  const normalized = normalizeContactValue(value, channelType);
-  if (!normalized) return null;
-  if (directusUrl && directusAdminToken) {
-    try {
-      const q = `/items/customer_contacts?filter[_or][0][normalized_value][_eq]=${encodeURIComponent(
-        normalized
-      )}&filter[_or][1][value][_eq]=${encodeURIComponent(value.trim())}&fields=*,customer_id.*`;
-      const result = await directusFetch(q);
-      if (result && Array.isArray(result.data) && result.data.length > 0) {
-        for (const item of result.data) {
-          let cust = item.customer_id;
-          const custId = cust && typeof cust === "object" ? cust.id : typeof cust === "string" ? cust : null;
-          if (currentCustomerId && custId && String(custId).toLowerCase() === String(currentCustomerId).toLowerCase()) {
-            continue;
-          }
-          if (custId) {
-            if (typeof cust !== "object" || !cust.company_name) {
-              const fetched = await directusFetch(`/items/customers/${custId}`).catch(() => null);
-              if (fetched && fetched.data) cust = fetched.data;
-            }
-            if (cust) {
-              const expCust2 = computeCustomerExpiration(cust);
-              const repCountRes = await directusFetch(
-                `/items/customer_reports?aggregate[count]=*&filter[customer_id][_eq]=${encodeURIComponent(custId)}`
-              ).catch(() => null);
-              const reportsCount2 = Number(repCountRes?.data?.[0]?.count || 0);
-              return buildDuplicateResult(expCust2, item, reportsCount2);
-            }
-          }
-        }
-      }
-      const cachedCustomers = await ensureCustomersCache().catch(() => []);
-      for (const rawCust of cachedCustomers) {
-        if (currentCustomerId && rawCust?.id && String(rawCust.id).toLowerCase() === String(currentCustomerId).toLowerCase()) {
-          continue;
-        }
-        if (customerMatchesContactValue(rawCust, normalized, channelType)) {
-          const expCust2 = computeCustomerExpiration(rawCust);
-          const repCountRes = await directusFetch(
-            `/items/customer_reports?aggregate[count]=*&filter[customer_id][_eq]=${encodeURIComponent(expCust2.id)}`
-          ).catch(() => null);
-          const reportsCount2 = Number(repCountRes?.data?.[0]?.count || 0);
-          return buildDuplicateResult(expCust2, null, reportsCount2);
-        }
-      }
-      return null;
-    } catch (e) {
-      console.warn("Database duplicate check error:", e.message);
-      return null;
-    }
-  }
-  updateExpirationFlags();
-  const matchedContact = contactsData.find((c) => {
-    if (currentCustomerId && c.customer_id === currentCustomerId) return false;
-    const cNorm = c.normalized_value || normalizeContactValue(c.value, c.channel_type);
-    return cNorm === normalized;
-  });
-  let matchedCustomer = matchedContact ? customersData.find((cust) => cust.id === matchedContact.customer_id) : void 0;
-  if (!matchedCustomer) {
-    matchedCustomer = customersData.find((cust) => {
-      if (currentCustomerId && cust.id === currentCustomerId) return false;
-      return customerMatchesContactValue(cust, normalized, channelType);
-    });
-  }
-  if (!matchedCustomer) return null;
-  const expCust = computeCustomerExpiration(matchedCustomer);
-  const reportsCount = reportsData.filter(
-    (r) => String(r.customer_id) === String(matchedCustomer.id)
-  ).length;
-  return buildDuplicateResult(expCust, matchedContact || null, reportsCount);
-}
-
-// server/routes/system.routes.ts
-var router2 = Router2();
-router2.get("/api/health", (req, res) => {
+var router = Router();
+router.get("/api/health", (req, res) => {
   res.json({ status: "ok", uptime: process.uptime(), timestamp: (/* @__PURE__ */ new Date()).toISOString() });
 });
-router2.get("/health", (req, res) => {
+router.get("/health", (req, res) => {
   res.json({ status: "ok", uptime: process.uptime(), timestamp: (/* @__PURE__ */ new Date()).toISOString() });
 });
-router2.get("/bff-status", (req, res) => {
+router.get("/bff-status", (req, res) => {
   const isOnline = Boolean(directusUrl && directusAdminToken && !isDirectusCircuitOpen());
   res.json({
     online: isOnline,
@@ -2895,7 +3939,7 @@ router2.get("/bff-status", (req, res) => {
     database: isOnline ? "Directus" : "In-Memory Store"
   });
 });
-router2.get("/api/bff-status", (req, res) => {
+router.get("/api/bff-status", (req, res) => {
   const isOnline = Boolean(directusUrl && directusAdminToken && !isDirectusCircuitOpen());
   res.json({
     online: isOnline,
@@ -2925,80 +3969,153 @@ var handleDashboardSummary = async (req, res) => {
   }
   if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
     try {
-      let tenantFilterStr = "";
-      if (tenantId && tenantId !== "all") {
-        const tenantNum = resolveDirectusTenantId(tenantId);
-        if (tenantNum && tenantNum > 1) {
-          tenantFilterStr = `&filter[tenant_id][_eq]=${tenantNum}`;
-        }
-      }
+      const tenantFilterAt0 = buildDirectusTenantFilter(tenantId, 0);
+      const tenantFilterStr = tenantFilterAt0.consumed ? tenantFilterAt0.clause : "";
       const cleanPId = personnelId ? String(personnelId).trim().toLowerCase() : "";
       const rawUid = cleanPId.replace(/^p-/, "");
       const cleanUId = userId ? String(userId).trim().toLowerCase() : "";
-      const normUserName = userName ? userName.trim() : "";
-      let marketerCustFilter = "";
-      let marketerRepFilter = "";
-      let marketerLeadFilter = "";
-      if (!canViewAll) {
-        if (cleanPId) {
-          marketerCustFilter = `&filter[_or][0][assigned_marketer_id][_eq]=${encodeURIComponent(cleanPId)}`;
-          if (rawUid && rawUid !== cleanPId) {
-            marketerCustFilter += `&filter[_or][1][assigned_marketer_id][_eq]=${encodeURIComponent(rawUid)}`;
-            marketerCustFilter += `&filter[_or][2][assigned_marketer_id][_eq]=${encodeURIComponent("p-" + rawUid)}`;
-          }
-          if (normUserName) {
-            marketerCustFilter += `&filter[_or][3][assigned_marketer_name][_icontains]=${encodeURIComponent(normUserName)}`;
-          }
-        } else if (normUserName) {
-          marketerCustFilter = `&filter[assigned_marketer_name][_icontains]=${encodeURIComponent(normUserName)}`;
-        }
-        if (normUserName) {
-          marketerRepFilter = `&filter[negotiator_name][_icontains]=${encodeURIComponent(normUserName)}`;
-        } else if (cleanPId) {
-          const matchedP = personnelData.find((p) => p.id === cleanPId || p.user_id === cleanPId);
-          if (matchedP?.name) {
-            marketerRepFilter = `&filter[negotiator_name][_icontains]=${encodeURIComponent(matchedP.name.trim())}`;
-          }
-        }
-        if (cleanPId) {
-          marketerLeadFilter = `&filter[assigned_to][_eq]=${encodeURIComponent(cleanPId)}`;
-        }
+      let resolvedUserName = userName ? userName.trim() : "";
+      if (!resolvedUserName && cleanPId) {
+        const matchedP = personnelData.find(
+          (p) => String(p.id).toLowerCase() === cleanPId || String(p.user_id || "").toLowerCase() === cleanPId
+        );
+        if (matchedP?.name) resolvedUserName = matchedP.name.trim();
       }
+      const normPersianName = resolvedUserName ? normalizePersianString(resolvedUserName) : "";
+      const contractStatusIn = "%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%20%2F%20%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%2F%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1";
+      const buildCustFilter = (extraClauses = []) => {
+        let idx = 0;
+        let out = "";
+        const tFilter = buildDirectusTenantFilter(tenantId, idx);
+        if (tFilter.consumed) {
+          out += tFilter.clause;
+          idx++;
+        }
+        if (!canViewAll) {
+          let orIdx = 0;
+          if (cleanPId) {
+            out += `&filter[_and][${idx}][_or][${orIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent(cleanPId)}`;
+            if (rawUid && rawUid !== cleanPId) {
+              out += `&filter[_and][${idx}][_or][${orIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent(rawUid)}`;
+              out += `&filter[_and][${idx}][_or][${orIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent("p-" + rawUid)}`;
+            }
+          }
+          if (cleanUId && cleanUId !== cleanPId) {
+            out += `&filter[_and][${idx}][_or][${orIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent(cleanUId)}`;
+          }
+          if (resolvedUserName) {
+            out += `&filter[_and][${idx}][_or][${orIdx++}][assigned_marketer_name][_icontains]=${encodeURIComponent(resolvedUserName)}`;
+            if (normPersianName && normPersianName !== resolvedUserName) {
+              out += `&filter[_and][${idx}][_or][${orIdx++}][assigned_marketer_name][_icontains]=${encodeURIComponent(normPersianName)}`;
+            }
+          }
+          if (orIdx > 0) idx++;
+        }
+        for (const clause of extraClauses) {
+          out += clause.replace(/__IDX__/g, String(idx++));
+        }
+        return out;
+      };
+      const buildRepFilter = (includeContractClause = false) => {
+        let idx = 0;
+        let out = "";
+        const tFilter = buildDirectusTenantFilter(tenantId, idx);
+        if (tFilter.consumed) {
+          out += tFilter.clause;
+          idx++;
+        }
+        if (!canViewAll) {
+          let orIdx = 0;
+          if (resolvedUserName) {
+            out += `&filter[_and][${idx}][_or][${orIdx++}][negotiator_name][_icontains]=${encodeURIComponent(resolvedUserName)}`;
+            if (normPersianName && normPersianName !== resolvedUserName) {
+              out += `&filter[_and][${idx}][_or][${orIdx++}][negotiator_name][_icontains]=${encodeURIComponent(normPersianName)}`;
+            }
+          } else if (cleanPId) {
+            out += `&filter[_and][${idx}][_or][${orIdx++}][customer_id][assigned_marketer_id][_eq]=${encodeURIComponent(cleanPId)}`;
+          }
+          if (orIdx > 0) idx++;
+        }
+        if (includeContractClause) {
+          out += `&filter[_and][${idx}][_or][0][negotiation_status][_in]=${contractStatusIn}&filter[_and][${idx}][_or][1][contract_amount][_gt]=0&filter[_and][${idx}][_or][2][contract_number][_nempty]=true`;
+          idx++;
+        }
+        return out;
+      };
+      const neverExpIds = getNeverExpiringPersonnelIds();
+      const excludeNeverExpClause = neverExpIds.length > 0 ? `&filter[_and][__IDX__][_or][0][assigned_marketer_id][_null]=true&filter[_and][__IDX__][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(","))}` : "";
+      const baseCustFilter = buildCustFilter();
+      const expiredCustFilter = buildCustFilter(
+        excludeNeverExpClause ? [`&filter[_and][__IDX__][is_expired][_eq]=true`, excludeNeverExpClause] : [`&filter[_and][__IDX__][is_expired][_eq]=true`]
+      );
+      const contractCustFilter = buildCustFilter([`&filter[_and][__IDX__][status][_in]=${contractStatusIn}`]);
+      const baseRepFilter = buildRepFilter(false);
+      const contractRepFilter = buildRepFilter(true);
+      let nextTenantIdx = tenantFilterAt0.consumed ? 1 : 0;
+      let freeCustFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx}][_or][1][is_expired][_eq]=true`;
+      if (neverExpIds.length > 0) {
+        freeCustFilter += `&filter[_and][${nextTenantIdx + 1}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx + 1}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(","))}`;
+      }
+      const pendingStatusFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][status][_eq]=pending`;
+      const leadFilter = `${tenantFilterStr}${!canViewAll && cleanPId ? `&filter[_and][${nextTenantIdx}][assigned_to][_eq]=${encodeURIComponent(cleanPId)}` : ""}`;
       const [
         totalCustomersRes,
         freeCustomersRes,
         expiredCustomersRes,
         contractsWonCustomersRes,
         reportsAggregateRes,
+        contractReportsAggregateRes,
         totalColdLeadsRes,
         adminReportsRes,
         pendingLeavesRes,
         pendingAdvancesRes
       ] = await Promise.all([
-        directusFetch(`/items/customers?limit=1&meta=filter_count${tenantFilterStr}${marketerCustFilter}`).catch(() => null),
-        directusFetch(`/items/customers?limit=1&meta=filter_count&filter[_or][0][assigned_marketer_id][_null]=true&filter[_or][1][is_expired][_eq]=true${tenantFilterStr}`).catch(() => null),
-        directusFetch(`/items/customers?limit=1&meta=filter_count&filter[is_expired][_eq]=true${tenantFilterStr}${marketerCustFilter}`).catch(() => null),
-        directusFetch(`/items/customers?limit=1&meta=filter_count&filter[status][_eq]=%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF${tenantFilterStr}${marketerCustFilter}`).catch(() => null),
-        directusFetch(`/items/customer_reports?aggregate[count]=*&aggregate[sum]=contract_amount&aggregate[avg]=negotiation_score${tenantFilterStr}${marketerRepFilter}`).catch(() => null),
-        directusFetch(`/items/cold_leads?limit=1&meta=filter_count${tenantFilterStr}${marketerLeadFilter}`).catch(() => null),
+        directusFetch(`/items/customers?limit=1&meta=filter_count${baseCustFilter}`).catch(() => null),
+        directusFetch(`/items/customers?limit=1&meta=filter_count${freeCustFilter}`).catch(() => null),
+        directusFetch(`/items/customers?limit=1&meta=filter_count${expiredCustFilter}`).catch(() => null),
+        directusFetch(`/items/customers?limit=1&meta=filter_count${contractCustFilter}`).catch(() => null),
+        directusFetch(`/items/customer_reports?aggregate[count]=*&aggregate[sum]=contract_amount&aggregate[avg]=negotiation_score${baseRepFilter}`).catch((e) => {
+          console.warn("[Dashboard Summary] reportsAggregateRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?aggregate[count]=*&aggregate[sum]=contract_amount${contractRepFilter}`).catch((e) => {
+          console.warn("[Dashboard Summary] contractReportsAggregateRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/cold_leads?limit=1&meta=filter_count${leadFilter}`).catch(() => null),
         directusFetch(`/items/administrative_reports?limit=1&meta=filter_count${tenantFilterStr}`).catch(() => null),
-        directusFetch(`/items/leave_requests?limit=1&meta=filter_count&filter[status][_eq]=pending${tenantFilterStr}`).catch(() => null),
-        directusFetch(`/items/advance_requests?limit=1&meta=filter_count&filter[status][_eq]=pending${tenantFilterStr}`).catch(() => null)
+        directusFetch(`/items/leave_requests?limit=1&meta=filter_count${pendingStatusFilter}`).catch(() => null),
+        directusFetch(`/items/advance_requests?limit=1&meta=filter_count${pendingStatusFilter}`).catch(() => null)
       ]);
+      const extractCount = (v) => {
+        if (v === null || v === void 0) return 0;
+        if (typeof v === "object") return Number(v["*"] ?? Object.values(v)[0] ?? 0) || 0;
+        return Number(v || 0) || 0;
+      };
       const totalCustomers = totalCustomersRes?.meta?.filter_count ?? totalCustomersRes?.meta?.total_count ?? 0;
       const freeCustomers = freeCustomersRes?.meta?.filter_count ?? 0;
-      const expiredCustomers = expiredCustomersRes?.meta?.filter_count ?? 0;
+      const isSelfNeverExpiring = !canViewAll && isMarketerNeverExpiring(personnelId || userId, userName);
+      const expiredCustomers = isSelfNeverExpiring ? 0 : expiredCustomersRes?.meta?.filter_count ?? 0;
       const contractsWon = contractsWonCustomersRes?.meta?.filter_count ?? 0;
       let totalReports = 0;
       let totalRevenue = 0;
       let avgScore = 8.5;
       if (reportsAggregateRes?.data && Array.isArray(reportsAggregateRes.data) && reportsAggregateRes.data.length > 0) {
         const repItem = reportsAggregateRes.data[0];
-        totalReports = Number(repItem.count || 0);
+        totalReports = extractCount(repItem.count);
         totalRevenue = Number(repItem.sum?.contract_amount || 0);
         const rawAvg = Number(repItem.avg?.negotiation_score);
         if (!isNaN(rawAvg) && rawAvg > 0) {
           avgScore = Math.round(rawAvg * 10) / 10;
+        }
+      }
+      let contractsReportsCount = contractsWon;
+      if (contractReportsAggregateRes?.data && Array.isArray(contractReportsAggregateRes.data) && contractReportsAggregateRes.data.length > 0) {
+        const cItem = contractReportsAggregateRes.data[0];
+        contractsReportsCount = extractCount(cItem.count);
+        const cRev = Number(cItem.sum?.contract_amount || 0);
+        if (cRev > totalRevenue) {
+          totalRevenue = cRev;
         }
       }
       const totalColdLeads = totalColdLeadsRes?.meta?.filter_count ?? totalColdLeadsRes?.meta?.total_count ?? 0;
@@ -3011,6 +4128,7 @@ var handleDashboardSummary = async (req, res) => {
       const resultPayload = {
         total_customers: totalCustomers,
         contracts_won_count: contractsWon,
+        contracts_reports_count: contractsReportsCount,
         in_negotiation_count: inNegotiationCount,
         expired_customers_count: expiredCustomers,
         free_customers_count: freeCustomers,
@@ -3030,8 +4148,36 @@ var handleDashboardSummary = async (req, res) => {
       console.warn("Dashboard summary error:", err.message);
     }
   }
+  const normMe = normalizePersianString(userName);
+  const cleanPIdLocal = personnelId ? String(personnelId).trim().toLowerCase() : "";
+  const rawPIdLocal = cleanPIdLocal.replace(/^p-/, "");
+  const cleanUIdLocal = userId ? String(userId).trim().toLowerCase() : "";
+  const scopedCustomersLocal = canViewAll ? customersData : customersData.filter((c) => {
+    const mId = String(c.assigned_marketer_id || "").trim().toLowerCase();
+    const rawMId = mId.replace(/^p-/, "");
+    if (cleanPIdLocal && (mId === cleanPIdLocal || rawPIdLocal && rawMId === rawPIdLocal)) return true;
+    if (cleanUIdLocal && (mId === cleanUIdLocal || rawMId === cleanUIdLocal)) return true;
+    const mName = normalizePersianString(c.assigned_marketer_name);
+    if (normMe && mName && (mName === normMe || mName.includes(normMe))) return true;
+    return false;
+  });
+  const scopedCustIds = new Set(scopedCustomersLocal.map((c) => String(c.id)));
+  const scopedReportsLocal = canViewAll ? reportsData : reportsData.filter((r) => {
+    const rNeg = normalizePersianString(r.negotiator_name);
+    if (normMe && rNeg && (rNeg === normMe || rNeg.includes(normMe))) return true;
+    if (!normMe && r.customer_id && scopedCustIds.has(String(r.customer_id))) return true;
+    return false;
+  });
+  const isContractReportLocal = (r) => {
+    const st = String(r.negotiation_status || "").trim();
+    return st === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || st === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631" || st === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F/\u0641\u0627\u06A9\u062A\u0648\u0631" || Boolean(r.contract_number && String(r.contract_number).trim()) || r.contract_amount && Number(r.contract_amount) > 0;
+  };
+  const contractReportsLocal = scopedReportsLocal.filter(isContractReportLocal);
+  const totalRevenueLocal = contractReportsLocal.reduce((acc, r) => acc + (Number(r.contract_amount) || 0), 0);
+  const scoredLocal = scopedReportsLocal.filter((r) => r.negotiation_score && Number(r.negotiation_score) > 0);
+  const avgScoreLocal = scoredLocal.length > 0 ? Math.round(scoredLocal.reduce((acc, r) => acc + Number(r.negotiation_score || 0), 0) / scoredLocal.length * 10) / 10 : 8.5;
   const startOfTodayMs = (/* @__PURE__ */ new Date()).setHours(0, 0, 0, 0);
-  const sortedUpcomingFollowups = customersData.filter((c) => Boolean(c.next_followup_date) && !isNaN(new Date(c.next_followup_date).getTime())).sort((a, b) => {
+  const sortedUpcomingFollowups = scopedCustomersLocal.filter((c) => Boolean(c.next_followup_date) && !isNaN(new Date(c.next_followup_date).getTime())).sort((a, b) => {
     const aTime = new Date(a.next_followup_date).getTime();
     const bTime = new Date(b.next_followup_date).getTime();
     const aUp = aTime >= startOfTodayMs;
@@ -3041,31 +4187,43 @@ var handleDashboardSummary = async (req, res) => {
     if (aUp && bUp) return aTime - bTime;
     return bTime - aTime;
   }).slice(0, 5);
-  const urgentExpiring = customersData.filter((c) => {
+  const urgentExpiring = scopedCustomersLocal.filter((c) => {
+    if (c.never_expires || isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)) {
+      return false;
+    }
     if (!c.assignment_deadline || c.is_expired || c.status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || c.status === "\u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647") return false;
     const days = Math.ceil((new Date(c.assignment_deadline).getTime() - Date.now()) / 864e5);
     return days >= 0 && days <= 3;
   }).slice(0, 5);
+  const contractsWonCustLocal = scopedCustomersLocal.filter(
+    (c) => c.status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || c.status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631"
+  ).length;
   res.json({
-    total_customers: customersData.length,
-    contracts_won_count: customersData.filter((c) => c.status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F").length,
-    in_negotiation_count: customersData.filter((c) => c.status !== "\u0642\u0631\u0627\u0631\u062F\u0627\u062F").length,
-    expired_customers_count: customersData.filter((c) => c.is_expired).length,
-    free_customers_count: customersData.filter((c) => !c.assigned_marketer_id || c.is_expired).length,
-    total_reports_count: reportsData.length,
+    total_customers: scopedCustomersLocal.length,
+    contracts_won_count: contractsWonCustLocal,
+    contracts_reports_count: contractReportsLocal.length,
+    in_negotiation_count: Math.max(0, scopedCustomersLocal.length - contractsWonCustLocal),
+    expired_customers_count: scopedCustomersLocal.filter(
+      (c) => c.is_expired && !c.never_expires && !isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)
+    ).length,
+    free_customers_count: customersData.filter(
+      (c) => !c.never_expires && !isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name) && (!c.assigned_marketer_id || c.is_expired)
+    ).length,
+    total_reports_count: scopedReportsLocal.length,
     total_cold_leads_count: 0,
     admin_reports_count: 0,
     pending_leave_count: 0,
     pending_advance_count: 0,
-    total_contract_revenue: 0,
-    avg_negotiation_score: 8.5,
+    total_contract_revenue: totalRevenueLocal,
+    avg_negotiation_score: avgScoreLocal,
     upcoming_followups: sortedUpcomingFollowups,
     urgent_expiring_customers: urgentExpiring
   });
 };
-router2.get("/api/dashboard-summary", handleDashboardSummary);
-router2.get("/api/dashboard/summary", handleDashboardSummary);
-router2.get("/api/project-settings", async (req, res) => {
+router.get("/api/dashboard-summary", handleDashboardSummary);
+router.get("/api/dashboard/summary", handleDashboardSummary);
+router.get("/api/project-settings", async (req, res) => {
+  const { isSuperAdmin } = getRequestUser(req);
   if (directusUrl && directusAdminToken) {
     try {
       const resp = await directusFetch("/items/project_settings").catch(() => null);
@@ -3078,13 +4236,30 @@ router2.get("/api/project-settings", async (req, res) => {
     } catch {
     }
   }
-  res.json(projectSettingsData);
+  const zarinpalConfigured = Boolean(
+    projectSettingsData.zarinpal_merchant && String(projectSettingsData.zarinpal_merchant).trim() || process.env.ZARINPAL_MERCHANT && String(process.env.ZARINPAL_MERCHANT).trim()
+  );
+  if (!isSuperAdmin) {
+    return res.json({
+      ...projectSettingsData,
+      ippanel_api: "",
+      zarinpal_merchant: "",
+      zarinpal_configured: zarinpalConfigured
+    });
+  }
+  res.json({
+    ...projectSettingsData,
+    zarinpal_configured: zarinpalConfigured
+  });
 });
-router2.patch("/api/project-settings", async (req, res) => {
+router.patch("/api/project-settings", async (req, res) => {
   const payload = req.body;
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "\u062A\u0646\u0647\u0627 \u0645\u062F\u06CC\u0631 \u06A9\u0644 \u0633\u06CC\u0633\u062A\u0645 \u062F\u0633\u062A\u0631\u0633\u06CC \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u067E\u0631\u0648\u0698\u0647\u200C\u0647\u0627 \u0648 \u067E\u062A\u0631\u0646\u200C\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645\u06A9 \u0631\u0627 \u062F\u0627\u0631\u062F." });
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
+    return res.status(403).json({
+      error: "FORBIDDEN",
+      message: "\u062A\u0646\u0647\u0627 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0633\u0627\u0645\u0627\u0646\u0647 \u062F\u0633\u062A\u0631\u0633\u06CC \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u06A9\u0644\u0627\u0646 \u0648 \u062F\u0631\u06AF\u0627\u0647 \u067E\u0631\u062F\u0627\u062E\u062A \u0631\u0627 \u062F\u0627\u0631\u062F."
+    });
   }
   updateProjectSettingsData(payload);
   if (directusUrl && directusAdminToken) {
@@ -3107,9 +4282,18 @@ router2.patch("/api/project-settings", async (req, res) => {
       console.warn("Directus project_settings save error:", err.message);
     }
   }
-  res.json({ success: true, settings: projectSettingsData });
+  resetSmsEndpointCache();
+  res.json({
+    success: true,
+    settings: {
+      ...projectSettingsData,
+      zarinpal_configured: Boolean(
+        projectSettingsData.zarinpal_merchant || process.env.ZARINPAL_MERCHANT
+      )
+    }
+  });
 });
-router2.post("/api/project-settings/test-sms", async (req, res) => {
+router.post("/api/project-settings/test-sms", async (req, res) => {
   const { phone, pattern_code, variables, api_key, sender } = req.body;
   if (!phone || !pattern_code) {
     return res.status(400).json({ success: false, error: "\u0634\u0645\u0627\u0631\u0647 \u062A\u0644\u0641\u0646 \u0648 \u06A9\u062F \u067E\u062A\u0631\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0647\u0633\u062A\u0646\u062F." });
@@ -3118,13 +4302,24 @@ router2.post("/api/project-settings/test-sms", async (req, res) => {
     skipDedup: true
   });
   if (result.success) {
-    return res.json({ success: true, messageId: result.messageId });
+    return res.json({
+      success: true,
+      messageId: result.messageId,
+      endpoint: result.endpoint,
+      durationMs: result.durationMs
+    });
   } else {
     return res.status(400).json({ success: false, error: result.error });
   }
 });
 var handleGetTenantSettings = async (req, res) => {
-  const rawTenantId = typeof req.query.tenant_id === "string" && req.query.tenant_id.trim() || getRequestTenantId(req) || "default";
+  const reqUser = getRequestUser(req);
+  const requestedRaw = typeof req.query.tenant_id === "string" && req.query.tenant_id.trim() || reqUser.tenantId || getRequestTenantId(req) || "default";
+  let rawTenantId = requestedRaw;
+  if (reqUser.isAuthenticated && !reqUser.isSuperAdmin) {
+    const matchedAllowed = reqUser.allowedTenantIds.find((aid) => matchesTenant(aid, requestedRaw));
+    rawTenantId = matchedAllowed || reqUser.tenantId;
+  }
   const resolvedNum = rawTenantId !== "all" ? resolveDirectusTenantId(rawTenantId) : null;
   const targetKey = resolvedNum ? String(resolvedNum) : rawTenantId;
   const allItems = [];
@@ -3137,26 +4332,33 @@ var handleGetTenantSettings = async (req, res) => {
           const tId = extractDirectusTenantIdString(item?.tenant_id);
           if (!tId) continue;
           const phones = parseSmsPhones(item?.sms_phones);
+          const enableUnit = Boolean(item?.enable_unit_sales_commission);
           const entry = {
             id: item.id !== void 0 ? String(item.id) : `ts-${tId}`,
             tenant_id: tId,
-            sms_phones: phones
+            sms_phones: phones,
+            enable_unit_sales_commission: enableUnit
           };
           tenantSettingsMap.set(tId, entry);
           allItems.push({
             id: item.id,
             tenant_id: tId,
-            sms_phones: phones
+            sms_phones: phones,
+            enable_unit_sales_commission: enableUnit
           });
         }
-        const matched = allItems.find(
+        const visibleItems = reqUser.isSuperAdmin ? allItems : allItems.filter(
+          (it) => reqUser.allowedTenantIds.some((aid) => matchesTenant(it.tenant_id, aid))
+        );
+        const matched = visibleItems.find(
           (it) => it.tenant_id === targetKey || it.tenant_id === rawTenantId || resolvedNum !== null && it.tenant_id === String(resolvedNum)
         );
         return res.json({
           id: matched?.id ?? null,
           tenant_id: targetKey,
           sms_phones: matched ? matched.sms_phones : [],
-          items: allItems
+          enable_unit_sales_commission: matched ? matched.enable_unit_sales_commission : false,
+          items: visibleItems
         });
       }
     } catch (err) {
@@ -3164,10 +4366,14 @@ var handleGetTenantSettings = async (req, res) => {
     }
   }
   for (const [, v] of tenantSettingsMap.entries()) {
+    if (!reqUser.isSuperAdmin && !reqUser.allowedTenantIds.some((aid) => matchesTenant(String(v.tenant_id), aid))) {
+      continue;
+    }
     allItems.push({
       id: v.id ?? `ts-${v.tenant_id}`,
       tenant_id: String(v.tenant_id),
-      sms_phones: parseSmsPhones(v.sms_phones)
+      sms_phones: parseSmsPhones(v.sms_phones),
+      enable_unit_sales_commission: Boolean(v.enable_unit_sales_commission)
     });
   }
   const localMatched = tenantSettingsMap.get(targetKey) || tenantSettingsMap.get(rawTenantId) || (resolvedNum !== null ? tenantSettingsMap.get(String(resolvedNum)) : void 0);
@@ -3175,31 +4381,41 @@ var handleGetTenantSettings = async (req, res) => {
     id: localMatched?.id ?? null,
     tenant_id: targetKey,
     sms_phones: localMatched ? parseSmsPhones(localMatched.sms_phones) : [],
+    enable_unit_sales_commission: Boolean(localMatched?.enable_unit_sales_commission),
     items: allItems
   });
 };
-router2.get("/api/tenant-settings", handleGetTenantSettings);
-router2.get("/tenant-settings", handleGetTenantSettings);
+router.get("/api/tenant-settings", handleGetTenantSettings);
+router.get("/tenant-settings", handleGetTenantSettings);
 var handleSaveTenantSettings = async (req, res) => {
-  const { isAuthenticated, isAdmin, userRole } = getRequestUser(req);
-  if (!isAuthenticated || !isAdmin && userRole !== "admin") {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated || !reqUser.isAdmin && reqUser.userRole !== "admin") {
     return res.status(403).json({
       error: "FORBIDDEN",
-      message: "\u062A\u0646\u0647\u0627 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645\u06A9 \u0627\u0637\u0644\u0627\u0639\u200C\u0631\u0633\u0627\u0646\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A."
+      message: "\u062A\u0646\u0647\u0627 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A."
     });
   }
-  const rawTenantId = (req.body?.tenant_id !== void 0 && req.body?.tenant_id !== null ? String(req.body.tenant_id).trim() : "") || (typeof req.query.tenant_id === "string" ? req.query.tenant_id.trim() : "") || getRequestTenantId(req);
+  const rawTenantId = (req.body?.tenant_id !== void 0 && req.body?.tenant_id !== null ? String(req.body.tenant_id).trim() : "") || (typeof req.query.tenant_id === "string" ? req.query.tenant_id.trim() : "") || reqUser.tenantId;
   if (!rawTenantId || rawTenantId === "all") {
     return res.status(400).json({
       error: "INVALID_TENANT",
-      message: "\u0644\u0637\u0641\u0627\u064B \u06CC\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0634\u062E\u0635 \u0631\u0627 \u0628\u0631\u0627\u06CC \u0630\u062E\u06CC\u0631\u0647 \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F."
+      message: "\u0644\u0637\u0641\u0627\u064B \u06CC\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0634\u062E\u0635 \u0631\u0627 \u0628\u0631\u0627\u06CC \u0630\u062E\u06CC\u0631\u0647 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F."
+    });
+  }
+  if (!reqUser.isSuperAdmin && !reqUser.allowedTenantIds.some((aid) => matchesTenant(aid, rawTenantId))) {
+    return res.status(403).json({
+      error: "FORBIDDEN_TENANT",
+      message: "\u0634\u0645\u0627 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0646\u06CC\u0633\u062A\u06CC\u062F."
     });
   }
   const resolvedNum = resolveDirectusTenantId(rawTenantId);
   const effectiveTenantId = resolvedNum ? String(resolvedNum) : rawTenantId;
-  const phonesArr = parseSmsPhones(req.body?.sms_phones);
-  const phonesStr = phonesArr.join(", ");
-  let savedId = `ts-${effectiveTenantId}`;
+  const hasSmsField = req.body?.sms_phones !== void 0;
+  const hasUnitSalesField = req.body?.enable_unit_sales_commission !== void 0;
+  const existingLocal = tenantSettingsMap.get(effectiveTenantId) || tenantSettingsMap.get(rawTenantId) || void 0;
+  let phonesArr = hasSmsField ? parseSmsPhones(req.body.sms_phones) : parseSmsPhones(existingLocal?.sms_phones);
+  let enableUnitSales = hasUnitSalesField ? Boolean(req.body.enable_unit_sales_commission) : Boolean(existingLocal?.enable_unit_sales_commission);
+  let savedId = existingLocal?.id ?? `ts-${effectiveTenantId}`;
   if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
     try {
       const targetFilterId = resolvedNum || rawTenantId;
@@ -3208,9 +4424,18 @@ var handleSaveTenantSettings = async (req, res) => {
       ).catch(() => null);
       const existingItem = existingRes?.data && Array.isArray(existingRes.data) && existingRes.data.length > 0 ? existingRes.data[0] : null;
       if (existingItem?.id) {
+        if (!hasSmsField) {
+          phonesArr = parseSmsPhones(existingItem.sms_phones);
+        }
+        if (!hasUnitSalesField) {
+          enableUnitSales = Boolean(existingItem.enable_unit_sales_commission);
+        }
+        const patchBody = {};
+        if (hasSmsField) patchBody.sms_phones = phonesArr.join(", ");
+        if (hasUnitSalesField) patchBody.enable_unit_sales_commission = enableUnitSales;
         const patched = await directusFetch(`/items/tenant_settings/${existingItem.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ sms_phones: phonesStr })
+          body: JSON.stringify(patchBody)
         });
         savedId = patched?.data?.id ?? existingItem.id;
       } else {
@@ -3218,7 +4443,8 @@ var handleSaveTenantSettings = async (req, res) => {
           method: "POST",
           body: JSON.stringify({
             tenant_id: resolvedNum || rawTenantId,
-            sms_phones: phonesStr
+            sms_phones: phonesArr.join(", "),
+            enable_unit_sales_commission: enableUnitSales
           })
         });
         if (created?.data?.id) {
@@ -3229,14 +4455,15 @@ var handleSaveTenantSettings = async (req, res) => {
       console.warn("Directus tenant_settings save error:", err.message);
       return res.status(500).json({
         error: "DIRECTUS_ERROR",
-        message: "\u062E\u0637\u0627 \u062F\u0631 \u0630\u062E\u06CC\u0631\u0647 \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647: " + err.message
+        message: "\u062E\u0637\u0627 \u062F\u0631 \u0630\u062E\u06CC\u0631\u0647 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647: " + err.message
       });
     }
   }
   tenantSettingsMap.set(effectiveTenantId, {
     id: String(savedId),
     tenant_id: effectiveTenantId,
-    sms_phones: phonesArr
+    sms_phones: phonesArr,
+    enable_unit_sales_commission: enableUnitSales
   });
   invalidateTenantAdminPhonesCache(effectiveTenantId);
   invalidateTenantAdminPhonesCache(rawTenantId);
@@ -3244,14 +4471,15 @@ var handleSaveTenantSettings = async (req, res) => {
     success: true,
     id: savedId,
     tenant_id: effectiveTenantId,
-    sms_phones: phonesArr
+    sms_phones: phonesArr,
+    enable_unit_sales_commission: enableUnitSales
   });
 };
-router2.patch("/api/tenant-settings", handleSaveTenantSettings);
-router2.post("/api/tenant-settings", handleSaveTenantSettings);
-router2.patch("/tenant-settings", handleSaveTenantSettings);
-router2.post("/tenant-settings", handleSaveTenantSettings);
-router2.post("/api/auth/update-profile", async (req, res) => {
+router.patch("/api/tenant-settings", handleSaveTenantSettings);
+router.post("/api/tenant-settings", handleSaveTenantSettings);
+router.patch("/tenant-settings", handleSaveTenantSettings);
+router.post("/tenant-settings", handleSaveTenantSettings);
+router.post("/api/auth/update-profile", async (req, res) => {
   const {
     name,
     username,
@@ -3436,6 +4664,70 @@ router2.post("/api/auth/update-profile", async (req, res) => {
   res.json({ success: true, personnel: targetPersonnel, message: "\u0645\u0634\u062E\u0635\u0627\u062A \u067E\u0631\u0648\u0641\u0627\u06CC\u0644 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0645\u0631\u06A9\u0632\u06CC \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F." });
 });
 var localAvatarCacheMap = /* @__PURE__ */ new Map();
+var inFlightAssetFetches = /* @__PURE__ */ new Map();
+var AVATAR_UPLOADS_DIR = path.resolve(process.cwd(), "public/uploads/avatars");
+function isImmutableAssetKey(key) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key) || /^avatar-[a-zA-Z0-9_-]+$/.test(key);
+}
+function getSafeDiskCachePaths(cacheKey) {
+  const hash = crypto5.createHash("sha256").update(cacheKey).digest("hex").slice(0, 32);
+  const binPath = path.resolve(AVATAR_UPLOADS_DIR, `cache-${hash}.bin`);
+  const metaPath = path.resolve(AVATAR_UPLOADS_DIR, `cache-${hash}.json`);
+  const baseWithSep = AVATAR_UPLOADS_DIR + path.sep;
+  if (!binPath.startsWith(baseWithSep) || !metaPath.startsWith(baseWithSep)) {
+    return null;
+  }
+  return { binPath, metaPath };
+}
+function readAvatarFromDisk(cacheKey) {
+  try {
+    if (/^avatar-[a-zA-Z0-9_-]+$/.test(cacheKey)) {
+      const uploadedPath = path.resolve(AVATAR_UPLOADS_DIR, `${cacheKey}.webp`);
+      if (uploadedPath.startsWith(AVATAR_UPLOADS_DIR + path.sep) && fs.existsSync(uploadedPath)) {
+        return { buffer: fs.readFileSync(uploadedPath), contentType: "image/webp" };
+      }
+    }
+    const paths = getSafeDiskCachePaths(cacheKey);
+    if (paths && fs.existsSync(paths.binPath)) {
+      let contentType = "image/jpeg";
+      if (fs.existsSync(paths.metaPath)) {
+        try {
+          const meta = JSON.parse(fs.readFileSync(paths.metaPath, "utf8"));
+          if (meta?.contentType && typeof meta.contentType === "string") {
+            contentType = meta.contentType;
+          }
+        } catch {
+        }
+      }
+      return { buffer: fs.readFileSync(paths.binPath), contentType };
+    }
+  } catch {
+  }
+  return null;
+}
+function writeAvatarToDisk(cacheKey, item) {
+  try {
+    if (!fs.existsSync(AVATAR_UPLOADS_DIR)) {
+      fs.mkdirSync(AVATAR_UPLOADS_DIR, { recursive: true });
+    }
+    const paths = getSafeDiskCachePaths(cacheKey);
+    if (!paths) return;
+    fs.writeFileSync(paths.binPath, item.buffer);
+    fs.writeFileSync(paths.metaPath, JSON.stringify({ contentType: item.contentType }), "utf8");
+  } catch {
+  }
+}
+function sendCachedAvatarResponse(req, res, cacheKey, item) {
+  const etag = `"av-${crypto5.createHash("sha1").update(item.buffer).digest("hex").slice(0, 16)}"`;
+  const cacheControl = isImmutableAssetKey(cacheKey) ? "public, max-age=31536000, immutable" : "public, max-age=86400, stale-while-revalidate=604800";
+  res.setHeader("ETag", etag);
+  res.setHeader("Cache-Control", cacheControl);
+  if (req.headers["if-none-match"] === etag) {
+    return res.status(304).end();
+  }
+  res.setHeader("Content-Type", item.contentType || "image/jpeg");
+  return res.send(item.buffer);
+}
 var handleAssetProxy = async (req, res, next) => {
   const { id } = req.params;
   if (!id) {
@@ -3446,109 +4738,147 @@ var handleAssetProxy = async (req, res, next) => {
     return res.status(404).send("Not static asset");
   }
   const cleanId = id.replace(/\.[a-zA-Z0-9]+$/, "").replace(/^["']+|["']+$/g, "").trim();
-  const cached = localAvatarCacheMap.get(cleanId) || localAvatarCacheMap.get(id);
-  if (cached) {
-    res.setHeader("Content-Type", cached.contentType || "image/jpeg");
-    res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
-    return res.send(cached.buffer);
+  if (!cleanId || cleanId.includes("..") || cleanId.includes("/") || cleanId.includes("\\")) {
+    return res.status(400).send("Invalid asset ID");
   }
-  const activeDirectusUrl = (directusUrl || process.env.DIRECTUS_URL || "https://api.alphadesk.ir").replace(/\/$/, "");
-  const serverAdminToken = directusAdminToken || process.env.DIRECTUS_ADMIN_TOKEN || latestAccessToken || "";
-  const headers = {
-    "User-Agent": "AlphaDesk-CRM/1.0",
-    "Accept": "image/*"
-  };
-  if (serverAdminToken) {
-    headers["Authorization"] = `Bearer ${serverAdminToken}`;
+  const memCached = localAvatarCacheMap.get(cleanId) || localAvatarCacheMap.get(id);
+  if (memCached) {
+    return sendCachedAvatarResponse(req, res, cleanId, memCached);
   }
-  const tryFetchDirectusAsset = async (targetFileId) => {
-    if (!activeDirectusUrl || !targetFileId) return false;
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4e3);
-      const directusAssetUrl = `${activeDirectusUrl}/assets/${encodeURIComponent(targetFileId)}`;
-      let assetRes = await fetch(directusAssetUrl, {
-        headers,
-        signal: controller.signal
-      }).catch(() => null);
-      clearTimeout(timeoutId);
-      if (!assetRes || !assetRes.ok) {
-        const dlUrl = `${activeDirectusUrl}/files/${encodeURIComponent(targetFileId)}/download`;
-        assetRes = await fetch(dlUrl, { headers }).catch(() => null);
+  const diskCached = readAvatarFromDisk(cleanId) || (id !== cleanId ? readAvatarFromDisk(id) : null);
+  if (diskCached) {
+    localAvatarCacheMap.set(cleanId, diskCached);
+    if (id !== cleanId) localAvatarCacheMap.set(id, diskCached);
+    return sendCachedAvatarResponse(req, res, cleanId, diskCached);
+  }
+  let fetchPromise = inFlightAssetFetches.get(cleanId);
+  if (!fetchPromise) {
+    fetchPromise = (async () => {
+      const activeDirectusUrl = (directusUrl || process.env.DIRECTUS_URL || "https://api.alphadesk.ir").replace(/\/$/, "");
+      const serverAdminToken = directusAdminToken || process.env.DIRECTUS_ADMIN_TOKEN || latestAccessToken || "";
+      const headers = {
+        "User-Agent": "AlphaDesk-CRM/1.0",
+        "Accept": "image/webp,image/avif,image/*,*/*;q=0.8"
+      };
+      if (serverAdminToken) {
+        headers["Authorization"] = `Bearer ${serverAdminToken}`;
       }
-      if (assetRes && assetRes.ok) {
-        const contentType = assetRes.headers.get("content-type") || "image/jpeg";
-        const buffer2 = Buffer.from(await assetRes.arrayBuffer());
-        localAvatarCacheMap.set(cleanId, { buffer: buffer2, contentType });
-        localAvatarCacheMap.set(id, { buffer: buffer2, contentType });
-        localAvatarCacheMap.set(targetFileId, { buffer: buffer2, contentType });
-        res.setHeader("Content-Type", contentType);
-        res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
-        res.send(buffer2);
-        return true;
-      }
-    } catch (err) {
-      console.warn(`[Asset Proxy] Error fetching Directus asset ${targetFileId}:`, err.message);
-    }
-    return false;
-  };
-  const isDirectSuccess = await tryFetchDirectusAsset(cleanId);
-  if (isDirectSuccess) return;
-  try {
-    let directusFileId = null;
-    if (!cleanId.startsWith("p-")) {
-      const userRes = await directusFetch(`/users/${encodeURIComponent(cleanId)}?fields=id,avatar.*`).catch(() => null);
-      if (userRes?.data?.avatar) {
-        const av = userRes.data.avatar;
-        directusFileId = typeof av === "object" && av !== null ? av.id || av.filename_disk || av.fileId : String(av);
-      }
-    }
-    if (!directusFileId) {
-      const pMatch2 = personnelData.find(
-        (p) => String(p.id) === cleanId || String(p.user_id) === cleanId || p.email?.toLowerCase() === cleanId.toLowerCase()
-      );
-      if (pMatch2?.profile_image) {
-        const fileIdFromProfile = extractFileId(pMatch2.profile_image);
-        if (fileIdFromProfile) {
-          directusFileId = fileIdFromProfile;
+      const fetchDirectusImage = async (targetFileId) => {
+        if (!activeDirectusUrl || !targetFileId) return null;
+        const resolvedMem = localAvatarCacheMap.get(targetFileId);
+        if (resolvedMem) return resolvedMem;
+        const resolvedDisk = readAvatarFromDisk(targetFileId);
+        if (resolvedDisk) {
+          localAvatarCacheMap.set(targetFileId, resolvedDisk);
+          return resolvedDisk;
         }
-      }
-      const targetUserId = pMatch2?.user_id || (!cleanId.startsWith("p-") ? cleanId : null);
-      const targetEmail = pMatch2?.email || (cleanId.includes("@") ? cleanId : null);
-      if (!directusFileId && targetUserId) {
-        const uRes = await directusFetch(`/users/${encodeURIComponent(targetUserId)}?fields=id,avatar.*`).catch(() => null);
-        if (uRes?.data?.avatar) {
-          const av = uRes.data.avatar;
-          directusFileId = typeof av === "object" && av !== null ? av.id || av.filename_disk || av.fileId : String(av);
+        const encodedId = encodeURIComponent(targetFileId);
+        const candidateUrls = [
+          `${activeDirectusUrl}/assets/${encodedId}?width=256&height=256&fit=cover&quality=82`,
+          `${activeDirectusUrl}/assets/${encodedId}`,
+          `${activeDirectusUrl}/files/${encodedId}/download`
+        ];
+        for (const url of candidateUrls) {
+          try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5e3);
+            const assetRes = await fetch(url, { headers, signal: controller.signal }).catch(() => null);
+            clearTimeout(timeoutId);
+            if (assetRes && assetRes.ok) {
+              const contentType = assetRes.headers.get("content-type") || "image/jpeg";
+              if (!contentType.startsWith("image/") && !contentType.includes("octet-stream")) {
+                continue;
+              }
+              const buffer2 = Buffer.from(await assetRes.arrayBuffer());
+              if (buffer2.length > 0) {
+                const item = { buffer: buffer2, contentType };
+                localAvatarCacheMap.set(cleanId, item);
+                localAvatarCacheMap.set(id, item);
+                localAvatarCacheMap.set(targetFileId, item);
+                writeAvatarToDisk(cleanId, item);
+                if (targetFileId !== cleanId) {
+                  writeAvatarToDisk(targetFileId, item);
+                }
+                return item;
+              }
+            }
+          } catch (err) {
+            console.warn(`[Asset Proxy] Error fetching Directus asset ${targetFileId}:`, err?.message);
+          }
         }
-      } else if (!directusFileId && targetEmail) {
-        const uRes = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(targetEmail)}&fields=id,avatar.*&limit=1`).catch(() => null);
-        if (uRes?.data?.[0]?.avatar) {
-          const av = uRes.data[0].avatar;
-          directusFileId = typeof av === "object" && av !== null ? av.id || av.filename_disk || av.fileId : String(av);
-        }
+        return null;
+      };
+      const looksLikePersonnelOrEmail = cleanId.startsWith("p-") || cleanId.includes("@");
+      if (!looksLikePersonnelOrEmail) {
+        const directItem = await fetchDirectusImage(cleanId);
+        if (directItem) return directItem;
       }
-    }
-    if (directusFileId && directusFileId !== cleanId) {
-      const isResolvedSuccess = await tryFetchDirectusAsset(directusFileId);
-      if (isResolvedSuccess) return;
-    }
-  } catch {
+      try {
+        let directusFileId = null;
+        const pMatch2 = personnelData.find(
+          (p) => String(p.id) === cleanId || String(p.user_id) === cleanId || p.email?.toLowerCase() === cleanId.toLowerCase()
+        );
+        if (pMatch2?.profile_image) {
+          const fileIdFromProfile = extractFileId(pMatch2.profile_image);
+          if (fileIdFromProfile && fileIdFromProfile !== cleanId) {
+            directusFileId = fileIdFromProfile;
+          }
+        }
+        if (!directusFileId && pMatch2?.avatar) {
+          const fileIdFromAvatar = extractFileId(pMatch2.avatar);
+          if (fileIdFromAvatar && fileIdFromAvatar !== cleanId) {
+            directusFileId = fileIdFromAvatar;
+          }
+        }
+        if (!directusFileId) {
+          const targetUserId = pMatch2?.user_id || (!looksLikePersonnelOrEmail ? cleanId : null);
+          const targetEmail = pMatch2?.email || (cleanId.includes("@") ? cleanId : null);
+          if (targetUserId) {
+            const uRes = await directusFetch(`/users/${encodeURIComponent(targetUserId)}?fields=id,avatar.*`).catch(() => null);
+            if (uRes?.data?.avatar) {
+              const av = uRes.data.avatar;
+              directusFileId = typeof av === "object" && av !== null ? av.id || av.filename_disk || av.fileId : String(av);
+            }
+          } else if (targetEmail) {
+            const uRes = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(targetEmail)}&fields=id,avatar.*&limit=1`).catch(() => null);
+            if (uRes?.data?.[0]?.avatar) {
+              const av = uRes.data[0].avatar;
+              directusFileId = typeof av === "object" && av !== null ? av.id || av.filename_disk || av.fileId : String(av);
+            }
+          }
+        }
+        if (directusFileId && directusFileId !== cleanId) {
+          const resolvedItem = await fetchDirectusImage(directusFileId);
+          if (resolvedItem) return resolvedItem;
+        }
+      } catch {
+      }
+      return null;
+    })();
+    inFlightAssetFetches.set(cleanId, fetchPromise);
+    fetchPromise.finally(() => {
+      inFlightAssetFetches.delete(cleanId);
+    });
+  }
+  const fetched = await fetchPromise;
+  if (fetched) {
+    return sendCachedAvatarResponse(req, res, cleanId, fetched);
   }
   const pMatch = personnelData.find(
     (p) => String(p.id) === cleanId || String(p.user_id) === cleanId || p.email?.toLowerCase() === cleanId.toLowerCase()
   );
   const nameToUse = pMatch?.name || cleanId || "\u06A9\u0627\u0631\u0628\u0631";
-  const initialChar = nameToUse.trim().charAt(0).toUpperCase() || "U";
-  const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="32" fill="#1DB954"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#000000" font-family="sans-serif" font-size="56" font-weight="900">${initialChar}</text></svg>`;
+  const rawInitial = nameToUse.trim().charAt(0).toUpperCase() || "U";
+  const safeInitial = rawInitial.replace(/[<>&"']/g, "") || "U";
+  const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="32" fill="#1DB954"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#000000" font-family="sans-serif" font-size="56" font-weight="900">${safeInitial}</text></svg>`;
   const buffer = Buffer.from(svgContent, "utf-8");
   res.setHeader("Content-Type", "image/svg+xml");
   res.setHeader("Cache-Control", "public, max-age=3600");
   return res.send(buffer);
 };
-router2.get("/api/assets/:id", handleAssetProxy);
-router2.get("/assets/:id", handleAssetProxy);
-router2.post("/api/upload-avatar", async (req, res) => {
+router.get("/api/assets/:id", handleAssetProxy);
+router.get("/assets/:id", handleAssetProxy);
+router.post("/api/upload-avatar", async (req, res) => {
   const { dataUrl, fileName, mimeType } = req.body;
   const reqUser = getRequestUser(req);
   if (!reqUser.isAdmin) {
@@ -3645,7 +4975,7 @@ router2.post("/api/upload-avatar", async (req, res) => {
   }
   res.json({ success: true, avatarUrl: finalAvatarUrl });
 });
-router2.post("/api/auth/change-password", async (req, res) => {
+router.post("/api/auth/change-password", async (req, res) => {
   const { current_password, new_password } = req.body;
   const { userId } = getRequestUser(req);
   if (!new_password || new_password.length < 6) {
@@ -3664,7 +4994,7 @@ router2.post("/api/auth/change-password", async (req, res) => {
   }
   res.json({ success: true, message: "\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062A\u063A\u06CC\u06CC\u0631 \u06CC\u0627\u0641\u062A." });
 });
-router2.post("/api/check-expirations", (req, res) => {
+router.post("/api/check-expirations", (req, res) => {
   res.json({ success: true });
 });
 var handleResetMigrationCache = (req, res) => {
@@ -3681,8 +5011,8 @@ var handleResetMigrationCache = (req, res) => {
   invalidateReportsCache();
   return res.json({ success: true, message: "\u062D\u0627\u0641\u0638\u0647 \u0645\u0648\u0642\u062A \u06A9\u0634 \u062F\u0631\u0648\u0646\u200C\u0631\u06CC\u0632\u06CC \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u067E\u0627\u06A9\u0633\u0627\u0632\u06CC \u0634\u062F." });
 };
-router2.post("/api/migration/reset-cache", handleResetMigrationCache);
-router2.post("/migration/reset-cache", handleResetMigrationCache);
+router.post("/api/migration/reset-cache", handleResetMigrationCache);
+router.post("/migration/reset-cache", handleResetMigrationCache);
 function jalaliToGregorian(jy, jm, jd) {
   let gy = jy <= 979 ? 621 : 1600;
   jy -= jy <= 979 ? 0 : 979;
@@ -4397,10 +5727,10 @@ var handleMigrationImport = async (req, res) => {
     message: `\u062F\u0631\u0648\u0646\u200C\u0631\u06CC\u0632\u06CC \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0627\u0646\u062C\u0627\u0645 \u0634\u062F: ${importedPersonnelCount} \u06A9\u0627\u0631\u0634\u0646\u0627\u0633 \u062C\u062F\u06CC\u062F\u060C ${importedCustomersCount} \u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u06CC\u062F\u060C \u0648 ${importedReportsCount} \u06AF\u0632\u0627\u0631\u0634 \u062B\u0628\u062A \u0634\u062F\u0646\u062F. (${skippedCount} \u0631\u06A9\u0648\u0631\u062F \u0645\u0648\u062C\u0648\u062F \u0646\u0627\u062F\u06CC\u062F\u0647 \u06AF\u0631\u0641\u062A\u0647 \u0634\u062F) ${autoAssignedCount > 0 ? `\u062A\u0639\u062F\u0627\u062F ${autoAssignedCount} \u0645\u0634\u062A\u0631\u06CC \u0622\u0632\u0627\u062F \u06AF\u0632\u0627\u0631\u0634\u200C\u062F\u0627\u0631 \u0628\u0647 \u0622\u062E\u0631\u06CC\u0646 \u0628\u0627\u0632\u0627\u0631\u06CC\u0627\u0628 \u0645\u0631\u0628\u0648\u0637\u0647 \u0645\u062A\u0635\u0644 \u06AF\u0631\u062F\u06CC\u062F\u0646\u062F.` : ""}`
   });
 };
-router2.post("/api/migration/import", handleMigrationImport);
-router2.post("/migration/import", handleMigrationImport);
-router2.post("/api/migration/reset-cache", handleResetMigrationCache);
-router2.post("/migration/reset-cache", handleResetMigrationCache);
+router.post("/api/migration/import", handleMigrationImport);
+router.post("/migration/import", handleMigrationImport);
+router.post("/api/migration/reset-cache", handleResetMigrationCache);
+router.post("/migration/reset-cache", handleResetMigrationCache);
 async function autoAssignFreeCustomersWithReports(targetTenantId) {
   let reassignedCount = 0;
   const reassignedDetails = [];
@@ -4512,8 +5842,8 @@ var handleAutoAssignFreeWithReports = async (req, res) => {
   const result = await autoAssignFreeCustomersWithReports(tenant_id);
   res.json(result);
 };
-router2.post("/api/migration/auto-assign-free-with-reports", handleAutoAssignFreeWithReports);
-router2.post("/migration/auto-assign-free-with-reports", handleAutoAssignFreeWithReports);
+router.post("/api/migration/auto-assign-free-with-reports", handleAutoAssignFreeWithReports);
+router.post("/migration/auto-assign-free-with-reports", handleAutoAssignFreeWithReports);
 var handleBackfillTenants = async (req, res) => {
   const result = await backfillNullTenantsDirectus();
   invalidateCustomersCache();
@@ -4524,12 +5854,1637 @@ var handleBackfillTenants = async (req, res) => {
     message: `\u0627\u0635\u0644\u0627\u062D \u0634\u0646\u0627\u0633\u0647 \u0633\u0627\u0632\u0645\u0627\u0646 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0627\u0646\u062C\u0627\u0645 \u0634\u062F: ${result.updatedCustomers} \u0645\u0634\u062A\u0631\u06CC \u0648 ${result.updatedReports} \u06AF\u0632\u0627\u0631\u0634 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0634\u062F\u0646\u062F.`
   });
 };
-router2.post("/api/migration/backfill-tenants", handleBackfillTenants);
-router2.post("/migration/backfill-tenants", handleBackfillTenants);
-var system_routes_default = router2;
+router.post("/api/migration/backfill-tenants", handleBackfillTenants);
+router.post("/migration/backfill-tenants", handleBackfillTenants);
+var system_routes_default = router;
+
+// server/routes/analytics.routes.ts
+import { Router as Router2 } from "express";
+var router2 = Router2();
+var analyticsCache = /* @__PURE__ */ new Map();
+var ANALYTICS_CACHE_TTL = 3e4;
+function invalidateAnalyticsCache() {
+  analyticsCache.clear();
+}
+var CONTRACT_STATUS_IN = "%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%20%2F%20%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%2F%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1";
+function isContractReportRecord(r) {
+  if (!r) return false;
+  const st = String(r.negotiation_status || "").trim();
+  if (st === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || st === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631" || st === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F/\u0641\u0627\u06A9\u062A\u0648\u0631") return true;
+  if (r.contract_number && String(r.contract_number).trim() !== "") return true;
+  if (r.contract_amount && Number(r.contract_amount) > 0) return true;
+  return false;
+}
+function extractAggregateCount(val) {
+  if (val === null || val === void 0) return 0;
+  if (typeof val === "object") {
+    const first = val["*"] ?? Object.values(val)[0];
+    return Number(first || 0) || 0;
+  }
+  return Number(val || 0) || 0;
+}
+function buildContractAndClause(idx) {
+  return `&filter[_and][${idx}][_or][0][negotiation_status][_in]=${CONTRACT_STATUS_IN}&filter[_and][${idx}][_or][1][contract_amount][_gt]=0&filter[_and][${idx}][_or][2][contract_number][_nempty]=true`;
+}
+function buildAnalyticsReportFilter(params) {
+  let filterParams = "";
+  let andIdx = 0;
+  const tFilter = buildDirectusTenantFilter(params.tenantId, andIdx);
+  if (tFilter.consumed) {
+    filterParams += tFilter.clause;
+    andIdx++;
+  }
+  if (params.startDate) {
+    filterParams += `&filter[_and][${andIdx++}][date_created][_gte]=${encodeURIComponent(params.startDate)}`;
+  }
+  if (params.endDate) {
+    filterParams += `&filter[_and][${andIdx++}][date_created][_lte]=${encodeURIComponent(params.endDate)}`;
+  }
+  if (!params.canViewAllAnalytics) {
+    let resolvedName = (params.userName || "").trim();
+    if (!resolvedName && params.personnelId) {
+      const found = personnelData.find(
+        (p) => String(p.id) === String(params.personnelId) || String(p.user_id) === String(params.personnelId)
+      );
+      if (found?.name) resolvedName = found.name.trim();
+    }
+    const normName = resolvedName ? normalizePersianString(resolvedName) : "";
+    let repOr = 0;
+    if (resolvedName) {
+      filterParams += `&filter[_and][${andIdx}][_or][${repOr++}][negotiator_name][_icontains]=${encodeURIComponent(resolvedName)}`;
+      if (normName && normName !== resolvedName) {
+        filterParams += `&filter[_and][${andIdx}][_or][${repOr++}][negotiator_name][_icontains]=${encodeURIComponent(normName)}`;
+      }
+    } else if (params.personnelId) {
+      const pIdStr = String(params.personnelId).trim();
+      filterParams += `&filter[_and][${andIdx}][_or][${repOr++}][customer_id][assigned_marketer_id][_eq]=${encodeURIComponent(pIdStr)}`;
+    }
+    if (repOr > 0) {
+      andIdx++;
+    }
+  } else if (params.targetNegotiator) {
+    const cleanTarget = params.targetNegotiator.trim();
+    const normTarget = normalizePersianString(cleanTarget);
+    let repOr = 0;
+    filterParams += `&filter[_and][${andIdx}][_or][${repOr++}][negotiator_name][_icontains]=${encodeURIComponent(cleanTarget)}`;
+    if (normTarget && normTarget !== cleanTarget) {
+      filterParams += `&filter[_and][${andIdx}][_or][${repOr++}][negotiator_name][_icontains]=${encodeURIComponent(normTarget)}`;
+    }
+    andIdx++;
+  }
+  return { filterParams, nextAndIdx: andIdx };
+}
+function matchesStaffReportLocal(r, customerMap, opts) {
+  const normNeg = normalizePersianString(r.negotiator_name);
+  const cust = customerMap.get(String(r.customer_id));
+  if (!opts.canViewAllAnalytics) {
+    const normMe = normalizePersianString(opts.userName);
+    if (normMe && normNeg && (normNeg === normMe || normNeg.includes(normMe) || normMe.includes(normNeg))) {
+      return true;
+    }
+    if (opts.personnelId && String(r.created_by || "") === String(opts.personnelId)) return true;
+    if (opts.userId && String(r.created_by || "") === String(opts.userId)) return true;
+    if (!normMe && cust) {
+      const custMarketerId = String(cust.assigned_marketer_id || "").trim().toLowerCase();
+      const rawCustId = custMarketerId.replace(/^p-/, "");
+      const cleanPId = String(opts.personnelId || "").trim().toLowerCase();
+      const rawPId = cleanPId.replace(/^p-/, "");
+      if (cleanPId && (custMarketerId === cleanPId || rawPId && rawCustId === rawPId)) return true;
+    }
+    return false;
+  }
+  if (opts.targetNegotiator) {
+    const normTarget = normalizePersianString(opts.targetNegotiator);
+    return Boolean(normTarget && normNeg && (normNeg === normTarget || normNeg.includes(normTarget) || normTarget.includes(normNeg)));
+  }
+  return true;
+}
+router2.get(["/stats", "/api/analytics/stats"], async (req, res) => {
+  const { start_date, end_date, negotiator } = req.query;
+  const { userId, personnelId, isAdmin, isPersonnelAdmin, canViewAllCustomers, reportViewScope, userName, tenantId } = getRequestUser(req);
+  const canViewAllAnalytics = Boolean(isAdmin || isPersonnelAdmin || canViewAllCustomers || reportViewScope === "all");
+  const targetNegotiator = !canViewAllAnalytics ? userName || "" : negotiator && negotiator !== "all" && negotiator !== "\u0647\u0645\u0647" ? String(negotiator) : "";
+  const scopeIdentity = canViewAllAnalytics ? `admin_${targetNegotiator || "all"}` : `staff_${personnelId || userId || userName || "unknown"}`;
+  const cacheKey = `stats_${tenantId || "all"}_${start_date || ""}_${end_date || ""}_${scopeIdentity}`;
+  const now2 = Date.now();
+  const cached = analyticsCache.get(cacheKey);
+  if (cached && now2 - cached.timestamp < ANALYTICS_CACHE_TTL) {
+    return res.json(cached.data);
+  }
+  if (directusUrl && directusAdminToken) {
+    try {
+      const { filterParams, nextAndIdx } = buildAnalyticsReportFilter({
+        tenantId,
+        startDate: start_date ? String(start_date) : void 0,
+        endDate: end_date ? String(end_date) : void 0,
+        canViewAllAnalytics,
+        targetNegotiator,
+        userName,
+        personnelId,
+        userId
+      });
+      const contractClause = buildContractAndClause(nextAndIdx);
+      const [
+        totalReportsRes,
+        contractsRes,
+        avgScoreRes,
+        statusGroupRes,
+        negotiatorGroupRes,
+        negotiatorContractsRes,
+        uniqueCustRes
+      ] = await Promise.all([
+        directusFetch(`/items/customer_reports?limit=1&meta=filter_count${filterParams}`).catch((e) => {
+          console.warn("[Analytics /stats] totalReportsRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?aggregate[count]=*&aggregate[sum]=contract_amount${filterParams}${contractClause}`).catch((e) => {
+          console.warn("[Analytics /stats] contractsRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?aggregate[avg]=negotiation_score${filterParams}`).catch((e) => {
+          console.warn("[Analytics /stats] avgScoreRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?groupBy[]=negotiation_status&aggregate[count]=*&limit=-1${filterParams}`).catch((e) => {
+          console.warn("[Analytics /stats] statusGroupRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?groupBy[]=negotiator_name&aggregate[count]=*&aggregate[sum]=contract_amount&aggregate[avg]=negotiation_score&limit=-1${filterParams}`).catch((e) => {
+          console.warn("[Analytics /stats] negotiatorGroupRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?groupBy[]=negotiator_name&aggregate[count]=*&limit=-1${filterParams}${contractClause}`).catch((e) => {
+          console.warn("[Analytics /stats] negotiatorContractsRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(`/items/customer_reports?aggregate[countDistinct]=customer_id${filterParams}`).catch((e) => {
+          console.warn("[Analytics /stats] uniqueCustRes error:", e?.message);
+          return null;
+        })
+      ]);
+      const totalReports2 = totalReportsRes?.meta?.filter_count ?? totalReportsRes?.meta?.total_count ?? 0;
+      const statusBreakdown2 = {};
+      if (statusGroupRes?.data && Array.isArray(statusGroupRes.data)) {
+        for (const row of statusGroupRes.data) {
+          const st = row.negotiation_status || "\u0633\u0627\u06CC\u0631";
+          const cnt = extractAggregateCount(row.count);
+          statusBreakdown2[st] = (statusBreakdown2[st] || 0) + cnt;
+        }
+      }
+      let totalContracts2 = 0;
+      let totalContractAmount2 = 0;
+      if (contractsRes?.data && Array.isArray(contractsRes.data) && contractsRes.data.length > 0) {
+        const item = contractsRes.data[0];
+        totalContracts2 = extractAggregateCount(item.count);
+        totalContractAmount2 = Number(item.sum?.contract_amount || 0);
+      } else {
+        totalContracts2 = (statusBreakdown2["\u0642\u0631\u0627\u0631\u062F\u0627\u062F"] || 0) + (statusBreakdown2["\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631"] || 0) + (statusBreakdown2["\u0642\u0631\u0627\u0631\u062F\u0627\u062F/\u0641\u0627\u06A9\u062A\u0648\u0631"] || 0);
+      }
+      let avgScore2 = "0";
+      if (avgScoreRes?.data && Array.isArray(avgScoreRes.data) && avgScoreRes.data.length > 0) {
+        const rawAvg = Number(avgScoreRes.data[0]?.avg?.negotiation_score);
+        if (!isNaN(rawAvg) && rawAvg > 0) {
+          avgScore2 = (Math.round(rawAvg * 10) / 10).toFixed(1);
+        }
+      }
+      const contractsByNegotiator = /* @__PURE__ */ new Map();
+      if (negotiatorContractsRes?.data && Array.isArray(negotiatorContractsRes.data)) {
+        for (const row of negotiatorContractsRes.data) {
+          if (row.negotiator_name) {
+            contractsByNegotiator.set(row.negotiator_name, extractAggregateCount(row.count));
+          }
+        }
+      }
+      const personnelRanking2 = [];
+      if (negotiatorGroupRes?.data && Array.isArray(negotiatorGroupRes.data)) {
+        for (const row of negotiatorGroupRes.data) {
+          const pName = row.negotiator_name || "\u0646\u0627\u0645\u0634\u062E\u0635";
+          const repCount = extractAggregateCount(row.count);
+          const cAmount = Number(row.sum?.contract_amount || 0);
+          const rawAvg = Number(row.avg?.negotiation_score || 0);
+          const cCount = contractsByNegotiator.get(pName) || 0;
+          personnelRanking2.push({
+            personnelName: pName,
+            reportsCount: repCount,
+            contractsCount: cCount,
+            totalAmount: cAmount,
+            avgScore: rawAvg > 0 ? (Math.round(rawAvg * 10) / 10).toFixed(1) : "0"
+          });
+        }
+      }
+      let totalUniqueCustomers = 0;
+      if (uniqueCustRes?.data && Array.isArray(uniqueCustRes.data) && uniqueCustRes.data.length > 0) {
+        const cDistinct = uniqueCustRes.data[0]?.countDistinct?.customer_id;
+        if (cDistinct !== void 0 && cDistinct !== null) {
+          totalUniqueCustomers = Number(cDistinct);
+        }
+      }
+      if (!totalUniqueCustomers) {
+        totalUniqueCustomers = totalReports2;
+      }
+      const payload = {
+        totalReports: totalReports2,
+        totalUniqueCustomers,
+        totalContracts: totalContracts2,
+        totalContractAmount: totalContractAmount2,
+        avgScore: avgScore2,
+        statusBreakdown: statusBreakdown2,
+        personnelRanking: personnelRanking2.sort((a, b) => b.totalAmount - a.totalAmount || b.reportsCount - a.reportsCount)
+      };
+      analyticsCache.set(cacheKey, { timestamp: now2, data: payload });
+      return res.json(payload);
+    } catch (err) {
+      console.warn("Directus analytics aggregate error:", err.message);
+    }
+  }
+  const [rawReports, rawCustomers] = await Promise.all([
+    ensureReportsCache().catch(() => reportsData),
+    ensureCustomersCache().catch(() => customersData)
+  ]);
+  const customerMap = /* @__PURE__ */ new Map();
+  for (const c of rawCustomers) {
+    if (c?.id) customerMap.set(String(c.id), c);
+  }
+  let filtered = rawReports.filter(
+    (r) => matchesStaffReportLocal(r, customerMap, {
+      canViewAllAnalytics,
+      targetNegotiator,
+      userName,
+      personnelId,
+      userId
+    })
+  );
+  if (start_date) {
+    const sMs = new Date(String(start_date)).getTime();
+    filtered = filtered.filter((r) => r.date_created && new Date(r.date_created).getTime() >= sMs);
+  }
+  if (end_date) {
+    const eMs = new Date(String(end_date)).getTime();
+    filtered = filtered.filter((r) => r.date_created && new Date(r.date_created).getTime() <= eMs);
+  }
+  const totalReports = filtered.length;
+  const uniqueCustomerIds = new Set(filtered.map((r) => String(r.customer_id || "")).filter(Boolean));
+  let totalContracts = 0;
+  let totalContractAmount = 0;
+  let scoresSum = 0;
+  let scoresCount = 0;
+  const statusBreakdown = {};
+  const personnelMap = /* @__PURE__ */ new Map();
+  filtered.forEach((r) => {
+    const st = r.negotiation_status || "\u0633\u0627\u06CC\u0631";
+    statusBreakdown[st] = (statusBreakdown[st] || 0) + 1;
+    if (r.negotiation_score && r.negotiation_score > 0) {
+      scoresSum += r.negotiation_score;
+      scoresCount += 1;
+    }
+    const isContract = isContractReportRecord(r);
+    if (isContract) {
+      totalContracts += 1;
+      if (r.contract_amount && !isNaN(Number(r.contract_amount))) {
+        totalContractAmount += Number(r.contract_amount);
+      }
+    }
+    const pName = r.negotiator_name || "\u0646\u0627\u0645\u0634\u062E\u0635";
+    let pEntry = personnelMap.get(pName);
+    if (!pEntry) {
+      pEntry = { count: 0, contractsCount: 0, amount: 0, scoresSum: 0, scoresCount: 0 };
+      personnelMap.set(pName, pEntry);
+    }
+    pEntry.count += 1;
+    if (isContract) {
+      pEntry.contractsCount += 1;
+      if (r.contract_amount && !isNaN(Number(r.contract_amount))) {
+        pEntry.amount += Number(r.contract_amount);
+      }
+    }
+    if (r.negotiation_score && r.negotiation_score > 0) {
+      pEntry.scoresSum += r.negotiation_score;
+      pEntry.scoresCount += 1;
+    }
+  });
+  const avgScore = scoresCount > 0 ? (scoresSum / scoresCount).toFixed(1) : "0";
+  const personnelRanking = Array.from(personnelMap.entries()).map(([pName, val]) => ({
+    personnelName: pName,
+    reportsCount: val.count,
+    contractsCount: val.contractsCount,
+    totalAmount: val.amount,
+    avgScore: val.scoresCount > 0 ? (val.scoresSum / val.scoresCount).toFixed(1) : "0"
+  })).sort((a, b) => b.totalAmount - a.totalAmount || b.reportsCount - a.reportsCount);
+  return res.json({
+    totalReports,
+    totalUniqueCustomers: uniqueCustomerIds.size || totalReports,
+    totalContracts,
+    totalContractAmount,
+    avgScore,
+    statusBreakdown,
+    personnelRanking
+  });
+});
+var TEHRAN_TIMEZONE = "Asia/Tehran";
+var NAIVE_ISO_DATETIME_RE2 = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?$/;
+var DATE_ONLY_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+var tehranIsoDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TEHRAN_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+});
+var tehranWeekdayFormatter = new Intl.DateTimeFormat("fa-IR", {
+  timeZone: TEHRAN_TIMEZONE,
+  weekday: "short"
+});
+function parseReportTimestamp(input) {
+  if (input === void 0 || input === null || input === "") return null;
+  if (input instanceof Date) return isNaN(input.getTime()) ? null : input;
+  if (typeof input === "number") {
+    const d2 = new Date(input);
+    return isNaN(d2.getTime()) ? null : d2;
+  }
+  const raw = String(input).trim();
+  if (!raw) return null;
+  if (DATE_ONLY_ISO_RE.test(raw)) {
+    const d2 = /* @__PURE__ */ new Date(`${raw}T12:00:00+03:30`);
+    return isNaN(d2.getTime()) ? null : d2;
+  }
+  if (NAIVE_ISO_DATETIME_RE2.test(raw)) {
+    const normalized = raw.replace(" ", "T");
+    const withSeconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(normalized) ? `${normalized}:00` : normalized;
+    const d2 = /* @__PURE__ */ new Date(`${withSeconds}Z`);
+    return isNaN(d2.getTime()) ? null : d2;
+  }
+  let d = new Date(raw);
+  if (isNaN(d.getTime()) && raw.includes(" ")) {
+    d = new Date(raw.replace(" ", "T"));
+  }
+  return isNaN(d.getTime()) ? null : d;
+}
+function getTehranIsoDateKey(input) {
+  const d = parseReportTimestamp(input);
+  if (!d) return "";
+  try {
+    return tehranIsoDateFormatter.format(d);
+  } catch {
+    const shifted = new Date(d.getTime() + 3.5 * 60 * 60 * 1e3);
+    return shifted.toISOString().split("T")[0];
+  }
+}
+function shiftCalendarIsoDate(dateIso, deltaDays) {
+  const [y, m, d] = dateIso.split("-").map((n) => parseInt(n, 10));
+  const utc = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const yy = utc.getUTCFullYear();
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(utc.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+function getTehranWeekdayName(dateIso) {
+  const d = /* @__PURE__ */ new Date(`${dateIso}T12:00:00+03:30`);
+  if (isNaN(d.getTime())) return "-";
+  try {
+    return tehranWeekdayFormatter.format(d);
+  } catch {
+    return "-";
+  }
+}
+function getTehranQueryWindowUtc(startDateIso, endDateIso) {
+  return {
+    queryStartIso: `${shiftCalendarIsoDate(startDateIso, -1)}T00:00:00.000Z`,
+    queryEndIso: `${shiftCalendarIsoDate(endDateIso, 1)}T23:59:59.999Z`
+  };
+}
+function buildCalendarDateRange(startDateIso, endDateIso, maxDays = 90) {
+  const result = [];
+  if (!DATE_ONLY_ISO_RE.test(startDateIso) || !DATE_ONLY_ISO_RE.test(endDateIso)) {
+    return result;
+  }
+  let curr = startDateIso;
+  let guard = 0;
+  while (curr <= endDateIso && guard < maxDays) {
+    result.push(curr);
+    curr = shiftCalendarIsoDate(curr, 1);
+    guard++;
+  }
+  return result;
+}
+function extractPhoneFromField(val) {
+  if (!val) return "";
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        return extractPhoneFromField(JSON.parse(trimmed));
+      } catch {
+      }
+    }
+    return trimmed;
+  }
+  if (Array.isArray(val)) {
+    for (const item of val) {
+      if (typeof item === "string" && item.trim()) return item.trim();
+      if (item && typeof item === "object" && typeof item.value === "string" && item.value.trim()) {
+        return item.value.trim();
+      }
+    }
+  }
+  return "";
+}
+function resolveCustomerPrimaryPhone(cust, negotiationPhone, fallbackContactPhone) {
+  if (negotiationPhone && String(negotiationPhone).trim()) {
+    return String(negotiationPhone).trim();
+  }
+  if (cust && typeof cust === "object") {
+    const candidate = extractPhoneFromField(cust.mobile_numbers) || extractPhoneFromField(cust.manager_phones) || extractPhoneFromField(cust.negotiator_phones) || extractPhoneFromField(cust.landline_numbers) || (typeof cust.telegram_phone === "string" ? cust.telegram_phone.trim() : "");
+    if (candidate) return candidate;
+    if (Array.isArray(cust.contacts)) {
+      const phoneContact = cust.contacts.find(
+        (ct) => ct?.value && ["mobile", "landline", "whatsapp", "telegram"].includes(String(ct.channel_type || ""))
+      );
+      if (phoneContact?.value) return String(phoneContact.value).trim();
+    }
+  }
+  return fallbackContactPhone || "";
+}
+function gregorianToJalali(gy, gm, gd) {
+  const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  let jy;
+  let gy2 = gm > 2 ? gy + 1 : gy;
+  let days = 355666 + 365 * gy + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + g_d_m[gm - 1];
+  jy = -1595 + 33 * Math.floor(days / 12053);
+  days %= 12053;
+  jy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    jy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  let jm;
+  let jd;
+  if (days < 186) {
+    jm = 1 + Math.floor(days / 31);
+    jd = 1 + days % 31;
+  } else {
+    jm = 7 + Math.floor((days - 186) / 30);
+    jd = 1 + (days - 186) % 30;
+  }
+  return { jy, jm, jd };
+}
+function gregorianIsoToJalali(isoString) {
+  if (!isoString) return "";
+  try {
+    const parts = isoString.split("T")[0].split("-");
+    if (parts.length < 3) return "";
+    const gy = parseInt(parts[0], 10);
+    const gm = parseInt(parts[1], 10);
+    const gd = parseInt(parts[2], 10);
+    const { jy, jm, jd } = gregorianToJalali(gy, gm, gd);
+    return `${jy}/${String(jm).padStart(2, "0")}/${String(jd).padStart(2, "0")}`;
+  } catch {
+    return "";
+  }
+}
+function aggregateDailyReportsPayload(reportsList, dateKeys, totalAssignedCustomers) {
+  const daysMap = /* @__PURE__ */ new Map();
+  for (const isoKey of dateKeys) {
+    daysMap.set(isoKey, {
+      dateIso: isoKey,
+      dateJalali: gregorianIsoToJalali(isoKey),
+      dayName: getTehranWeekdayName(isoKey),
+      reportsCount: 0,
+      scoresSum: 0,
+      scoresCount: 0,
+      contractsCount: 0,
+      contractsAmount: 0,
+      avgScore: "0",
+      statusCounts: {},
+      uniqueCustIds: /* @__PURE__ */ new Set()
+    });
+  }
+  const allUniqueTouched = /* @__PURE__ */ new Set();
+  for (const r of reportsList) {
+    if (!r?.date_created) continue;
+    const isoKey = getTehranIsoDateKey(r.date_created);
+    if (!isoKey) continue;
+    const entry = daysMap.get(isoKey);
+    if (!entry) continue;
+    entry.reportsCount += 1;
+    const rawCustId = typeof r.customer_id === "object" && r.customer_id !== null ? String(r.customer_id.id || "") : String(r.customer_id || "");
+    if (rawCustId) {
+      entry.uniqueCustIds.add(rawCustId);
+      allUniqueTouched.add(rawCustId);
+    }
+    const scoreNum = Number(r.negotiation_score);
+    if (!isNaN(scoreNum) && scoreNum > 0) {
+      entry.scoresSum += scoreNum;
+      entry.scoresCount += 1;
+    }
+    if (isContractReportRecord(r)) {
+      entry.contractsCount += 1;
+      const amt = Number(r.contract_amount);
+      if (!isNaN(amt) && amt > 0) {
+        entry.contractsAmount += amt;
+      }
+    }
+    const st = String(r.negotiation_status || "\u0633\u0627\u06CC\u0631");
+    entry.statusCounts[st] = (entry.statusCounts[st] || 0) + 1;
+  }
+  const daysList = Array.from(daysMap.values()).sort((a, b) => a.dateIso.localeCompare(b.dateIso)).map(({ uniqueCustIds, ...rest }) => ({
+    ...rest,
+    avgScore: rest.scoresCount > 0 ? (rest.scoresSum / rest.scoresCount).toFixed(1) : "0",
+    uniqueCount: uniqueCustIds.size
+  }));
+  const totalReports = daysList.reduce((acc, d) => acc + d.reportsCount, 0);
+  const totalContracts = daysList.reduce((acc, d) => acc + d.contractsCount, 0);
+  const totalAmount = daysList.reduce((acc, d) => acc + d.contractsAmount, 0);
+  const totalScoresSum = daysList.reduce((acc, d) => acc + d.scoresSum, 0);
+  const totalScoresCount = daysList.reduce((acc, d) => acc + d.scoresCount, 0);
+  const avgScore = totalScoresCount > 0 ? (totalScoresSum / totalScoresCount).toFixed(1) : "0";
+  const activeDaysCount = daysList.filter((d) => d.reportsCount > 0).length;
+  const avgPerActiveDay = activeDaysCount > 0 ? (totalReports / activeDaysCount).toFixed(1) : "0";
+  const peakDay = [...daysList].sort((a, b) => b.reportsCount - a.reportsCount)[0];
+  return {
+    daysList,
+    totalReports,
+    totalContracts,
+    totalAmount,
+    avgScore,
+    activeDaysCount,
+    avgPerActiveDay,
+    peakDay,
+    totalAssignedCustomers,
+    totalUniqueCustomersTouched: allUniqueTouched.size || totalReports
+  };
+}
+router2.get(["/daily", "/api/analytics/daily"], async (req, res) => {
+  const { days, start_date, end_date, negotiator } = req.query;
+  const { userId, personnelId, isAdmin, isPersonnelAdmin, canViewAllCustomers, reportViewScope, userName, tenantId } = getRequestUser(req);
+  const canViewAllAnalytics = Boolean(isAdmin || isPersonnelAdmin || canViewAllCustomers || reportViewScope === "all");
+  const daysCount = days ? Math.max(1, Math.min(parseInt(String(days), 10), 90)) : 14;
+  const targetNegotiator = !canViewAllAnalytics ? userName || "" : negotiator && negotiator !== "all" && negotiator !== "\u0647\u0645\u0647" ? String(negotiator) : "";
+  const todayTehranIso = getTehranIsoDateKey(/* @__PURE__ */ new Date());
+  let endDateIso = end_date ? getTehranIsoDateKey(String(end_date)) || todayTehranIso : todayTehranIso;
+  let startDateIso = start_date ? getTehranIsoDateKey(String(start_date)) || shiftCalendarIsoDate(endDateIso, -(daysCount - 1)) : shiftCalendarIsoDate(endDateIso, -(daysCount - 1));
+  if (startDateIso > endDateIso) {
+    startDateIso = shiftCalendarIsoDate(endDateIso, -(daysCount - 1));
+  }
+  const dateKeys = buildCalendarDateRange(startDateIso, endDateIso, 90);
+  const { queryStartIso, queryEndIso } = getTehranQueryWindowUtc(startDateIso, endDateIso);
+  const scopeIdentity = canViewAllAnalytics ? `admin_${targetNegotiator || "all"}` : `staff_${personnelId || userId || userName || "unknown"}`;
+  const cacheKey = `daily_${tenantId || "all"}_${startDateIso}_${endDateIso}_${scopeIdentity}`;
+  const cacheNow = Date.now();
+  const cached = analyticsCache.get(cacheKey);
+  if (cached && cacheNow - cached.timestamp < ANALYTICS_CACHE_TTL) {
+    return res.json(cached.data);
+  }
+  if (directusUrl && directusAdminToken) {
+    try {
+      const { filterParams } = buildAnalyticsReportFilter({
+        tenantId,
+        startDate: queryStartIso,
+        endDate: queryEndIso,
+        canViewAllAnalytics,
+        targetNegotiator,
+        userName,
+        personnelId,
+        userId
+      });
+      let custFilterParams = "";
+      let custAndIdx = 0;
+      const custTFilter = buildDirectusTenantFilter(tenantId, custAndIdx);
+      if (custTFilter.consumed) {
+        custFilterParams += custTFilter.clause;
+        custAndIdx++;
+      }
+      if (!canViewAllAnalytics) {
+        let cOr = 0;
+        if (personnelId) {
+          const pStr = String(personnelId).trim();
+          custFilterParams += `&filter[_and][${custAndIdx}][_or][${cOr++}][assigned_marketer_id][_eq]=${encodeURIComponent(pStr)}`;
+          const rawP = pStr.replace(/^p-/i, "");
+          if (rawP && rawP !== pStr) {
+            custFilterParams += `&filter[_and][${custAndIdx}][_or][${cOr++}][assigned_marketer_id][_eq]=${encodeURIComponent(rawP)}`;
+          } else if (rawP) {
+            custFilterParams += `&filter[_and][${custAndIdx}][_or][${cOr++}][assigned_marketer_id][_eq]=${encodeURIComponent("p-" + rawP)}`;
+          }
+        }
+        if (userId && String(userId) !== String(personnelId || "")) {
+          custFilterParams += `&filter[_and][${custAndIdx}][_or][${cOr++}][assigned_marketer_id][_eq]=${encodeURIComponent(String(userId))}`;
+        }
+        if (userName) {
+          custFilterParams += `&filter[_and][${custAndIdx}][_or][${cOr++}][assigned_marketer_name][_icontains]=${encodeURIComponent(userName.trim())}`;
+        }
+        if (cOr > 0) custAndIdx++;
+      } else if (targetNegotiator) {
+        custFilterParams += `&filter[_and][${custAndIdx++}][assigned_marketer_name][_icontains]=${encodeURIComponent(targetNegotiator.trim())}`;
+      }
+      const minimalFields = "id,customer_id,negotiation_score,negotiation_status,contract_amount,contract_number,date_created";
+      const [reportsRes, totalAssignedRes] = await Promise.all([
+        directusFetchAllPages(
+          `/items/customer_reports?fields=${minimalFields}&sort=-date_created${filterParams}`,
+          {},
+          5e4
+        ).catch((e) => {
+          console.warn("[Analytics /daily] reportsRes error:", e?.message);
+          return null;
+        }),
+        directusFetch(
+          `/items/customers?limit=1&meta=filter_count${custFilterParams}`
+        ).catch((e) => {
+          console.warn("[Analytics /daily] totalAssignedRes error:", e?.message);
+          return null;
+        })
+      ]);
+      if (reportsRes && reportsRes.meta !== void 0 && Array.isArray(reportsRes.data)) {
+        const totalAssignedCustomers = totalAssignedRes?.meta?.filter_count ?? totalAssignedRes?.meta?.total_count ?? 0;
+        const dailyPayload = aggregateDailyReportsPayload(
+          reportsRes.data,
+          dateKeys,
+          totalAssignedCustomers
+        );
+        analyticsCache.set(cacheKey, { timestamp: cacheNow, data: dailyPayload });
+        return res.json(dailyPayload);
+      }
+    } catch (err) {
+      console.warn("Directus daily analytics error:", err.message);
+    }
+  }
+  const [rawReports, rawCustomers] = await Promise.all([
+    ensureReportsCache().catch(() => reportsData),
+    ensureCustomersCache().catch(() => customersData)
+  ]);
+  const customerMap = /* @__PURE__ */ new Map();
+  for (const c of rawCustomers) {
+    if (c?.id) customerMap.set(String(c.id), c);
+  }
+  const dateKeySet = new Set(dateKeys);
+  const scoped = rawReports.filter((r) => {
+    if (!r.date_created) return false;
+    const key = getTehranIsoDateKey(r.date_created);
+    if (!key || !dateKeySet.has(key)) return false;
+    return matchesStaffReportLocal(r, customerMap, {
+      canViewAllAnalytics,
+      targetNegotiator,
+      userName,
+      personnelId,
+      userId
+    });
+  });
+  return res.json(aggregateDailyReportsPayload(scoped, dateKeys, rawCustomers.length));
+});
+router2.get(["/day-reports", "/api/analytics/day-reports"], async (req, res) => {
+  const { date, negotiator } = req.query;
+  const dateIso = date ? String(date).trim() : "";
+  if (!DATE_ONLY_ISO_RE.test(dateIso)) {
+    return res.status(400).json({ error: "\u0641\u0631\u0645\u062A \u062A\u0627\u0631\u06CC\u062E \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A (YYYY-MM-DD)." });
+  }
+  const { userId, personnelId, isAdmin, isPersonnelAdmin, canViewAllCustomers, reportViewScope, userName, tenantId } = getRequestUser(req);
+  const canViewAllAnalytics = Boolean(isAdmin || isPersonnelAdmin || canViewAllCustomers || reportViewScope === "all");
+  const targetNegotiator = !canViewAllAnalytics ? userName || "" : negotiator && negotiator !== "all" && negotiator !== "\u0647\u0645\u0647" ? String(negotiator) : "";
+  const { queryStartIso, queryEndIso } = getTehranQueryWindowUtc(dateIso, dateIso);
+  if (directusUrl && directusAdminToken) {
+    try {
+      const { filterParams } = buildAnalyticsReportFilter({
+        tenantId,
+        startDate: queryStartIso,
+        endDate: queryEndIso,
+        canViewAllAnalytics,
+        targetNegotiator,
+        userName,
+        personnelId,
+        userId
+      });
+      const dayReportFields = [
+        "*",
+        "customer_id.id",
+        "customer_id.company_name",
+        "customer_id.manager_name",
+        "customer_id.negotiator_name",
+        "customer_id.status",
+        "customer_id.province",
+        "customer_id.city",
+        "customer_id.business_type",
+        "customer_id.mobile_numbers",
+        "customer_id.manager_phones",
+        "customer_id.negotiator_phones",
+        "customer_id.landline_numbers",
+        "customer_id.telegram_phone",
+        "customer_id.next_followup_date",
+        "customer_id.assignment_deadline",
+        "customer_id.is_expired",
+        "customer_id.assigned_marketer_id",
+        "customer_id.assigned_marketer_name"
+      ].join(",");
+      const reportsRes = await directusFetchAllPages(
+        `/items/customer_reports?fields=${encodeURIComponent(dayReportFields)}&sort=-date_created${filterParams}`,
+        {},
+        5e4
+      ).catch((e) => {
+        console.warn("[Analytics /day-reports] Directus fetch error:", e?.message);
+        return null;
+      });
+      if (reportsRes && reportsRes.meta !== void 0 && Array.isArray(reportsRes.data)) {
+        const dayItems = reportsRes.data.filter(
+          (r) => r?.date_created && getTehranIsoDateKey(r.date_created) === dateIso
+        );
+        const custIdsMissingPhone = /* @__PURE__ */ new Set();
+        for (const r of dayItems) {
+          const custObj = typeof r.customer_id === "object" && r.customer_id !== null ? r.customer_id : null;
+          const custIdStr = custObj ? String(custObj.id || "") : String(r.customer_id || "");
+          const immediatePhone = resolveCustomerPrimaryPhone(custObj, r.negotiation_phone);
+          if (!immediatePhone && custIdStr) {
+            custIdsMissingPhone.add(custIdStr);
+          }
+        }
+        const fallbackPhoneByCustId = /* @__PURE__ */ new Map();
+        if (custIdsMissingPhone.size > 0) {
+          const idsArr = Array.from(custIdsMissingPhone).slice(0, 200);
+          const contactsRes = await directusFetch(
+            `/items/customer_contacts?filter[customer_id][_in]=${encodeURIComponent(idsArr.join(","))}&filter[channel_type][_in]=mobile,landline,whatsapp,telegram&fields=customer_id,value,is_primary&limit=500`,
+            {},
+            1
+          ).catch(() => null);
+          if (contactsRes?.data && Array.isArray(contactsRes.data)) {
+            for (const ct of contactsRes.data) {
+              const cid = typeof ct.customer_id === "object" && ct.customer_id !== null ? String(ct.customer_id.id || "") : String(ct.customer_id || "");
+              const val = typeof ct.value === "string" ? ct.value.trim() : "";
+              if (!cid || !val) continue;
+              if (!fallbackPhoneByCustId.has(cid) || ct.is_primary) {
+                fallbackPhoneByCustId.set(cid, val);
+              }
+            }
+          }
+        }
+        const enriched = dayItems.map((r) => {
+          const custObj = typeof r.customer_id === "object" && r.customer_id !== null ? r.customer_id : null;
+          const custIdStr = custObj ? String(custObj.id || "") : String(r.customer_id || "");
+          const resolvedPhone = resolveCustomerPrimaryPhone(
+            custObj,
+            r.negotiation_phone,
+            fallbackPhoneByCustId.get(custIdStr)
+          );
+          return {
+            ...r,
+            customer_id: custIdStr,
+            customer: custObj || null,
+            customer_phone: resolvedPhone || null
+          };
+        }).sort(
+          (a, b) => (parseReportTimestamp(b.date_created)?.getTime() || 0) - (parseReportTimestamp(a.date_created)?.getTime() || 0)
+        );
+        return res.json({
+          data: enriched,
+          total: enriched.length,
+          date: dateIso
+        });
+      }
+    } catch (err) {
+      console.warn("Directus day-reports error:", err.message);
+    }
+  }
+  const [rawReports, rawCustomers] = await Promise.all([
+    ensureReportsCache().catch(() => reportsData),
+    ensureCustomersCache().catch(() => customersData)
+  ]);
+  const customerMap = /* @__PURE__ */ new Map();
+  for (const c of rawCustomers) {
+    if (c?.id) customerMap.set(String(c.id), c);
+  }
+  const matched = rawReports.filter((r) => {
+    if (!r?.date_created) return false;
+    if (getTehranIsoDateKey(r.date_created) !== dateIso) return false;
+    return matchesStaffReportLocal(r, customerMap, {
+      canViewAllAnalytics,
+      targetNegotiator,
+      userName,
+      personnelId,
+      userId
+    });
+  }).map((r) => {
+    const rawCustId = typeof r.customer_id === "object" && r.customer_id !== null ? String(r.customer_id.id || "") : String(r.customer_id || "");
+    const custObj = customerMap.get(rawCustId) || (typeof r.customer_id === "object" ? r.customer_id : null);
+    const resolvedPhone = resolveCustomerPrimaryPhone(custObj, r.negotiation_phone);
+    return {
+      ...r,
+      customer_id: rawCustId,
+      customer: custObj || null,
+      customer_phone: resolvedPhone || null
+    };
+  }).sort(
+    (a, b) => (parseReportTimestamp(b.date_created)?.getTime() || 0) - (parseReportTimestamp(a.date_created)?.getTime() || 0)
+  );
+  return res.json({
+    data: matched,
+    total: matched.length,
+    date: dateIso
+  });
+});
+var analytics_routes_default = router2;
+
+// server/routes/personnel.routes.ts
+var router3 = Router3();
+function enrichPersonnel(p) {
+  if (!p) return p;
+  let tid = "default";
+  let tName = p.tenant_name || "";
+  if (p.tenant_id && typeof p.tenant_id === "object") {
+    tid = String(p.tenant_id.id || p.tenant_id.slug || "default");
+    if (!tName && p.tenant_id.name) tName = p.tenant_id.name;
+  } else if (p.tenant_id !== void 0 && p.tenant_id !== null) {
+    tid = String(p.tenant_id);
+  }
+  if (!tName) {
+    const matchedTenant = tenantsData.find((t) => matchesTenant(t.id, tid));
+    if (matchedTenant?.name) {
+      tName = matchedTenant.name;
+    } else if (tid === "default" || tid === "1") {
+      tName = "\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0631\u06A9\u0632\u06CC \u0622\u0644\u0641\u0627\u062F\u0633\u06A9";
+    } else {
+      tName = `\u0633\u0627\u0632\u0645\u0627\u0646 / \u0634\u0639\u0628\u0647 ${tid}`;
+    }
+  }
+  const isSuperAdmin = isSuperAdminPersonnel(p);
+  const allowed = isSuperAdmin ? ["all"] : resolveUserAllowedTenantIds({
+    personnel: p,
+    userId: p.user_id,
+    userEmail: p.email,
+    isSuperAdmin: false
+  });
+  const formattedAvatar = formatAvatarUrl(p.avatar) || (typeof p.avatar === "string" ? p.avatar : "");
+  const statusLower = String(p.status || "").trim().toLowerCase();
+  const isInactiveStatus = statusLower === "inactive" || statusLower === "suspended" || statusLower === "disabled" || statusLower === "archived" || statusLower === "\u063A\u06CC\u0631\u0641\u0639\u0627\u0644";
+  const isActiveFlag = p.active !== false && p.active !== 0 && p.active !== "false" && p.active !== "0" && !isInactiveStatus;
+  const neverExpireCustomers = p.never_expire_customers !== void 0 && p.never_expire_customers !== null ? p.never_expire_customers === true || p.never_expire_customers === 1 || p.never_expire_customers === "true" : Boolean(p.permissions?.never_expire_customers);
+  return {
+    ...p,
+    id: String(p.id),
+    tenant_id: tid,
+    tenant_name: tName,
+    is_super_admin: isSuperAdmin,
+    is_tenant_owner: Boolean(p.is_tenant_owner),
+    allowed_tenant_ids: allowed,
+    never_expire_customers: neverExpireCustomers,
+    permissions: {
+      ...p.permissions || {},
+      allowed_tenant_ids: allowed,
+      never_expire_customers: neverExpireCustomers
+    },
+    active: isActiveFlag,
+    avatar: formattedAvatar
+  };
+}
+router3.get("/", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  const tenantId = reqUser.tenantId;
+  let userAvatarMap = {};
+  if (directusUrl && !isDirectusCircuitOpen()) {
+    try {
+      const usersRes = await directusFetch("/users?fields=id,email,avatar.*&limit=500").catch(
+        () => null
+      );
+      if (usersRes && Array.isArray(usersRes.data)) {
+        for (const u of usersRes.data) {
+          if (u.id && u.avatar) {
+            const formatted = formatAvatarUrl(u.avatar);
+            if (formatted) {
+              userAvatarMap[String(u.id)] = formatted;
+              if (u.email) userAvatarMap[u.email.toLowerCase().trim()] = formatted;
+            }
+          }
+        }
+      }
+      const resp = await directusFetch("/items/personnel?sort=id&limit=500");
+      if (resp?.data && Array.isArray(resp.data)) {
+        setPersonnelData(resp.data);
+        const mapped = await Promise.all(
+          resp.data.map(async (p) => {
+            const enriched = enrichPersonnel(p);
+            let profileImg = formatAvatarUrl(p.profile_image || enriched.profile_image);
+            let userAvatar = enriched.user_id && userAvatarMap[enriched.user_id] || enriched.email && userAvatarMap[enriched.email.toLowerCase().trim()];
+            if (!userAvatar && enriched.user_id && !String(enriched.user_id).startsWith("p-")) {
+              try {
+                const uRes = await directusFetch(`/users/${enriched.user_id}?fields=id,avatar.*`).catch(() => null);
+                if (uRes?.data?.avatar) {
+                  userAvatar = formatAvatarUrl(uRes.data.avatar);
+                }
+              } catch {
+              }
+            }
+            if (!userAvatar && enriched.email) {
+              try {
+                const em = String(enriched.email).toLowerCase().trim();
+                const uRes = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(em)}&fields=id,avatar.*&limit=1`).catch(() => null);
+                if (uRes?.data?.[0]?.avatar) {
+                  userAvatar = formatAvatarUrl(uRes.data[0].avatar);
+                }
+              } catch {
+              }
+            }
+            let avatar = profileImg || userAvatar || formatAvatarUrl(enriched.avatar) || (typeof enriched.avatar === "string" ? enriched.avatar : "");
+            return { ...enriched, profile_image: profileImg || avatar, avatar };
+          })
+        );
+        if (tenantId && tenantId !== "all") {
+          const filtered = mapped.filter(
+            (p) => matchesTenant(p.tenant_id, tenantId) || Array.isArray(p.allowed_tenant_ids) && p.allowed_tenant_ids.some(
+              (aid) => aid !== "all" && matchesTenant(aid, tenantId)
+            )
+          );
+          return res.json(filtered);
+        }
+        return res.json(mapped);
+      }
+    } catch (e) {
+      console.warn("Personnel query fallback:", e.message);
+    }
+  }
+  let list = personnelData.map((p) => {
+    const enriched = enrichPersonnel(p);
+    let profileImg = formatAvatarUrl(enriched.profile_image || p.profile_image);
+    let userAvatar = enriched.user_id && userAvatarMap[enriched.user_id] || enriched.email && userAvatarMap[enriched.email.toLowerCase().trim()];
+    let avatar = profileImg || userAvatar || formatAvatarUrl(enriched.avatar) || (typeof enriched.avatar === "string" ? enriched.avatar : "");
+    return { ...enriched, profile_image: profileImg || avatar, avatar };
+  });
+  if (tenantId && tenantId !== "all") {
+    list = list.filter(
+      (p) => matchesTenant(p.tenant_id, tenantId) || Array.isArray(p.allowed_tenant_ids) && p.allowed_tenant_ids.some(
+        (aid) => aid !== "all" && matchesTenant(aid, tenantId)
+      )
+    );
+  }
+  res.json(list);
+});
+router3.post("/", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0627\u06CC\u062C\u0627\u062F \u0647\u0645\u06A9\u0627\u0631 \u062C\u062F\u06CC\u062F \u0627\u0633\u062A." });
+  }
+  const payload = req.body;
+  if (!payload.name) {
+    return res.status(400).json({ error: "\u0646\u0627\u0645 \u0648 \u0646\u0627\u0645 \u062E\u0627\u0646\u0648\u0627\u062F\u06AF\u06CC \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  if (!reqUser.isSuperAdmin && (payload.is_super_admin === true || payload.role === "super_admin")) {
+    return res.status(403).json({
+      error: "FORBIDDEN",
+      message: "\u0634\u0645\u0627 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0627\u06CC\u062C\u0627\u062F \u06A9\u0627\u0631\u0628\u0631 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0646\u06CC\u0633\u062A\u06CC\u062F."
+    });
+  }
+  const requestedTenantId = payload.tenant_id ? String(payload.tenant_id).trim() : reqUser.tenantId;
+  let targetTenantId = reqUser.isSuperAdmin ? requestedTenantId && requestedTenantId !== "all" ? requestedTenantId : "1" : reqUser.tenantId;
+  if (!reqUser.isSuperAdmin && requestedTenantId && requestedTenantId !== "all") {
+    const allowedMatch = reqUser.allowedTenantIds.find((aid) => matchesTenant(aid, requestedTenantId));
+    if (!allowedMatch) {
+      return res.status(403).json({
+        error: "FORBIDDEN_TENANT",
+        message: "\u0634\u0645\u0627 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0627\u0641\u0632\u0648\u062F\u0646 \u0647\u0645\u06A9\u0627\u0631 \u0628\u0631\u0627\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631\u06CC \u0646\u06CC\u0633\u062A\u06CC\u062F."
+      });
+    }
+    targetTenantId = allowedMatch;
+  }
+  if (!reqUser.isSuperAdmin && targetTenantId && targetTenantId !== "all") {
+    const quota = await checkPersonnelQuota(targetTenantId);
+    if (!quota.allowed) {
+      return res.status(403).json({
+        error: "QUOTA_EXCEEDED",
+        message: `\u0633\u0642\u0641 \u0645\u062C\u0627\u0632 \u067E\u0631\u0633\u0646\u0644 \u062F\u0631 \u067E\u0644\u0646 \u0641\u0639\u0644\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 (${quota.max} \u0646\u0641\u0631) \u062A\u06A9\u0645\u06CC\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A. \u062C\u0647\u062A \u0627\u0641\u0632\u0648\u062F\u0646 \u0647\u0645\u06A9\u0627\u0631 \u062C\u062F\u06CC\u062F \u0644\u0637\u0641\u0627\u064B \u067E\u0644\u0646 \u0627\u0634\u062A\u0631\u0627\u06A9 \u062E\u0648\u062F \u0631\u0627 \u0627\u0631\u062A\u0642\u0627 \u062F\u0647\u06CC\u062F.`,
+        quota
+      });
+    }
+  }
+  const newPId = payload.id || crypto6.randomUUID();
+  const cleanEmail = payload.email ? String(payload.email).trim().toLowerCase() : "";
+  const resolvedTenantNum = resolveDirectusTenantId(targetTenantId);
+  let createdUserId = null;
+  if (directusUrl && directusAdminToken && cleanEmail && payload.password) {
+    try {
+      const nameParts = String(payload.name).trim().split(" ");
+      const fname = nameParts[0] || "\u0647\u0645\u06A9\u0627\u0631";
+      const lname = nameParts.slice(1).join(" ") || "\u062C\u062F\u06CC\u062F";
+      const createdU = await directusFetch("/users", {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          password: payload.password,
+          first_name: fname,
+          last_name: lname,
+          role: DIRECTUS_STAFF_ROLE_ID,
+          status: "active"
+        })
+      }).catch(() => null);
+      if (createdU?.data?.id) {
+        createdUserId = createdU.data.id;
+      }
+    } catch {
+    }
+  }
+  const allowedTenants = reqUser.isSuperAdmin && Array.isArray(payload.allowed_tenant_ids) ? payload.allowed_tenant_ids : [targetTenantId];
+  const neverExpireFlag = Boolean(
+    payload.never_expire_customers ?? payload.permissions?.never_expire_customers
+  );
+  const newPersonnel = {
+    id: newPId,
+    tenant_id: targetTenantId,
+    allowed_tenant_ids: allowedTenants,
+    name: String(payload.name).trim(),
+    username: payload.username ? String(payload.username).trim() : cleanEmail.split("@")[0],
+    role: payload.role || "marketer",
+    email: cleanEmail,
+    phone: (payload.phone || "").trim(),
+    phones: Array.isArray(payload.phones) ? payload.phones : [],
+    emergency_contact_name: (payload.emergency_contact_name || "").trim(),
+    emergency_contact_phone: (payload.emergency_contact_phone || "").trim(),
+    emergency_contact_relation: (payload.emergency_contact_relation || "").trim(),
+    family_contacts: payload.family_contacts || null,
+    never_expire_customers: neverExpireFlag,
+    permissions: {
+      allowed_menus: payload.permissions?.allowed_menus || [
+        "dashboard",
+        "customers",
+        "reports",
+        "analytics"
+      ],
+      allowed_tenant_ids: allowedTenants,
+      can_view_all_customers: Boolean(payload.permissions?.can_view_all_customers),
+      can_edit_customer: Boolean(payload.permissions?.can_edit_customer),
+      can_delete_customer: Boolean(payload.permissions?.can_delete_customer),
+      can_export_data: Boolean(payload.permissions?.can_export_data),
+      can_switch_ownership: Boolean(payload.permissions?.can_switch_ownership),
+      can_extend_ownership: Boolean(payload.permissions?.can_extend_ownership),
+      can_manage_leads: Boolean(payload.permissions?.can_manage_leads),
+      can_approve_leaves: Boolean(payload.permissions?.can_approve_leaves),
+      can_approve_advances: Boolean(payload.permissions?.can_approve_advances),
+      can_request_bonus: Boolean(payload.permissions?.can_request_bonus),
+      can_approve_bonuses: Boolean(payload.permissions?.can_approve_bonuses),
+      can_manage_personnel: Boolean(payload.permissions?.can_manage_personnel),
+      can_manage_tenants: Boolean(payload.permissions?.can_manage_tenants),
+      never_expire_customers: neverExpireFlag,
+      report_view_scope: payload.permissions?.report_view_scope || "own_only",
+      visible_report_personnel_ids: payload.permissions?.visible_report_personnel_ids || []
+    },
+    avatar: payload.avatar || "",
+    status: payload.status || "active",
+    active: payload.status !== "inactive",
+    user_id: createdUserId || payload.user_id || null,
+    bank_card_number: (payload.bank_card_number || "").trim(),
+    iban: (payload.iban || "").trim(),
+    national_id: (payload.national_id || "").trim()
+  };
+  if (directusUrl && directusAdminToken) {
+    try {
+      const directusPayload = {
+        ...newPersonnel,
+        tenant_id: resolvedTenantNum
+      };
+      let createdP = null;
+      try {
+        createdP = await directusFetch("/items/personnel", {
+          method: "POST",
+          body: JSON.stringify(directusPayload)
+        });
+      } catch (firstErr) {
+        const retryPayload = { ...directusPayload };
+        delete retryPayload.never_expire_customers;
+        createdP = await directusFetch("/items/personnel", {
+          method: "POST",
+          body: JSON.stringify(retryPayload)
+        });
+      }
+      if (createdP?.data) {
+        const item = enrichPersonnel({
+          ...newPersonnel,
+          ...createdP.data,
+          id: String(createdP.data.id)
+        });
+        personnelData.push(item);
+        const membershipRecord = {
+          user_id: item.user_id || item.id,
+          tenant_id: resolvedTenantNum ?? targetTenantId,
+          personnel_id: item.id,
+          role: item.role || "marketer",
+          is_owner: Boolean(item.is_tenant_owner),
+          status: "active"
+        };
+        directusFetch("/items/tenant_memberships", {
+          method: "POST",
+          body: JSON.stringify(membershipRecord)
+        }).then((mRes) => {
+          tenantMembershipsData.push({
+            id: mRes?.data?.id ? String(mRes.data.id) : crypto6.randomUUID(),
+            user_id: String(membershipRecord.user_id),
+            tenant_id: String(targetTenantId),
+            personnel_id: String(item.id),
+            role: String(membershipRecord.role),
+            is_owner: membershipRecord.is_owner,
+            status: "active"
+          });
+        }).catch(() => {
+        });
+        return res.status(201).json(item);
+      }
+    } catch (e) {
+      console.warn("Personnel create error in Directus:", e.message);
+    }
+  }
+  personnelData.push(newPersonnel);
+  tenantMembershipsData.push({
+    id: crypto6.randomUUID(),
+    user_id: String(newPersonnel.user_id || newPersonnel.id),
+    tenant_id: String(targetTenantId),
+    personnel_id: String(newPersonnel.id),
+    role: String(newPersonnel.role || "marketer"),
+    is_owner: false,
+    status: "active"
+  });
+  res.status(201).json(newPersonnel);
+});
+router3.patch("/:id", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0647\u0645\u06A9\u0627\u0631 \u0627\u0633\u062A." });
+  }
+  const { id } = req.params;
+  const patch = { ...req.body || {} };
+  const idx = personnelData.findIndex((p) => String(p.id) === String(id));
+  const targetExisting = idx !== -1 ? personnelData[idx] : null;
+  if (!reqUser.isSuperAdmin) {
+    if (targetExisting && isSuperAdminPersonnel(targetExisting)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "\u0634\u0645\u0627 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u062D\u0633\u0627\u0628 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0646\u06CC\u0633\u062A\u06CC\u062F."
+      });
+    }
+    if (targetExisting && !reqUser.allowedTenantIds.some((aid) => matchesTenant(targetExisting.tenant_id, aid))) {
+      return res.status(403).json({
+        error: "FORBIDDEN_TENANT",
+        message: "\u0634\u0645\u0627 \u0641\u0642\u0637 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u067E\u0631\u0633\u0646\u0644 \u0633\u0627\u0632\u0645\u0627\u0646 \u062E\u0648\u062F \u0647\u0633\u062A\u06CC\u062F."
+      });
+    }
+    delete patch.is_super_admin;
+    delete patch.is_tenant_owner;
+    if (patch.role === "super_admin") delete patch.role;
+    if (patch.tenant_id && !reqUser.allowedTenantIds.some((aid) => matchesTenant(aid, patch.tenant_id))) {
+      delete patch.tenant_id;
+    }
+    if (patch.allowed_tenant_ids) {
+      delete patch.allowed_tenant_ids;
+    }
+    if (patch.permissions && patch.permissions.allowed_tenant_ids) {
+      delete patch.permissions.allowed_tenant_ids;
+    }
+  }
+  if (patch.status) {
+    patch.active = patch.status !== "inactive";
+  } else if (patch.active !== void 0) {
+    patch.status = patch.active ? "active" : "inactive";
+  }
+  const hasNeverExpireUpdate = patch.never_expire_customers !== void 0 || patch.permissions && patch.permissions.never_expire_customers !== void 0;
+  const resolvedNeverExpire = hasNeverExpireUpdate ? Boolean(
+    patch.never_expire_customers !== void 0 ? patch.never_expire_customers : patch.permissions?.never_expire_customers
+  ) : void 0;
+  if (hasNeverExpireUpdate && resolvedNeverExpire !== void 0) {
+    patch.never_expire_customers = resolvedNeverExpire;
+    const existingPerms = idx !== -1 ? personnelData[idx]?.permissions || { allowed_menus: [] } : { allowed_menus: [] };
+    patch.permissions = {
+      ...existingPerms,
+      ...patch.permissions || {},
+      never_expire_customers: resolvedNeverExpire
+    };
+  }
+  if (idx !== -1) {
+    personnelData[idx] = enrichPersonnel({ ...personnelData[idx], ...patch });
+  }
+  const syncNeverExpireSideEffects = async () => {
+    if (!hasNeverExpireUpdate) return;
+    updateExpirationFlags();
+    invalidateCustomersCache();
+    invalidateDashboardSummaryCache();
+    invalidateAnalyticsCache();
+    if (resolvedNeverExpire === true) {
+      for (const c of customersData) {
+        if (String(c.assigned_marketer_id || "") === String(id)) {
+          c.is_expired = false;
+          c.never_expires = true;
+        }
+      }
+      if (directusUrl && directusAdminToken) {
+        try {
+          const expRes = await directusFetch(
+            `/items/customers?filter[assigned_marketer_id][_eq]=${encodeURIComponent(id)}&filter[is_expired][_eq]=true&fields=id&limit=5000`
+          ).catch(() => null);
+          if (expRes?.data && Array.isArray(expRes.data) && expRes.data.length > 0) {
+            const patchMap = /* @__PURE__ */ new Map();
+            for (const row of expRes.data) {
+              if (row?.id) {
+                patchMap.set(String(row.id), { id: row.id, is_expired: false });
+              }
+            }
+            if (patchMap.size > 0) {
+              await directusSafeBatchPatch("customers", patchMap, 50).catch(() => {
+              });
+            }
+          }
+        } catch {
+        }
+      }
+    }
+  };
+  if (directusUrl && directusAdminToken) {
+    try {
+      const directusPatch = { ...patch };
+      if (patch.tenant_id) {
+        directusPatch.tenant_id = resolveDirectusTenantId(patch.tenant_id);
+      }
+      const imgVal = patch.profile_image || patch.avatar;
+      if (typeof imgVal === "string") {
+        const fileMatch = imgVal.match(/\/api\/assets\/([a-zA-Z0-9\-_]+)/);
+        if (fileMatch && fileMatch[1]) {
+          directusPatch.profile_image = fileMatch[1];
+        } else if (!imgVal.startsWith("http://") && !imgVal.startsWith("https://") && !imgVal.startsWith("/")) {
+          directusPatch.profile_image = imgVal;
+        }
+      }
+      let patched = null;
+      try {
+        patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(directusPatch)
+        });
+      } catch (firstErr) {
+        if (directusPatch.never_expire_customers !== void 0) {
+          const retryPatch = { ...directusPatch };
+          delete retryPatch.never_expire_customers;
+          patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: JSON.stringify(retryPatch)
+          });
+        } else {
+          throw firstErr;
+        }
+      }
+      const targetUserId = patch.user_id || (idx !== -1 ? personnelData[idx]?.user_id : null);
+      if (patch.status && targetUserId) {
+        await directusFetch(`/users/${targetUserId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: patch.status === "inactive" ? "suspended" : "active"
+          })
+        }).catch((e) => console.warn("Could not update directus_users status:", e.message));
+      }
+      if (patched?.data) {
+        const item = enrichPersonnel({
+          ...idx !== -1 ? personnelData[idx] : {},
+          ...patched.data,
+          ...hasNeverExpireUpdate && resolvedNeverExpire !== void 0 ? { never_expire_customers: resolvedNeverExpire } : {},
+          id: String(patched.data.id)
+        });
+        if (idx !== -1) personnelData[idx] = item;
+        await syncNeverExpireSideEffects();
+        return res.json(item);
+      }
+    } catch (e) {
+      console.warn("Directus personnel patch error:", e.message);
+    }
+  }
+  await syncNeverExpireSideEffects();
+  if (idx === -1) return res.status(404).json({ error: "\u0647\u0645\u06A9\u0627\u0631 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+  res.json(personnelData[idx]);
+});
+async function deletePersonnelFromDirectus(id) {
+  const localRecord = personnelData.find((p) => String(p.id) === String(id));
+  let targetUserId = localRecord?.user_id ? String(localRecord.user_id) : null;
+  let targetEmail = localRecord?.email ? String(localRecord.email).trim().toLowerCase() : null;
+  if (!directusUrl || !directusAdminToken) {
+    return { deleted: true };
+  }
+  try {
+    const pRes = await directusFetch(
+      `/items/personnel/${encodeURIComponent(id)}?fields=id,user_id,email,name`
+    );
+    if (pRes?.data) {
+      if (pRes.data.user_id) targetUserId = String(pRes.data.user_id);
+      if (pRes.data.email) targetEmail = String(pRes.data.email).trim().toLowerCase();
+    }
+  } catch (e) {
+    const msg = String(e?.message || "");
+    if (msg.includes("404") || msg.includes("FORBIDDEN") || msg.includes("not found")) {
+    }
+  }
+  try {
+    const adminRepsRes = await directusFetch(
+      `/items/administrative_reports?filter[personnel_id][_eq]=${encodeURIComponent(id)}&fields=id&limit=-1`
+    ).catch(() => null);
+    if (adminRepsRes?.data && Array.isArray(adminRepsRes.data) && adminRepsRes.data.length > 0) {
+      for (const rep of adminRepsRes.data) {
+        if (rep?.id) {
+          await directusFetch(`/items/administrative_reports/${encodeURIComponent(rep.id)}`, {
+            method: "DELETE"
+          }).catch(() => {
+          });
+        }
+      }
+    }
+  } catch {
+  }
+  const nullableFkTables = [
+    { collection: "customers", field: "assigned_marketer_id" },
+    { collection: "cold_leads", field: "assigned_to" },
+    { collection: "leave_requests", field: "personnel_id" },
+    { collection: "advance_requests", field: "personnel_id" },
+    { collection: "payroll_adjustments", field: "personnel_id" },
+    { collection: "payroll_slips", field: "personnel_id" },
+    { collection: "personnel_salary_configs", field: "personnel_id" }
+  ];
+  await Promise.all(
+    nullableFkTables.map(async ({ collection, field }) => {
+      try {
+        const res = await directusFetch(
+          `/items/${collection}?filter[${field}][_eq]=${encodeURIComponent(id)}&fields=id&limit=-1`
+        ).catch(() => null);
+        if (res?.data && Array.isArray(res.data) && res.data.length > 0) {
+          for (const row of res.data) {
+            if (row?.id) {
+              await directusFetch(`/items/${collection}/${encodeURIComponent(row.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ [field]: null })
+              }).catch(() => {
+              });
+            }
+          }
+        }
+      } catch {
+      }
+    })
+  );
+  let personnelDeleted = false;
+  let lastError = "";
+  try {
+    await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, { method: "DELETE" });
+    personnelDeleted = true;
+  } catch (e) {
+    const msg = String(e?.message || "");
+    if (msg.includes("404") || msg.toLowerCase().includes("not found")) {
+      personnelDeleted = true;
+    } else {
+      console.warn(`Directus personnel delete error for ${id}:`, msg);
+      lastError = msg;
+    }
+  }
+  if (personnelDeleted) {
+    let directusUserIdToDelete = targetUserId;
+    if (!directusUserIdToDelete && targetEmail) {
+      try {
+        const uRes = await directusFetch(
+          `/users?filter[email][_ieq]=${encodeURIComponent(targetEmail)}&fields=id,email&limit=1`
+        ).catch(() => null);
+        if (uRes?.data?.[0]?.id) {
+          directusUserIdToDelete = String(uRes.data[0].id);
+        }
+      } catch {
+      }
+    }
+    if (directusUserIdToDelete && !directusUserIdToDelete.startsWith("p-") && targetEmail !== "kiani@company.ir") {
+      try {
+        await directusFetch(`/users/${encodeURIComponent(directusUserIdToDelete)}`, {
+          method: "DELETE"
+        });
+      } catch (ue) {
+        const uMsg = String(ue?.message || "");
+        if (!uMsg.includes("404") && !uMsg.toLowerCase().includes("not found")) {
+          console.warn(`Directus user delete warning for ${directusUserIdToDelete}:`, uMsg);
+        }
+      }
+    }
+  }
+  return personnelDeleted ? { deleted: true } : { deleted: false, error: lastError };
+}
+router3.delete("/:id", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u0647\u0645\u06A9\u0627\u0631 \u0627\u0633\u062A." });
+  }
+  const { id } = req.params;
+  const targetExisting = personnelData.find((p) => String(p.id) === String(id));
+  if (!reqUser.isSuperAdmin) {
+    if (targetExisting && (isSuperAdminPersonnel(targetExisting) || targetExisting.is_tenant_owner)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "\u0627\u0645\u06A9\u0627\u0646 \u062D\u0630\u0641 \u0645\u0627\u0644\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u06CC\u0627 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F."
+      });
+    }
+    if (targetExisting && !reqUser.allowedTenantIds.some((aid) => matchesTenant(targetExisting.tenant_id, aid))) {
+      return res.status(403).json({
+        error: "FORBIDDEN_TENANT",
+        message: "\u0634\u0645\u0627 \u0641\u0642\u0637 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u067E\u0631\u0633\u0646\u0644 \u0633\u0627\u0632\u0645\u0627\u0646 \u062E\u0648\u062F \u0647\u0633\u062A\u06CC\u062F."
+      });
+    }
+  }
+  const result = await deletePersonnelFromDirectus(id);
+  if (!result.deleted) {
+    return res.status(500).json({
+      error: "DELETE_FAILED",
+      message: `\u062D\u0630\u0641 \u0647\u0645\u06A9\u0627\u0631 \u0627\u0632 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0628\u0627 \u062E\u0637\u0627 \u0645\u0648\u0627\u062C\u0647 \u0634\u062F: ${result.error || "\u062E\u0637\u0627\u06CC \u0646\u0627\u0645\u0634\u062E\u0635"}`
+    });
+  }
+  setPersonnelData(personnelData.filter((p) => String(p.id) !== String(id)));
+  invalidateCustomersCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
+  res.json({ success: true });
+});
+router3.post("/batch-permissions", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u062F\u0633\u062A\u0631\u0633\u06CC\u200C\u0647\u0627 \u0627\u0633\u062A." });
+  }
+  const { personnel_ids, permissions } = req.body;
+  if (!Array.isArray(personnel_ids) || personnel_ids.length === 0 || !permissions) {
+    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647\u200C\u0647\u0627\u06CC \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0648 \u0645\u0627\u062A\u0631\u06CC\u0633 \u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  const safePermissions = { ...permissions };
+  if (!reqUser.isSuperAdmin) {
+    delete safePermissions.allowed_tenant_ids;
+    safePermissions.can_manage_tenants = false;
+  }
+  let updatedCount = 0;
+  for (const pid of personnel_ids) {
+    const idx = personnelData.findIndex((p) => String(p.id) === String(pid));
+    if (idx !== -1) {
+      const target = personnelData[idx];
+      if (!reqUser.isSuperAdmin && (isSuperAdminPersonnel(target) || !reqUser.allowedTenantIds.some((aid) => matchesTenant(target.tenant_id, aid)))) {
+        continue;
+      }
+      personnelData[idx].permissions = {
+        ...personnelData[idx].permissions || { allowed_menus: [] },
+        ...safePermissions
+      };
+    }
+    if (directusUrl && directusAdminToken) {
+      try {
+        await directusFetch(`/items/personnel/${encodeURIComponent(pid)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ permissions: safePermissions })
+        });
+      } catch {
+      }
+    }
+    updatedCount++;
+  }
+  res.json({ success: true, updatedCount });
+});
+router3.post("/batch-delete", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u06AF\u0631\u0648\u0647\u06CC \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0627\u0633\u062A." });
+  }
+  const { personnel_ids } = req.body;
+  if (!Array.isArray(personnel_ids) || personnel_ids.length === 0) {
+    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647\u200C\u0647\u0627\u06CC \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  const deletedIds = /* @__PURE__ */ new Set();
+  const failedIds = [];
+  for (const pid of personnel_ids) {
+    const target = personnelData.find((p) => String(p.id) === String(pid));
+    if (!reqUser.isSuperAdmin && target && (isSuperAdminPersonnel(target) || target.is_tenant_owner || !reqUser.allowedTenantIds.some((aid) => matchesTenant(target.tenant_id, aid)))) {
+      failedIds.push({ id: String(pid), error: "\u0639\u062F\u0645 \u062F\u0633\u062A\u0631\u0633\u06CC \u0628\u0647 \u062D\u0630\u0641 \u0627\u06CC\u0646 \u0647\u0645\u06A9\u0627\u0631" });
+      continue;
+    }
+    const resDel = await deletePersonnelFromDirectus(String(pid));
+    if (resDel.deleted) {
+      deletedIds.add(String(pid));
+    } else {
+      failedIds.push({ id: String(pid), error: resDel.error });
+    }
+  }
+  if (deletedIds.size > 0) {
+    setPersonnelData(personnelData.filter((p) => !deletedIds.has(String(p.id))));
+    invalidateCustomersCache();
+    invalidateDashboardSummaryCache();
+    invalidateAnalyticsCache();
+  }
+  if (failedIds.length > 0 && deletedIds.size === 0) {
+    return res.status(500).json({
+      error: "BATCH_DELETE_FAILED",
+      message: `\u062D\u0630\u0641 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0627\u0632 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F: ${failedIds[0].error || "\u062E\u0637\u0627\u06CC \u0646\u0627\u0645\u0634\u062E\u0635"}`,
+      failedIds
+    });
+  }
+  res.json({ success: true, deletedCount: deletedIds.size, failedCount: failedIds.length });
+});
+router3.post("/me/profile", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({
+      error: "UNAUTHORIZED",
+      message: "\u0646\u0634\u0633\u062A \u06A9\u0627\u0631\u0628\u0631\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0645\u062C\u062F\u062F\u0627\u064B \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u062F."
+    });
+  }
+  const { userId, personnelId, userEmail, userName, isAdmin } = reqUser;
+  const {
+    name,
+    phone,
+    username,
+    bank_card_number,
+    iban,
+    national_id,
+    avatar,
+    emergency_contact_name,
+    emergency_contact_phone,
+    emergency_contact_relation,
+    family_contacts,
+    phones
+  } = req.body;
+  const targetId = personnelId || userId;
+  const existing = personnelData.find(
+    (p) => p.id === targetId || userId && p.user_id === userId || userEmail && p.email?.toLowerCase() === userEmail?.toLowerCase()
+  );
+  if (!isAdmin) {
+    const hasUnauthorizedIdentityChange = name !== void 0 && String(name).trim() !== String(existing?.name || "").trim() || phone !== void 0 && String(phone).trim() !== String(existing?.phone || "").trim() || username !== void 0 && String(username).trim() !== String(existing?.username || "").trim() || national_id !== void 0 && String(national_id).trim() !== String(existing?.national_id || "").trim() || avatar !== void 0 && String(avatar || "").trim() !== String(existing?.avatar || existing?.profile_image || "").trim() || emergency_contact_name !== void 0 || emergency_contact_phone !== void 0 || emergency_contact_relation !== void 0 || family_contacts !== void 0 || phones !== void 0;
+    if (hasUnauthorizedIdentityChange) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "\u062A\u0646\u0647\u0627 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062A\u063A\u06CC\u06CC\u0631 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0648\u06CC\u062A\u06CC \u0648 \u067E\u0631\u0633\u0646\u0644\u06CC \u0645\u06CC\u200C\u0628\u0627\u0634\u062F. \u0634\u0645\u0627 \u0641\u0642\u0637 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC\u062F \u0634\u0645\u0627\u0631\u0647 \u06A9\u0627\u0631\u062A \u0628\u0627\u0646\u06A9\u06CC \u0648 \u0634\u0645\u0627\u0631\u0647 \u0634\u0628\u0627 \u0631\u0627 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u06A9\u0646\u06CC\u062F."
+      });
+    }
+  }
+  const personnelPatch = {};
+  if (isAdmin) {
+    if (name !== void 0) personnelPatch.name = String(name).trim();
+    if (phone !== void 0) personnelPatch.phone = String(phone).trim();
+    if (username !== void 0) personnelPatch.username = String(username).trim();
+    if (national_id !== void 0) personnelPatch.national_id = String(national_id).trim();
+    if (avatar !== void 0) personnelPatch.avatar = avatar;
+    if (emergency_contact_name !== void 0) personnelPatch.emergency_contact_name = String(emergency_contact_name).trim();
+    if (emergency_contact_phone !== void 0) personnelPatch.emergency_contact_phone = String(emergency_contact_phone).trim();
+    if (emergency_contact_relation !== void 0) personnelPatch.emergency_contact_relation = String(emergency_contact_relation).trim();
+    if (family_contacts !== void 0) personnelPatch.family_contacts = family_contacts;
+    if (phones !== void 0) personnelPatch.phones = phones;
+  }
+  if (bank_card_number !== void 0) personnelPatch.bank_card_number = String(bank_card_number).trim();
+  if (iban !== void 0) personnelPatch.iban = String(iban).trim();
+  let targetPersonnel = null;
+  if (directusUrl && directusAdminToken && targetId) {
+    try {
+      const directusPersonnelPatch = { ...personnelPatch };
+      if (isAdmin && avatar !== void 0) {
+        const fileId = extractFileId(avatar);
+        if (fileId) directusPersonnelPatch.avatar = fileId;
+        else if (!avatar) directusPersonnelPatch.avatar = null;
+        else delete directusPersonnelPatch.avatar;
+      }
+      const patched = await directusFetch(`/items/personnel/${encodeURIComponent(targetId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(directusPersonnelPatch)
+      });
+      if (patched?.data) {
+        targetPersonnel = enrichPersonnel(patched.data);
+      }
+      if (isAdmin && userId) {
+        const fileId = extractFileId(avatar);
+        const userPatch = {};
+        if (name !== void 0) userPatch.first_name = String(name).trim();
+        if (avatar !== void 0) {
+          if (fileId) userPatch.avatar = fileId;
+          else if (!avatar) userPatch.avatar = null;
+        }
+        if (Object.keys(userPatch).length > 0) {
+          await directusFetch(`/users/${userId}`, {
+            method: "PATCH",
+            body: JSON.stringify(userPatch)
+          }).catch(() => {
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("Directus personnel profile PATCH warning:", err.message);
+    }
+  }
+  const idx = personnelData.findIndex(
+    (p) => p.id === targetId || userId && p.user_id === userId || userEmail && p.email?.toLowerCase() === userEmail?.toLowerCase()
+  );
+  if (idx >= 0) {
+    personnelData[idx] = { ...personnelData[idx], ...personnelPatch };
+    if (!targetPersonnel) targetPersonnel = personnelData[idx];
+  } else {
+    const newLocal = {
+      id: targetId || "p-1",
+      name: (isAdmin ? name : void 0) || userName || "\u06A9\u0627\u0631\u0628\u0631 \u0633\u06CC\u0633\u062A\u0645",
+      email: userEmail || "",
+      phone: (isAdmin ? phone : void 0) || "",
+      role: "marketer",
+      status: "active",
+      active: true,
+      ...personnelPatch
+    };
+    personnelData.push(newLocal);
+    if (!targetPersonnel) targetPersonnel = newLocal;
+  }
+  res.json({
+    success: true,
+    personnel: targetPersonnel,
+    message: "\u0645\u0634\u062E\u0635\u0627\u062A \u067E\u0631\u0648\u0641\u0627\u06CC\u0644 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0645\u0631\u06A9\u0632\u06CC \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F."
+  });
+});
+var personnel_routes_default = router3;
 
 // server/routes/auth.routes.ts
-var router3 = Router3();
+var router4 = Router4();
 var DAILY_CHECKIN_CACHE_FILE = path2.join(os.tmpdir(), "alphadesk-daily-checkin.json");
 var dailyCheckinMap = /* @__PURE__ */ new Map();
 var inFlightDailyCheckinKeys = /* @__PURE__ */ new Set();
@@ -4650,9 +7605,9 @@ function dispatchLoginSms(req, info) {
     ).catch((e) => console.warn("Login SMS pattern send to admin warning:", e.message));
   });
 }
-router3.get("/assets/:id", handleAssetProxy);
-router3.get("/api/assets/:id", handleAssetProxy);
-router3.post("/register", async (req, res) => {
+router4.get("/assets/:id", handleAssetProxy);
+router4.get("/api/assets/:id", handleAssetProxy);
+router4.post("/register", async (req, res) => {
   const { email, password, name, phone, first_name, last_name } = req.body;
   if (!email || !password) {
     return res.status(400).json({ error: "\u0627\u06CC\u0645\u06CC\u0644 \u0648 \u06A9\u0644\u0645\u0647 \u0639\u0628\u0648\u0631 \u0627\u0644\u0632\u0627\u0645\u06CC \u0647\u0633\u062A\u0646\u062F." });
@@ -4687,7 +7642,7 @@ router3.post("/register", async (req, res) => {
       });
       const createdUser = createdUserRes.data;
       const cleanUsername2 = String(req.body.username || "").trim() || cleanEmail.split("@")[0];
-      const personnelId = crypto6.randomUUID();
+      const personnelId = crypto7.randomUUID();
       const personnelPayload = {
         id: personnelId,
         name: fullName,
@@ -4766,7 +7721,7 @@ router3.post("/register", async (req, res) => {
     personnel: newP
   });
 });
-router3.post("/login", async (req, res) => {
+router4.post("/login", async (req, res) => {
   const { email, username, phone, password } = req.body;
   const rawIdentifier = (email || username || phone || "").trim();
   if (!rawIdentifier || !password) {
@@ -4855,7 +7810,7 @@ router3.post("/login", async (req, res) => {
         }
         if (!pItem) {
           const cleanPName = `${meUser.first_name || ""} ${meUser.last_name || ""}`.trim() || meUser.email;
-          const newPId = crypto6.randomUUID();
+          const newPId = crypto7.randomUUID();
           const newPersonnelPayload = {
             id: newPId,
             name: cleanPName,
@@ -4880,13 +7835,31 @@ router3.post("/login", async (req, res) => {
             message: "\u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u0634\u0645\u0627 \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631\u06CC\u062A \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A \u0648 \u0627\u0645\u06A9\u0627\u0646 \u0648\u0631\u0648\u062F \u0628\u0647 \u0633\u0627\u0645\u0627\u0646\u0647 \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F. \u0644\u0637\u0641\u0627\u064B \u0628\u0627 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u062A\u0645\u0627\u0633 \u0628\u06AF\u06CC\u0631\u06CC\u062F."
           });
         }
+        const isSuperAdmin = Boolean(isSuperAdminPersonnel(pItem) || !pItem && isDirectusAdmin);
         const isAdmin = Boolean(
-          pItem ? pItem.role === "admin" || pItem.role === "sales_manager" : isDirectusAdmin
+          isSuperAdmin || (pItem ? pItem.role === "admin" || pItem.role === "sales_manager" || pItem.is_tenant_owner === true : isDirectusAdmin)
         );
-        const appRole = pItem ? pItem.role : isAdmin ? "admin" : "marketer";
+        const appRole = isSuperAdmin ? "super_admin" : pItem ? pItem.role : isAdmin ? "admin" : "marketer";
+        const allowedTenantIds = resolveUserAllowedTenantIds({
+          personnel: pItem,
+          userId: meUser.id,
+          userEmail: meUser.email,
+          isSuperAdmin
+        });
+        registerVerifiedSession(accessToken, {
+          userId: String(meUser.id),
+          personnelId: String(pItem?.id || meUser.id),
+          email: String(meUser.email || ""),
+          roleId,
+          isDirectusAdmin
+        });
         let avatarUrl = formatAvatarUrl(meUser.avatar || pItem?.avatar);
         if (pItem && avatarUrl) {
           pItem.avatar = avatarUrl;
+        }
+        if (pItem) {
+          pItem.is_super_admin = isSuperAdmin;
+          pItem.allowed_tenant_ids = allowedTenantIds;
         }
         const fullName = pItem?.name || `${meUser.first_name || ""} ${meUser.last_name || ""}`.trim() || meUser.email;
         const todayWorkdayKey = getTehranWorkdayKey();
@@ -4912,7 +7885,11 @@ router3.post("/login", async (req, res) => {
             role_id: roleId,
             avatar: avatarUrl,
             is_admin: isAdmin,
-            app_role: appRole
+            is_super_admin: isSuperAdmin,
+            is_tenant_owner: Boolean(pItem?.is_tenant_owner),
+            app_role: appRole,
+            tenant_id: pItem?.tenant_id || allowedTenantIds[0] || "1",
+            allowed_tenant_ids: allowedTenantIds
           },
           personnel_id: pItem?.id,
           personnel: pItem
@@ -4981,26 +7958,48 @@ router3.post("/login", async (req, res) => {
     if (fallbackAvatarUrl) {
       found.avatar = fallbackAvatarUrl;
     }
+    const enrichedFound = enrichPersonnel(found);
+    const localSuperAdmin = isSuperAdminPersonnel(enrichedFound);
+    const localAllowedTenants = resolveUserAllowedTenantIds({
+      personnel: enrichedFound,
+      userId: enrichedFound.user_id || enrichedFound.id,
+      userEmail: enrichedFound.email,
+      isSuperAdmin: localSuperAdmin
+    });
+    const localToken = "local-token-" + enrichedFound.id;
+    registerVerifiedSession(localToken, {
+      userId: String(enrichedFound.user_id || enrichedFound.id),
+      personnelId: String(enrichedFound.id),
+      email: String(enrichedFound.email || ""),
+      roleId: localSuperAdmin ? DIRECTUS_ADMIN_ROLE_ID : DIRECTUS_STAFF_ROLE_ID,
+      isDirectusAdmin: localSuperAdmin
+    });
+    enrichedFound.is_super_admin = localSuperAdmin;
+    enrichedFound.allowed_tenant_ids = localAllowedTenants;
     return res.json({
       success: true,
-      access_token: "local-token-" + found.id,
+      access_token: localToken,
       workday_key: todayWorkdayKey,
       user: {
-        id: found.id,
-        email: found.email,
-        username: found.username,
-        name: found.name,
-        role_id: found.role === "admin" ? DIRECTUS_ADMIN_ROLE_ID : DIRECTUS_STAFF_ROLE_ID,
-        avatar: fallbackAvatarUrl || found.avatar,
-        is_admin: found.role === "admin",
-        app_role: found.role
+        id: enrichedFound.id,
+        email: enrichedFound.email,
+        username: enrichedFound.username,
+        name: enrichedFound.name,
+        role_id: localSuperAdmin ? DIRECTUS_ADMIN_ROLE_ID : DIRECTUS_STAFF_ROLE_ID,
+        avatar: fallbackAvatarUrl || enrichedFound.avatar,
+        is_admin: localSuperAdmin || enrichedFound.role === "admin" || enrichedFound.is_tenant_owner === true,
+        is_super_admin: localSuperAdmin,
+        is_tenant_owner: Boolean(enrichedFound.is_tenant_owner),
+        app_role: localSuperAdmin ? "super_admin" : enrichedFound.role,
+        tenant_id: enrichedFound.tenant_id || localAllowedTenants[0] || "1",
+        allowed_tenant_ids: localAllowedTenants
       },
-      personnel: found
+      personnel: enrichedFound
     });
   }
   res.status(401).json({ error: "\u06A9\u0627\u0631\u0628\u0631\u06CC \u0628\u0627 \u0627\u06CC\u0646 \u0645\u0634\u062E\u0635\u0627\u062A \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
 });
-router3.post("/daily-checkin", async (req, res) => {
+router4.post("/daily-checkin", async (req, res) => {
   const { userId, personnelId, userName, userEmail, isSessionRevoked, isInactive, isAuthenticated } = getRequestUser(req);
   if (isInactive) {
     return res.status(403).json({
@@ -5084,7 +8083,7 @@ router3.post("/daily-checkin", async (req, res) => {
     inFlightDailyCheckinKeys.delete(lockKey);
   }
 });
-router3.get("/me", async (req, res) => {
+router4.get("/me", async (req, res) => {
   const { userId, personnelId, userRole, isAdmin, userName, userEmail, isSessionRevoked, isInactive } = getRequestUser(req);
   if (isInactive) {
     return res.status(403).json({
@@ -5192,10 +8191,34 @@ router3.get("/me", async (req, res) => {
       pItem.avatar = avatarUrl;
     }
   }
-  const effectiveIsAdmin = Boolean(
-    pItem ? pItem.role === "admin" || pItem.role === "sales_manager" : isDirectusAdmin
+  const effectiveIsSuperAdmin = Boolean(
+    isSuperAdminPersonnel(pItem) || !pItem && isDirectusAdmin
   );
-  const effectiveRole = pItem ? pItem.role : effectiveIsAdmin ? "admin" : "marketer";
+  const effectiveIsAdmin = Boolean(
+    effectiveIsSuperAdmin || (pItem ? pItem.role === "admin" || pItem.role === "sales_manager" || pItem.is_tenant_owner === true : isDirectusAdmin)
+  );
+  const effectiveRole = effectiveIsSuperAdmin ? "super_admin" : pItem ? pItem.role : effectiveIsAdmin ? "admin" : "marketer";
+  const allowedTenantIds = resolveUserAllowedTenantIds({
+    personnel: pItem,
+    userId,
+    userEmail,
+    isSuperAdmin: effectiveIsSuperAdmin
+  });
+  if (pItem) {
+    pItem.is_super_admin = effectiveIsSuperAdmin;
+    pItem.allowed_tenant_ids = allowedTenantIds;
+  }
+  const reqAuthHeader = req.headers["authorization"] || "";
+  const bearerToken = reqAuthHeader.replace(/^Bearer\s+/i, "").trim();
+  if (bearerToken && (userId || pItem?.id)) {
+    registerVerifiedSession(bearerToken, {
+      userId: String(userId || pItem?.user_id || pItem?.id || ""),
+      personnelId: String(pItem?.id || personnelId || userId || ""),
+      email: String(userEmail || pItem?.email || ""),
+      roleId: "",
+      isDirectusAdmin
+    });
+  }
   res.json({
     user: {
       id: userId || personnelId,
@@ -5203,13 +8226,17 @@ router3.get("/me", async (req, res) => {
       email: userEmail || pItem?.email,
       avatar: avatarUrl,
       is_admin: effectiveIsAdmin,
-      app_role: effectiveRole
+      is_super_admin: effectiveIsSuperAdmin,
+      is_tenant_owner: Boolean(pItem?.is_tenant_owner),
+      app_role: effectiveRole,
+      tenant_id: pItem?.tenant_id || allowedTenantIds[0] || "1",
+      allowed_tenant_ids: allowedTenantIds
     },
     personnel_id: personnelId || pItem?.id,
     personnel: pItem
   });
 });
-router3.post("/change-password", async (req, res) => {
+router4.post("/change-password", async (req, res) => {
   const { current_password, new_password } = req.body;
   const { userId, personnelId, userEmail } = getRequestUser(req);
   if (!new_password || String(new_password).trim().length < 6) {
@@ -5250,28 +8277,29 @@ router3.post("/change-password", async (req, res) => {
   }
   res.json({ success: true, message: "\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062A\u063A\u06CC\u06CC\u0631 \u06CC\u0627\u0641\u062A." });
 });
-router3.post("/logout-all", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
+router4.post("/logout-all", async (req, res) => {
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
     return res.status(403).json({
       error: "FORBIDDEN",
-      message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0627\u0631\u0634\u062F \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062E\u0631\u0648\u062C \u0647\u0645\u06AF\u0627\u0646\u06CC \u06A9\u0627\u0631\u0628\u0631\u0627\u0646 \u0627\u0633\u062A."
+      message: "\u0641\u0642\u0637 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0633\u0627\u0645\u0627\u0646\u0647 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062E\u0631\u0648\u062C \u0647\u0645\u06AF\u0627\u0646\u06CC \u06A9\u0627\u0631\u0628\u0631\u0627\u0646 \u0627\u0633\u062A."
     });
   }
   const revTs = Date.now();
   setGlobalSessionRevocationTimestamp(revTs);
+  clearAllVerifiedSessions();
   return res.json({
     success: true,
     revocationTimestamp: revTs,
     message: "\u062A\u0645\u0627\u0645\u06CC \u0646\u0634\u0633\u062A\u200C\u0647\u0627\u06CC \u06A9\u0627\u0631\u06CC \u0641\u0639\u0627\u0644 \u062F\u0631 \u0633\u0627\u0645\u0627\u0646\u0647 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0644\u063A\u0648 \u0634\u062F\u0646\u062F \u0648 \u062A\u0645\u0627\u0645\u06CC \u06A9\u0627\u0631\u0628\u0631\u0627\u0646 \u0644\u0627\u06AF\u06CC\u0646\u200C\u0634\u062F\u0647 \u062E\u0627\u0631\u062C \u06AF\u0631\u062F\u06CC\u062F\u0646\u062F."
   });
 });
-var auth_routes_default = router3;
+var auth_routes_default = router4;
 
 // server/routes/customers.routes.ts
-import { Router as Router4 } from "express";
-import crypto7 from "crypto";
-var router4 = Router4();
+import { Router as Router5 } from "express";
+import crypto8 from "crypto";
+var router5 = Router5();
 async function computePersonnelFreeQuota(targetPersonnelId, claimLimit = 20, targetPersonnelName) {
   const normTargetName = normalizePersianString(targetPersonnelName);
   if (directusUrl && directusAdminToken) {
@@ -5327,7 +8355,7 @@ async function computePersonnelFreeQuota(targetPersonnelId, claimLimit = 20, tar
     requiresSuccessToUnlock: activeUnclosedCount >= claimLimit && successfulCount === 0
   };
 }
-router4.get("/free-quota", async (req, res) => {
+router5.get("/free-quota", async (req, res) => {
   const { personnelId, userId, userName } = getRequestUser(req);
   const targetId = req.query.personnel_id || personnelId || userId;
   const targetName = req.query.personnel_name || userName;
@@ -5345,7 +8373,7 @@ router4.get("/free-quota", async (req, res) => {
   const quota = await computePersonnelFreeQuota(targetId, limit, targetName);
   res.json(quota);
 });
-router4.post("/check-duplicate", async (req, res) => {
+router5.post("/check-duplicate", async (req, res) => {
   const { value, channel_type, customer_id } = req.body;
   if (!value || typeof value !== "string") {
     return res.json({ isDuplicate: false });
@@ -5512,7 +8540,7 @@ function sortCustomersList(items, sortKey) {
     (a, b) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime()
   );
 }
-router4.get("/", async (req, res) => {
+router5.get("/", async (req, res) => {
   const { search, status, marketer_id, expired_only, page, limit, free_only, all, sort, followup_filter } = req.query;
   const { userId, personnelId, isAdmin, userName, tenantId, canViewAllCustomers } = getRequestUser(req);
   const isUnlimited = all === "true" || limit === "all" || limit === "20000";
@@ -5539,7 +8567,7 @@ router4.get("/", async (req, res) => {
     const cachedList = await ensureCustomersCache().catch(() => customersData);
     updateExpirationFlags();
     let list2 = cachedList.map((c) => computeCustomerExpiration(c));
-    if (tenantId && tenantId !== "all" && (isAdmin || isFreeOnly)) {
+    if (tenantId && tenantId !== "all") {
       list2 = list2.filter((c) => matchesTenant(c.tenant_id, tenantId));
     }
     if (!isAdmin && !canViewAllCustomers && (userId || personnelId) && !isFreeOnly) {
@@ -5722,11 +8750,10 @@ router4.get("/", async (req, res) => {
       const fieldsQuery = `&fields=id,company_name,business_type,province,city,manager_name,manager_phones,negotiator_name,negotiator_phones,mobile_numbers,landline_numbers,telegram_phone,telegram_ids,instagram_ids,emails,websites,next_followup_date,assigned_marketer_id,assigned_marketer_name,assignment_deadline,status,is_expired,claimed_from_pool,date_created,date_updated,tenant_id`;
       let filterQuery = "";
       let andIdx = 0;
-      if (tenantId && tenantId !== "all") {
-        const tenantNum = resolveDirectusTenantId(tenantId);
-        if (tenantNum && tenantNum >= 1) {
-          filterQuery += `&filter[_and][${andIdx++}][tenant_id][_eq]=${tenantNum}`;
-        }
+      const tenantFilter = buildDirectusTenantFilter(tenantId, andIdx);
+      if (tenantFilter.consumed) {
+        filterQuery += tenantFilter.clause;
+        andIdx++;
       }
       if (!isAdmin && !canViewAllCustomers && !isFreeOnly) {
         const cleanPId = personnelId ? String(personnelId).trim().toLowerCase() : "";
@@ -5755,12 +8782,21 @@ router4.get("/", async (req, res) => {
       if (marketer_id && marketer_id !== "\u0647\u0645\u0647") {
         filterQuery += `&filter[_and][${andIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent(String(marketer_id))}`;
       }
+      const neverExpIds = getNeverExpiringPersonnelIds();
       if (expired_only === "true") {
         filterQuery += `&filter[_and][${andIdx++}][is_expired][_eq]=true`;
+        if (neverExpIds.length > 0) {
+          filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(","))}`;
+          andIdx++;
+        }
       }
       if (isFreeOnly) {
         filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][is_expired][_eq]=true`;
         andIdx++;
+        if (neverExpIds.length > 0) {
+          filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(","))}`;
+          andIdx++;
+        }
       }
       if (!isAllFollowups) {
         const ff = String(followup_filter);
@@ -5887,6 +8923,12 @@ router4.get("/", async (req, res) => {
             return false;
           });
         }
+        if (expired_only === "true") {
+          items = items.filter((c) => Boolean(c.is_expired) && !c.never_expires);
+        }
+        if (isFreeOnly) {
+          items = items.filter((c) => !c.never_expires && (!c.assigned_marketer_id || c.is_expired));
+        }
         if (search && typeof search === "string" && search.trim()) {
           const contactMatchedIdSet = new Set(contactMatchedCustomerIds.map(String));
           items = items.filter(
@@ -5922,7 +8964,7 @@ router4.get("/", async (req, res) => {
   }
   updateExpirationFlags();
   let list = customersData.map((c) => computeCustomerExpiration(c));
-  if (tenantId && tenantId !== "all" && (isAdmin || isFreeOnly)) {
+  if (tenantId && tenantId !== "all") {
     list = list.filter((c) => matchesTenant(c.tenant_id, tenantId));
   }
   if (!isAdmin && !canViewAllCustomers && (userId || personnelId) && !isFreeOnly) {
@@ -5980,7 +9022,7 @@ router4.get("/", async (req, res) => {
     }
   });
 });
-router4.get("/:id", async (req, res) => {
+router5.get("/:id", async (req, res) => {
   const { id } = req.params;
   if (directusUrl && directusAdminToken) {
     try {
@@ -6042,7 +9084,7 @@ router4.get("/:id", async (req, res) => {
   cust.contacts = contactsData.filter((ct) => String(ct.customer_id) === String(id));
   res.json(cust);
 });
-router4.post("/sync-followups", async (req, res) => {
+router5.post("/sync-followups", async (req, res) => {
   res.json({
     success: true,
     message: "\u0647\u0645\u06AF\u0627\u0645\u200C\u0633\u0627\u0632\u06CC \u0645\u0648\u0639\u062F \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0628\u0631 \u0627\u0633\u0627\u0633 \u0622\u062E\u0631\u06CC\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062F\u0631 \u067E\u0633\u200C\u0632\u0645\u06CC\u0646\u0647 \u0622\u063A\u0627\u0632 \u0634\u062F."
@@ -6051,7 +9093,7 @@ router4.post("/sync-followups", async (req, res) => {
     console.error("[AlphaDesk] Background followup sync error:", err.message);
   });
 });
-router4.get("/:id/contacts", async (req, res) => {
+router5.get("/:id/contacts", async (req, res) => {
   const { id } = req.params;
   if (directusUrl && directusAdminToken) {
     try {
@@ -6068,7 +9110,7 @@ router4.get("/:id/contacts", async (req, res) => {
   const filtered = contactsData.filter((ct) => String(ct.customer_id) === String(id));
   return res.json(filtered);
 });
-router4.post("/bulk-set-deadline", async (req, res) => {
+router5.post("/bulk-set-deadline", async (req, res) => {
   const { target = "all", marketer_id, customer_ids, days = 30 } = req.body;
   const daysCount = parseInt(String(days), 10) || 30;
   const nowMs = Date.now();
@@ -6120,7 +9162,7 @@ router4.post("/bulk-set-deadline", async (req, res) => {
     message: `\u0645\u0647\u0644\u062A \u0645\u0627\u0644\u06A9\u06CC\u062A ${targetCustomerIds.length || updatedCount} \u067E\u0631\u0648\u0646\u062F\u0647 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0628\u0647 ${daysCount} \u0631\u0648\u0632 (\u062A\u0627 \u062A\u0627\u0631\u06CC\u062E \u0633\u0631\u0631\u0633\u06CC\u062F \u062C\u062F\u06CC\u062F) \u062A\u0646\u0638\u06CC\u0645 \u06AF\u0631\u062F\u06CC\u062F.`
   });
 });
-router4.post("/bulk-extend", async (req, res) => {
+router5.post("/bulk-extend", async (req, res) => {
   const { customer_ids, extend_days = 7 } = req.body;
   const daysCount = parseInt(String(extend_days), 10) || 7;
   const nowMs = Date.now();
@@ -6157,7 +9199,7 @@ router4.post("/bulk-extend", async (req, res) => {
     message: `\u0645\u0647\u0644\u062A \u0645\u0627\u0644\u06A9\u06CC\u062A ${targetIds.length} \u067E\u0631\u0648\u0646\u062F\u0647 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0628\u0647 \u0645\u062F\u062A ${daysCount} \u0631\u0648\u0632 \u062A\u0645\u062F\u06CC\u062F \u06AF\u0631\u062F\u06CC\u062F.`
   });
 });
-router4.post("/bulk-switch", async (req, res) => {
+router5.post("/bulk-switch", async (req, res) => {
   const { customer_ids, new_marketer_id, new_marketer_name, duration_days = 7 } = req.body;
   const daysCount = parseInt(String(duration_days), 10) || 7;
   const nowTime = /* @__PURE__ */ new Date();
@@ -6201,11 +9243,22 @@ router4.post("/bulk-switch", async (req, res) => {
     message: `\u062A\u0639\u062F\u0627\u062F ${targetIds.length} \u067E\u0631\u0648\u0646\u062F\u0647 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0628\u0647 \xAB${targetPName}\xBB \u0648\u0627\u06AF\u0630\u0627\u0631 \u0634\u062F.`
   });
 });
-router4.post("/", async (req, res) => {
-  const { userId, personnelId, userName, tenantId } = getRequestUser(req);
+router5.post("/", async (req, res) => {
+  const { userId, personnelId, userName, tenantId, isSuperAdmin } = getRequestUser(req);
   const payload = req.body;
   if (!payload.company_name) {
     return res.status(400).json({ error: "\u0646\u0627\u0645 \u0634\u0631\u06A9\u062A \u06CC\u0627 \u0628\u0631\u0646\u062F \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  const effectiveTenantId = isSuperAdmin ? payload.tenant_id && payload.tenant_id !== "all" ? payload.tenant_id : tenantId || "default" : tenantId || "default";
+  if (!isSuperAdmin && effectiveTenantId && effectiveTenantId !== "all") {
+    const quota = await checkCustomerQuota(String(effectiveTenantId));
+    if (!quota.allowed) {
+      return res.status(403).json({
+        error: "QUOTA_EXCEEDED",
+        message: `\u0633\u0642\u0641 \u0645\u062C\u0627\u0632 \u062B\u0628\u062A \u067E\u0631\u0648\u0646\u062F\u0647 \u0645\u0634\u062A\u0631\u06CC \u062F\u0631 \u067E\u0644\u0646 \u0641\u0639\u0644\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 (${quota.max} \u067E\u0631\u0648\u0646\u062F\u0647) \u062A\u06A9\u0645\u06CC\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A. \u062C\u0647\u062A \u062B\u0628\u062A \u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u06CC\u062F \u0644\u0637\u0641\u0627\u064B \u067E\u0644\u0646 \u0627\u0634\u062A\u0631\u0627\u06A9 \u062E\u0648\u062F \u0631\u0627 \u0627\u0631\u062A\u0642\u0627 \u062F\u0647\u06CC\u062F.`,
+        quota
+      });
+    }
   }
   const extractedContacts = extractCustomerContacts(payload, "temp");
   const allPhones = [];
@@ -6245,7 +9298,7 @@ router4.post("/", async (req, res) => {
         }
       }
     }
-    const newId = payload.id || crypto7.randomUUID();
+    const newId = payload.id || crypto8.randomUUID();
     let marketerId = payload.assigned_marketer_id || personnelId || userId || null;
     let marketerName = payload.assigned_marketer_name || userName || "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647";
     if (marketerId) {
@@ -6253,7 +9306,7 @@ router4.post("/", async (req, res) => {
       marketerId = resolved.personnelId;
       if (resolved.personnelName) marketerName = resolved.personnelName;
     }
-    const targetTenantId = payload.tenant_id || tenantId || "default";
+    const targetTenantId = effectiveTenantId;
     const cleanPayload = cleanCustomerPayloadForDirectus(
       {
         ...payload,
@@ -6290,6 +9343,7 @@ router4.post("/", async (req, res) => {
         });
         upsertCustomerInCache(fullCustomer);
         invalidateDashboardSummaryCache();
+        invalidateAnalyticsCache();
         recentCustomerCreations.push({
           id: newId,
           company_name: (payload.company_name || "").trim(),
@@ -6318,12 +9372,13 @@ router4.post("/", async (req, res) => {
       timestamp: Date.now()
     });
     invalidateDashboardSummaryCache();
+    invalidateAnalyticsCache();
     res.status(201).json(newCustomer);
   } finally {
     activeCustomerCreationLocks.delete(phoneLockKey);
   }
 });
-router4.patch("/:id", async (req, res) => {
+router5.patch("/:id", async (req, res) => {
   const { id } = req.params;
   const payload = req.body;
   const userCtx = getRequestUser(req);
@@ -6461,6 +9516,7 @@ router4.patch("/:id", async (req, res) => {
       });
       upsertCustomerInCache(updatedCust);
       invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
       const memIdx = customersData.findIndex((c) => String(c.id) === String(id));
       if (memIdx !== -1) {
         customersData[memIdx] = { ...customersData[memIdx], ...updatedCust };
@@ -6491,9 +9547,10 @@ router4.patch("/:id", async (req, res) => {
   customersData[index] = updatedCustomer;
   invalidateCustomersCache();
   invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
   res.json(updatedCustomer);
 });
-router4.delete("/:id", async (req, res) => {
+router5.delete("/:id", async (req, res) => {
   const { id } = req.params;
   const { isAdmin, isPersonnelAdmin } = getRequestUser(req);
   if (!isAdmin && !isPersonnelAdmin) {
@@ -6544,6 +9601,7 @@ router4.delete("/:id", async (req, res) => {
       removeCustomerFromCache(id);
       invalidateReportsCache();
       invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
       return res.status(204).send();
     } catch (err) {
       if (err.message !== "DIRECTUS_UNREACHABLE_FALLBACK" && err.message !== "DIRECTUS_URL_NOT_CONFIGURED") {
@@ -6557,9 +9615,130 @@ router4.delete("/:id", async (req, res) => {
   removeCustomerFromCache(id);
   invalidateReportsCache();
   invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
   res.status(204).send();
 });
-router4.post("/:id/claim-free", async (req, res) => {
+router5.post("/:id/reassign", async (req, res) => {
+  const { id } = req.params;
+  const userCtx = getRequestUser(req);
+  if (!userCtx.isAuthenticated) {
+    return res.status(401).json({
+      error: "UNAUTHORIZED",
+      message: "\u0628\u0631\u0627\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u0647\u0645\u06A9\u0627\u0631 \u067E\u0631\u0648\u0646\u062F\u0647 \u0628\u0627\u06CC\u062F \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u062E\u0648\u062F \u0634\u0648\u06CC\u062F."
+    });
+  }
+  if (!userCtx.isAdmin && !userCtx.isPersonnelAdmin) {
+    return res.status(403).json({
+      error: "FORBIDDEN",
+      message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u06CC\u0627 \u0645\u062F\u06CC\u0631 \u0641\u0631\u0648\u0634 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062A\u063A\u06CC\u06CC\u0631 \u0647\u0645\u06A9\u0627\u0631 \u067E\u0631\u0648\u0646\u062F\u0647 \u0627\u0633\u062A."
+    });
+  }
+  const { new_marketer_id, new_marketer_name, duration_days } = req.body || {};
+  const days = Math.max(1, parseInt(String(duration_days ?? 7), 10) || 7);
+  if (!new_marketer_id && !new_marketer_name) {
+    return res.status(400).json({
+      error: "INVALID_MARKETER",
+      message: "\u0644\u0637\u0641\u0627\u064B \u0647\u0645\u06A9\u0627\u0631 \u062C\u062F\u06CC\u062F \u0631\u0627 \u0628\u0631\u0627\u06CC \u062A\u062E\u0635\u06CC\u0635 \u067E\u0631\u0648\u0646\u062F\u0647 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F."
+    });
+  }
+  const resolved = await resolvePersonnelId(new_marketer_id, new_marketer_name);
+  const safeFkId = directusUrl && directusAdminToken ? await getSafeDirectusPersonnelForeignKey(
+    resolved.personnelId || new_marketer_id,
+    resolved.personnelName || new_marketer_name
+  ) : resolved.personnelId || (new_marketer_id ? String(new_marketer_id).trim() : null);
+  const targetMarketerId = safeFkId || resolved.personnelId || null;
+  const targetMarketerName = (resolved.personnelName || new_marketer_name || "\u06A9\u0627\u0631\u0634\u0646\u0627\u0633 \u0641\u0631\u0648\u0634").trim();
+  if (!targetMarketerId && directusUrl && directusAdminToken) {
+    return res.status(400).json({
+      error: "PERSONNEL_NOT_FOUND",
+      message: `\u0647\u0645\u06A9\u0627\u0631 \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 (\xAB${targetMarketerName}\xBB) \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u067E\u0631\u0633\u0646\u0644 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F.`
+    });
+  }
+  const nowTime = /* @__PURE__ */ new Date();
+  const nowIso = nowTime.toISOString();
+  const deadline = addDays(nowTime, days);
+  const patchData = {
+    assigned_marketer_id: targetMarketerId,
+    assigned_marketer_name: targetMarketerName,
+    assignment_deadline: deadline,
+    assignment_duration_days: days,
+    is_expired: false,
+    date_updated: nowIso
+  };
+  if (directusUrl && directusAdminToken) {
+    try {
+      const patchedRes = await directusFetch(`/items/customers/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patchData)
+      });
+      const [reportsRes, contactsRes] = await Promise.all([
+        directusFetch(
+          `/items/customer_reports?filter[customer_id][_eq]=${encodeURIComponent(id)}&sort=-date_created`
+        ).catch(() => null),
+        directusFetch(
+          `/items/customer_contacts?filter[customer_id][_eq]=${encodeURIComponent(id)}`
+        ).catch(() => null)
+      ]);
+      const customerReports = reportsRes?.data && Array.isArray(reportsRes.data) ? reportsRes.data.sort(
+        (a, b) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime()
+      ) : void 0;
+      const customerContacts = contactsRes?.data && Array.isArray(contactsRes.data) ? contactsRes.data : void 0;
+      const mergedRaw = {
+        ...patchedRes?.data || { id, ...patchData }
+      };
+      if (customerReports !== void 0) {
+        mergedRaw.reports = customerReports;
+        if (customerReports.length > 0) {
+          mergedRaw.next_followup_date = customerReports[0].next_followup_date || null;
+        }
+      }
+      if (customerContacts !== void 0) {
+        mergedRaw.contacts = customerContacts;
+      }
+      const finalCust = computeCustomerExpiration(mergedRaw);
+      upsertCustomerInCache(finalCust);
+      const memIdx = customersData.findIndex((c) => String(c.id) === String(id));
+      if (memIdx !== -1) {
+        customersData[memIdx] = { ...customersData[memIdx], ...finalCust };
+      }
+      invalidateCustomersCache();
+      invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
+      return res.json(finalCust);
+    } catch (err) {
+      const msg = String(err?.message || "");
+      if (msg !== "DIRECTUS_UNREACHABLE_FALLBACK" && msg !== "DIRECTUS_URL_NOT_CONFIGURED") {
+        console.error(`Reassign customer ${id} Directus error:`, msg);
+        return res.status(500).json({
+          error: "DIRECTUS_REASSIGN_ERROR",
+          message: `\u062E\u0637\u0627 \u062F\u0631 \u062B\u0628\u062A \u062A\u063A\u06CC\u06CC\u0631 \u0647\u0645\u06A9\u0627\u0631 \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647: ${msg}`
+        });
+      }
+    }
+  }
+  const idx = customersData.findIndex((c) => String(c.id) === String(id));
+  if (idx === -1) {
+    return res.status(404).json({
+      error: "NOT_FOUND",
+      message: "\u067E\u0631\u0648\u0646\u062F\u0647 \u0645\u0634\u062A\u0631\u06CC \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u062F\u0631 \u0633\u0627\u0645\u0627\u0646\u0647 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F."
+    });
+  }
+  const foundReports = reportsData.filter((r) => String(r.customer_id) === String(id)).sort((a, b) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime());
+  const foundContacts = contactsData.filter((ct) => String(ct.customer_id) === String(id));
+  const updatedCustomer = computeCustomerExpiration({
+    ...customersData[idx],
+    ...patchData,
+    reports: foundReports,
+    contacts: foundContacts
+  });
+  customersData[idx] = updatedCustomer;
+  upsertCustomerInCache(updatedCustomer);
+  invalidateCustomersCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
+  return res.json(updatedCustomer);
+});
+router5.post("/:id/claim-free", async (req, res) => {
   const { userId, personnelId, userName, isAdmin, isPersonnelAdmin } = getRequestUser(req);
   const canAssignOthers = Boolean(isAdmin || isPersonnelAdmin);
   const targetPersonnelId = canAssignOthers ? req.body.personnel_id || personnelId || userId : personnelId || userId;
@@ -6614,6 +9793,12 @@ router4.post("/:id/claim-free", async (req, res) => {
       message: "\u0627\u06CC\u0646 \u067E\u0631\u0648\u0646\u062F\u0647 \u062F\u0631 \u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647 \u0642\u0631\u0627\u0631 \u062F\u0627\u0631\u062F \u0648 \u0642\u0627\u0628\u0644 \u0648\u0627\u06AF\u0630\u0627\u0631\u06CC \u0646\u06CC\u0633\u062A."
     });
   }
+  if (targetCustomer.never_expires || isMarketerNeverExpiring(targetCustomer.assigned_marketer_id, targetCustomer.assigned_marketer_name)) {
+    return res.status(400).json({
+      error: "NEVER_EXPIRES",
+      message: `\u067E\u0631\u0648\u0646\u062F\u0647\u200C\u0647\u0627\u06CC \u0647\u0645\u06A9\u0627\u0631 \xAB${targetCustomer.assigned_marketer_name}\xBB \u0645\u0634\u0645\u0648\u0644 \u0627\u0646\u0642\u0636\u0627 \u0646\u06CC\u0633\u062A\u0646\u062F \u0648 \u0642\u0627\u0628\u0644\u06CC\u062A \u0628\u0631\u062F\u0627\u0634\u062A \u0627\u0632 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0622\u0632\u0627\u062F \u0631\u0627 \u0646\u062F\u0627\u0631\u0646\u062F.`
+    });
+  }
   const isFree = targetCustomer.is_expired || !targetCustomer.assigned_marketer_id || targetCustomer.assigned_marketer_name === "\u062A\u062E\u0635\u06CC\u0635 \u0646\u06CC\u0627\u0641\u062A\u0647" || targetCustomer.assignment_deadline && (/* @__PURE__ */ new Date()).getTime() > new Date(targetCustomer.assignment_deadline).getTime();
   if (!isFree) {
     return res.status(400).json({
@@ -6635,7 +9820,7 @@ router4.post("/:id/claim-free", async (req, res) => {
     claimed_from_pool_at: nowTime.toISOString()
   };
   const auditReport = {
-    id: crypto7.randomUUID(),
+    id: crypto8.randomUUID(),
     customer_id: req.params.id,
     negotiator_name: patchData.assigned_marketer_name,
     negotiation_phone: targetCustomer.manager_phones?.[0] || targetCustomer.mobile_numbers?.[0] || "-",
@@ -6671,6 +9856,8 @@ router4.post("/:id/claim-free", async (req, res) => {
       const customerContacts = contactsRes?.data && Array.isArray(contactsRes.data) ? contactsRes.data : targetCustomer.contacts || [];
       invalidateCustomersCache();
       invalidateReportsCache();
+      invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
       const finalCust = computeCustomerExpiration({
         ...patchedRes.data || { ...targetCustomer, ...patchData },
         reports: customerReports,
@@ -6701,6 +9888,8 @@ router4.post("/:id/claim-free", async (req, res) => {
   }
   invalidateCustomersCache();
   invalidateReportsCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
   res.json({
     success: true,
     message: `\u067E\u0631\u0648\u0646\u062F\u0647 \xAB${customersData[idx]?.company_name || targetCustomer.company_name}\xBB \u0628\u0627 \u0645\u0647\u0644\u062A ${days} \u0631\u0648\u0632 \u0628\u0647 \u0634\u0645\u0627 \u0627\u062E\u062A\u0635\u0627\u0635 \u062F\u0627\u062F\u0647 \u0634\u062F.`,
@@ -6712,7 +9901,7 @@ router4.post("/:id/claim-free", async (req, res) => {
     })
   });
 });
-router4.post("/merge", async (req, res) => {
+router5.post("/merge", async (req, res) => {
   const { primary_customer_id, merged_customer_ids, assigned_marketer_id, assigned_marketer_name } = req.body;
   const { isAdmin, userName } = getRequestUser(req);
   if (!isAdmin) {
@@ -6804,7 +9993,7 @@ router4.post("/merge", async (req, res) => {
       await directusFetch("/items/customer_reports", {
         method: "POST",
         body: JSON.stringify({
-          id: crypto7.randomUUID(),
+          id: crypto8.randomUUID(),
           customer_id: primary_customer_id,
           negotiator_name: userName || "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0633\u06CC\u0633\u062A\u0645",
           negotiation_phone: primaryCust2.manager_phones?.[0] || primaryCust2.mobile_numbers?.[0] || "-",
@@ -6846,6 +10035,8 @@ router4.post("/merge", async (req, res) => {
       }
       invalidateCustomersCache();
       invalidateReportsCache();
+      invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
       const finalCustomer = computeCustomerExpiration(updatedPrimaryRes.data || primaryCust2);
       return res.json({
         success: true,
@@ -6889,17 +10080,127 @@ router4.post("/merge", async (req, res) => {
   setCustomersData(customersData.filter((c) => !merged_customer_ids.includes(c.id)));
   invalidateCustomersCache();
   invalidateReportsCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
   return res.json({
     success: true,
     message: "\u0627\u062F\u063A\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0627\u0646\u062C\u0627\u0645 \u0634\u062F.",
     customer: customersData[primaryIndex]
   });
 });
-var customers_routes_default = router4;
+var customers_routes_default = router5;
 
 // server/routes/reports.routes.ts
-import { Router as Router5 } from "express";
-import crypto8 from "crypto";
+import { Router as Router6 } from "express";
+import crypto9 from "crypto";
+function normalizeCommissionType(raw) {
+  if (!raw) return "percentage";
+  if (Array.isArray(raw)) {
+    const first = raw.find((v) => typeof v === "string" && v.trim());
+    if (first && String(first).trim().toLowerCase() === "unit") return "unit";
+    return "percentage";
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return normalizeCommissionType(parsed);
+      } catch {
+      }
+    }
+    const clean = trimmed.replace(/^"+|"+$/g, "").toLowerCase();
+    if (clean === "unit") return "unit";
+  }
+  return "percentage";
+}
+function parseUnitCommissionItems(raw) {
+  if (!raw) return [];
+  let arr = raw;
+  if (typeof raw === "string") {
+    try {
+      arr = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((item) => item && typeof item === "object").map((item, idx) => {
+    const qty = Number(item.quantity);
+    const safeQty = Number.isFinite(qty) && qty > 0 ? Math.round(qty) : 1;
+    const unitComm = Number(item.unit_commission);
+    const safeUnitComm = Number.isFinite(unitComm) && unitComm >= 0 ? Math.round(unitComm) : 0;
+    const totalComm = Math.round(safeQty * safeUnitComm);
+    const rawStatus = String(item.status || "pending");
+    const status = rawStatus === "approved" || rawStatus === "rejected" ? rawStatus : "pending";
+    const appQtyRaw = item.approved_quantity !== void 0 && item.approved_quantity !== null ? Number(item.approved_quantity) : null;
+    const approved_quantity = appQtyRaw !== null && Number.isFinite(appQtyRaw) && appQtyRaw >= 0 ? Math.round(appQtyRaw) : null;
+    const appUnitRaw = item.approved_unit_commission !== void 0 && item.approved_unit_commission !== null ? Number(item.approved_unit_commission) : null;
+    const approved_unit_commission = appUnitRaw !== null && Number.isFinite(appUnitRaw) && appUnitRaw >= 0 ? Math.round(appUnitRaw) : null;
+    let approved_total_commission = null;
+    if (status === "approved") {
+      const finalQty = approved_quantity !== null ? approved_quantity : safeQty;
+      const finalUnit = approved_unit_commission !== null ? approved_unit_commission : safeUnitComm;
+      approved_total_commission = Math.round(finalQty * finalUnit);
+    } else if (status === "rejected") {
+      approved_total_commission = 0;
+    }
+    return {
+      id: String(item.id || `item-${idx + 1}`),
+      product_name: String(item.product_name || "").trim().slice(0, 200),
+      quantity: safeQty,
+      unit_commission: safeUnitComm,
+      total_commission: totalComm,
+      status,
+      approved_quantity,
+      approved_unit_commission,
+      approved_total_commission,
+      manager_note: item.manager_note ? String(item.manager_note).trim().slice(0, 500) : null
+    };
+  }).filter((it) => it.product_name.length > 0);
+}
+function sanitizeNewUnitCommissionItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  const limited = rawItems.slice(0, 50);
+  const sanitized = [];
+  for (let i = 0; i < limited.length; i++) {
+    const raw = limited[i];
+    if (!raw || typeof raw !== "object") continue;
+    const product_name = String(raw.product_name || "").trim().slice(0, 200);
+    const qty = Number(raw.quantity);
+    const unitComm = Number(raw.unit_commission);
+    if (!product_name) continue;
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 1e6) continue;
+    if (!Number.isFinite(unitComm) || unitComm < 0 || unitComm > 1e11) continue;
+    const safeQty = Math.round(qty);
+    const safeUnitComm = Math.round(unitComm);
+    sanitized.push({
+      id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 64) : crypto9.randomUUID(),
+      product_name,
+      quantity: safeQty,
+      unit_commission: safeUnitComm,
+      total_commission: Math.round(safeQty * safeUnitComm),
+      status: "pending",
+      approved_quantity: null,
+      approved_unit_commission: null,
+      approved_total_commission: null,
+      manager_note: null
+    });
+  }
+  return sanitized;
+}
+function normalizeReportRecord(r) {
+  if (!r || typeof r !== "object") return r;
+  const normalizedType = r.commission_type !== void 0 && r.commission_type !== null ? normalizeCommissionType(r.commission_type) : void 0;
+  const parsedItems = r.unit_commission_items ? parseUnitCommissionItems(r.unit_commission_items) : null;
+  return {
+    ...r,
+    ...normalizedType !== void 0 ? { commission_type: normalizedType } : {},
+    ...r.unit_commission_items !== void 0 ? { unit_commission_items: parsedItems } : {},
+    ...r.manual_commission_amount !== void 0 && r.manual_commission_amount !== null ? { manual_commission_amount: Number(r.manual_commission_amount) || 0 } : {},
+    ...r.approved_commission_amount !== void 0 && r.approved_commission_amount !== null ? { approved_commission_amount: Number(r.approved_commission_amount) || 0 } : {}
+  };
+}
 function normalizeToIsoDateTime(dateVal) {
   if (dateVal === void 0 || dateVal === null || dateVal === "") return null;
   const num = typeof dateVal === "number" ? dateVal : Number(String(dateVal).trim());
@@ -6996,8 +10297,8 @@ async function syncCustomerFollowupFromLatestReport(customerId) {
   }
   return latestFollowupDate;
 }
-var router5 = Router5();
-router5.get("/", async (req, res) => {
+var router6 = Router6();
+router6.get("/", async (req, res) => {
   const {
     customer_id,
     page,
@@ -7045,11 +10346,10 @@ router5.get("/", async (req, res) => {
       const directusPageLimit = Math.min(reqLimit, 100);
       let directusPath = `/items/customer_reports?page=${reqPage}&limit=${directusPageLimit}&meta=total_count,filter_count&sort=${sortParam}`;
       let andIdx = 0;
-      if (tenantId && tenantId !== "all") {
-        const tenantNum = resolveDirectusTenantId(tenantId);
-        if (tenantNum && tenantNum > 1) {
-          directusPath += `&filter[_and][${andIdx++}][tenant_id][_eq]=${tenantNum}`;
-        }
+      const tFilter = buildDirectusTenantFilter(tenantId, andIdx);
+      if (tFilter.consumed) {
+        directusPath += tFilter.clause;
+        andIdx++;
       }
       if (customer_id) {
         directusPath += `&filter[_and][${andIdx++}][customer_id][_eq]=${encodeURIComponent(String(customer_id))}`;
@@ -7087,19 +10387,35 @@ router5.get("/", async (req, res) => {
         directusPath += `&filter[_and][${andIdx++}][customer_id][next_followup_date][_null]=true`;
       } else if (activeFilter === "expired_customers" || activeFilter === "expired") {
         const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+        const neverExpIds = getNeverExpiringPersonnelIds();
         directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][is_expired][_eq]=true&filter[_and][${andIdx}][_or][1][customer_id][assignment_deadline][_lt]=${encodeURIComponent(nowIso)}`;
         andIdx++;
+        if (neverExpIds.length > 0) {
+          directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][customer_id][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(","))}`;
+          andIdx++;
+        }
       } else if (activeFilter === "near_expiry_customers") {
         const nowIso = (/* @__PURE__ */ new Date()).toISOString();
         const in3DaysIso = new Date(Date.now() + 3 * 864e5).toISOString();
+        const neverExpIds = getNeverExpiringPersonnelIds();
         directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][status][_eq]=%D9%BE%DB%8C%DA%AF%DB%8C%D8%B1%DB%8C%20%D9%82%D8%A8%D9%84%20%D8%A7%D8%B2%20%D8%A7%D9%86%D9%82%D8%B6%D8%A7&filter[_and][${andIdx}][_or][1][_and][0][customer_id][assignment_deadline][_gte]=${encodeURIComponent(nowIso)}&filter[_and][${andIdx}][_or][1][_and][1][customer_id][assignment_deadline][_lte]=${encodeURIComponent(in3DaysIso)}`;
         andIdx++;
+        if (neverExpIds.length > 0) {
+          directusPath += `&filter[_and][${andIdx}][_or][0][customer_id][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][customer_id][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(","))}`;
+          andIdx++;
+        }
       } else if (activeFilter === "due_less_3_days" || activeFilter === "due_less_7_days" || activeFilter === "due_less_10_days") {
         const daysNum = activeFilter === "due_less_3_days" ? 3 : activeFilter === "due_less_7_days" ? 7 : 10;
         const nowIso = (/* @__PURE__ */ new Date()).toISOString();
         const maxIso = new Date(Date.now() + daysNum * 864e5).toISOString();
-        directusPath += `&filter[_and][${andIdx}][_or][0][_and][0][customer_id][next_followup_date][_gte]=${encodeURIComponent(nowIso)}&filter[_and][${andIdx}][_or][0][_and][1][customer_id][next_followup_date][_lte]=${encodeURIComponent(maxIso)}&filter[_and][${andIdx}][_or][1][_and][0][customer_id][assignment_deadline][_gte]=${encodeURIComponent(nowIso)}&filter[_and][${andIdx}][_or][1][_and][1][customer_id][assignment_deadline][_lte]=${encodeURIComponent(maxIso)}`;
-        andIdx++;
+        const isCurrentUserNeverExp = !canViewAllReports && isMarketerNeverExpiring(personnelId || userId, userName);
+        if (isCurrentUserNeverExp) {
+          directusPath += `&filter[_and][${andIdx}][customer_id][next_followup_date][_gte]=${encodeURIComponent(nowIso)}&filter[_and][${andIdx}][customer_id][next_followup_date][_lte]=${encodeURIComponent(maxIso)}`;
+          andIdx++;
+        } else {
+          directusPath += `&filter[_and][${andIdx}][_or][0][_and][0][customer_id][next_followup_date][_gte]=${encodeURIComponent(nowIso)}&filter[_and][${andIdx}][_or][0][_and][1][customer_id][next_followup_date][_lte]=${encodeURIComponent(maxIso)}&filter[_and][${andIdx}][_or][1][_and][0][customer_id][assignment_deadline][_gte]=${encodeURIComponent(nowIso)}&filter[_and][${andIdx}][_or][1][_and][1][customer_id][assignment_deadline][_lte]=${encodeURIComponent(maxIso)}`;
+          andIdx++;
+        }
       }
       if (status && status !== "\u0647\u0645\u0647") {
         if (String(status) === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || String(status) === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631") {
@@ -7193,7 +10509,7 @@ router5.get("/", async (req, res) => {
         res.setHeader("X-Page", String(reqPage));
         res.setHeader("X-Limit", String(reqLimit));
         return res.json({
-          data: items,
+          data: items.map(normalizeReportRecord),
           meta: {
             filter_count: totalCount2,
             total_count: totalCount2,
@@ -7260,6 +10576,9 @@ router5.get("/", async (req, res) => {
   };
   const isExpiredCustomer = (c) => {
     if (!c) return false;
+    if (c.never_expires || isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)) {
+      return false;
+    }
     if (c.is_expired) return true;
     if (c.status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || c.status === "\u0644\u06CC\u0633\u062A \u0633\u06CC\u0627\u0647") return false;
     if (c.assignment_deadline) {
@@ -7364,6 +10683,9 @@ router5.get("/", async (req, res) => {
           result = result.filter((r) => {
             const customer = allCustomers.find((c) => c.id === r.customer_id);
             if (!customer) return false;
+            if (customer.never_expires || isMarketerNeverExpiring(customer.assigned_marketer_id, customer.assigned_marketer_name)) {
+              return false;
+            }
             if (customer.status === "\u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0642\u0628\u0644 \u0627\u0632 \u0627\u0646\u0642\u0636\u0627") return true;
             if (customer.assignment_deadline) {
               const days = getDaysUntil(customer.assignment_deadline);
@@ -7408,8 +10730,11 @@ router5.get("/", async (req, res) => {
           result = result.filter((r) => {
             if (!isLatestCustomerReport(r)) return false;
             const customer = allCustomers.find((c) => c.id === r.customer_id);
+            const neverExp = Boolean(
+              customer?.never_expires || isMarketerNeverExpiring(customer?.assigned_marketer_id, customer?.assigned_marketer_name)
+            );
             const followupDate = customer?.next_followup_date !== void 0 ? customer.next_followup_date : r.next_followup_date;
-            const deadline = customer?.assignment_deadline;
+            const deadline = neverExp ? null : customer?.assignment_deadline;
             const daysF = getDaysUntil(followupDate);
             const daysD = getDaysUntil(deadline);
             return daysF !== null && daysF >= 0 && daysF <= maxDays || daysD !== null && daysD >= 0 && daysD <= maxDays;
@@ -7476,11 +10801,12 @@ router5.get("/", async (req, res) => {
   res.setHeader("X-Filter-Count", String(totalCount));
   res.setHeader("X-Page", String(reqPage));
   res.setHeader("X-Limit", String(reqLimit));
+  const normalizedPage = paginatedList.map(normalizeReportRecord);
   if (isUnlimited) {
-    return res.json(paginatedList);
+    return res.json(normalizedPage);
   }
   res.json({
-    data: paginatedList,
+    data: normalizedPage,
     meta: {
       filter_count: totalCount,
       total_count: totalCount,
@@ -7490,14 +10816,14 @@ router5.get("/", async (req, res) => {
     }
   });
 });
-router5.post("/", async (req, res) => {
+router6.post("/", async (req, res) => {
   const { userId, personnelId, userName } = getRequestUser(req);
   const payload = req.body;
   if (!payload.customer_id || !payload.report_text) {
     return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647 \u0645\u0634\u062A\u0631\u06CC \u0648 \u0645\u062A\u0646 \u06AF\u0632\u0627\u0631\u0634 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
   }
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  const newReportId = payload.id || crypto8.randomUUID();
+  const newReportId = payload.id || crypto9.randomUUID();
   let rawCreatorId = payload.created_by || personnelId || userId || null;
   const safeCreatedByFk = await getSafeDirectusPersonnelForeignKey(
     rawCreatorId,
@@ -7531,6 +10857,25 @@ router5.post("/", async (req, res) => {
       contractDateIso = null;
     }
   }
+  const statusStr = String(payload.negotiation_status || "\u062A\u0645\u0627\u0633 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F\u0647").trim();
+  const isContractStatus = statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631" || statusStr === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F/\u0641\u0627\u06A9\u062A\u0648\u0631";
+  const effectiveCommissionType = isContractStatus ? normalizeCommissionType(payload.commission_type) : null;
+  let sanitizedUnitItems = null;
+  let manualCommissionAmount = null;
+  let manualCommissionStatus = null;
+  if (isContractStatus && effectiveCommissionType === "unit") {
+    sanitizedUnitItems = sanitizeNewUnitCommissionItems(payload.unit_commission_items);
+    if (sanitizedUnitItems.length === 0) {
+      return res.status(400).json({
+        error: "\u0628\u0631\u0627\u06CC \u0641\u0631\u0648\u0634 \u062A\u0639\u062F\u0627\u062F\u06CC\u060C \u062B\u0628\u062A \u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0631\u062F\u06CC\u0641 \u0645\u062D\u0635\u0648\u0644 \u0628\u0627 \u062A\u0639\u062F\u0627\u062F \u0648 \u0645\u0628\u0644\u063A \u067E\u0648\u0631\u0633\u0627\u0646\u062A \u0645\u0639\u062A\u0628\u0631 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A."
+      });
+    }
+    manualCommissionAmount = sanitizedUnitItems.reduce((sum, item) => sum + item.total_commission, 0);
+    manualCommissionStatus = "pending";
+  } else if (isContractStatus) {
+    manualCommissionAmount = 0;
+    manualCommissionStatus = null;
+  }
   const newReport = {
     id: newReportId,
     customer_id: payload.customer_id,
@@ -7540,13 +10885,21 @@ router5.post("/", async (req, res) => {
     report_text: (payload.report_text || "").trim(),
     negotiation_score: Number(payload.negotiation_score) || 5,
     next_followup_date: nextFollowupIso,
-    negotiation_status: payload.negotiation_status || "\u062A\u0645\u0627\u0633 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F\u0647",
+    negotiation_status: statusStr,
     created_by: safeCreatedByFk || void 0,
     date_created: (payload.date_created ? normalizeToIsoDateTime(payload.date_created) : null) || nowIso,
     contract_number: payload.contract_number ? String(payload.contract_number).trim() : null,
     contract_date: contractDateIso,
     contract_items: payload.contract_items ? String(payload.contract_items).trim() : null,
-    contract_amount: payload.contract_amount ? Number(payload.contract_amount) : null
+    contract_amount: payload.contract_amount ? Number(payload.contract_amount) : null,
+    commission_type: effectiveCommissionType,
+    unit_commission_items: sanitizedUnitItems,
+    manual_commission_amount: manualCommissionAmount,
+    approved_commission_amount: null,
+    manual_commission_status: manualCommissionStatus,
+    commission_review_note: null,
+    commission_reviewed_by: null,
+    commission_reviewed_at: null
   };
   if (directusUrl && directusAdminToken) {
     try {
@@ -7554,7 +10907,9 @@ router5.post("/", async (req, res) => {
       const tenantNum = resolveDirectusTenantId(targetTenantId) || 1;
       const directusReportPayload = {
         ...newReport,
-        tenant_id: tenantNum
+        tenant_id: tenantNum,
+        // Directus schema defines commission_type as JSON (select-multiple-dropdown)
+        commission_type: effectiveCommissionType ? [effectiveCommissionType] : null
       };
       delete directusReportPayload.created_by;
       const created = await directusFetch("/items/customer_reports", {
@@ -7590,7 +10945,8 @@ router5.post("/", async (req, res) => {
       invalidateCustomersCache();
       invalidateReportsCache();
       invalidateDashboardSummaryCache();
-      return res.status(201).json(created.data || newReport);
+      invalidateAnalyticsCache();
+      return res.status(201).json(normalizeReportRecord(created.data || newReport));
     } catch (err) {
       if (err.message !== "DIRECTUS_UNREACHABLE_FALLBACK" && err.message !== "DIRECTUS_URL_NOT_CONFIGURED") {
         console.warn("Customer report create Directus notice, falling back to local store:", err.message);
@@ -7607,9 +10963,10 @@ router5.post("/", async (req, res) => {
   invalidateCustomersCache();
   invalidateReportsCache();
   invalidateDashboardSummaryCache();
-  res.status(201).json(newReport);
+  invalidateAnalyticsCache();
+  res.status(201).json(normalizeReportRecord(newReport));
 });
-router5.delete("/:id", async (req, res) => {
+router6.delete("/:id", async (req, res) => {
   const { id } = req.params;
   const { isAdmin, isPersonnelAdmin } = getRequestUser(req);
   if (!isAdmin && !isPersonnelAdmin) {
@@ -7630,6 +10987,7 @@ router5.delete("/:id", async (req, res) => {
       }
       invalidateReportsCache();
       invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
       return res.status(204).send();
     } catch (err) {
       return res.status(500).json({
@@ -7647,11 +11005,12 @@ router5.delete("/:id", async (req, res) => {
   }
   invalidateReportsCache();
   invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
   res.status(204).send();
 });
 var repairReportsCache = null;
 var repairReportsCacheTime = 0;
-router5.post("/repair-negotiators", async (req, res) => {
+router6.post("/repair-negotiators", async (req, res) => {
   const { items, dry_run, repair_negotiators, repair_followups, repair_type } = req.body;
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: "\u0622\u0631\u0627\u06CC\u0647 \u0631\u06A9\u0648\u0631\u062F\u0647\u0627\u06CC \u0641\u0627\u06CC\u0644 \u0627\u0631\u0633\u0627\u0644 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." });
@@ -8011,6 +11370,8 @@ router5.post("/repair-negotiators", async (req, res) => {
   }
   repairReportsCache = null;
   invalidateReportsCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
   return res.json({
     dry_run: false,
     success: true,
@@ -8018,13 +11379,13 @@ router5.post("/repair-negotiators", async (req, res) => {
     message: `\u0627\u0637\u0644\u0627\u0639\u0627\u062A (\u0637\u0631\u0641 \u0645\u0630\u0627\u06A9\u0631\u0647 \u0648 \u062A\u0627\u0631\u06CC\u062E \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0628\u0639\u062F\u06CC) \u0628\u0631\u0627\u06CC ${patchItemsMap.size} \u06AF\u0632\u0627\u0631\u0634 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u062A\u0631\u0645\u06CC\u0645 \u0648 \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F.`
   });
 });
-var reports_routes_default = router5;
+var reports_routes_default = router6;
 
 // server/routes/coldLeads.routes.ts
-import { Router as Router6 } from "express";
-import crypto9 from "crypto";
-var router6 = Router6();
-router6.get("/api/cold-leads", async (req, res) => {
+import { Router as Router7 } from "express";
+import crypto10 from "crypto";
+var router7 = Router7();
+router7.get("/api/cold-leads", async (req, res) => {
   const { userId, personnelId, isAdmin, isPersonnelAdmin, canViewAllCustomers, userName, tenantId } = getRequestUser(req);
   const canViewAllLeads = Boolean(isAdmin || isPersonnelAdmin || canViewAllCustomers);
   if (directusUrl && directusAdminToken) {
@@ -8061,10 +11422,10 @@ router6.get("/api/cold-leads", async (req, res) => {
   }
   res.json(leads);
 });
-router6.post("/api/cold-leads", async (req, res) => {
+router7.post("/api/cold-leads", async (req, res) => {
   const payload = req.body;
   const { userId, personnelId, userName, isAdmin, tenantId } = getRequestUser(req);
-  const newLeadId = crypto9.randomUUID();
+  const newLeadId = crypto10.randomUUID();
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   let convertedCustId = payload.converted_customer_id || null;
   if (!convertedCustId || String(convertedCustId).trim() === "") {
@@ -8117,7 +11478,7 @@ router6.post("/api/cold-leads", async (req, res) => {
   });
   res.status(201).json(newLead);
 });
-router6.patch("/api/cold-leads/:id", async (req, res) => {
+router7.patch("/api/cold-leads/:id", async (req, res) => {
   const payload = req.body;
   const cleanPatch = { ...payload };
   if (cleanPatch.converted_customer_id === "") {
@@ -8152,7 +11513,7 @@ router6.patch("/api/cold-leads/:id", async (req, res) => {
   }
   res.status(404).json({ error: "Lead not found" });
 });
-router6.post("/api/cold-leads/bulk-assign", async (req, res) => {
+router7.post("/api/cold-leads/bulk-assign", async (req, res) => {
   const { lead_ids, target_marketer_id } = req.body;
   const { isAdmin, isPersonnelAdmin } = getRequestUser(req);
   if (!isAdmin && !isPersonnelAdmin) {
@@ -8189,7 +11550,7 @@ router6.post("/api/cold-leads/bulk-assign", async (req, res) => {
     message: `${updatedCount} \u0634\u0645\u0627\u0631\u0647 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0628\u0647 \xAB${targetMarketerName}\xBB \u062A\u062E\u0635\u06CC\u0635 \u062F\u0627\u062F\u0647 \u0634\u062F.`
   });
 });
-router6.delete("/api/cold-leads/:id", async (req, res) => {
+router7.delete("/api/cold-leads/:id", async (req, res) => {
   if (directusUrl && directusAdminToken) {
     try {
       await directusFetch(`/items/cold_leads/${req.params.id}`, { method: "DELETE" });
@@ -8199,8 +11560,8 @@ router6.delete("/api/cold-leads/:id", async (req, res) => {
   setColdLeadsData(coldLeadsData.filter((l) => l.id !== req.params.id));
   res.json({ success: true, message: "\u0634\u0645\u0627\u0631\u0647 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u062D\u0630\u0641 \u0634\u062F." });
 });
-router6.post("/api/cold-leads/:id/convert", async (req, res) => {
-  const newCustId = crypto9.randomUUID();
+router7.post("/api/cold-leads/:id/convert", async (req, res) => {
+  const newCustId = crypto10.randomUUID();
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   let lead = null;
   if (directusUrl && directusAdminToken) {
@@ -8225,7 +11586,7 @@ router6.post("/api/cold-leads/:id/convert", async (req, res) => {
     status: "\u062A\u0645\u0627\u0633 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F\u0647"
   }, newCustId);
   const contactItem = {
-    id: crypto9.randomUUID(),
+    id: crypto10.randomUUID(),
     customer_id: newCustId,
     channel_type: "mobile",
     value: phone,
@@ -8273,12 +11634,12 @@ router6.post("/api/cold-leads/:id/convert", async (req, res) => {
   const fullCustomer = { ...customerPayload, contacts: [contactItem] };
   res.json({ success: true, customer: fullCustomer });
 });
-var coldLeads_routes_default = router6;
+var coldLeads_routes_default = router7;
 
 // server/routes/leaveRequests.routes.ts
-import { Router as Router7 } from "express";
-import crypto10 from "crypto";
-var router7 = Router7();
+import { Router as Router8 } from "express";
+import crypto11 from "crypto";
+var router8 = Router8();
 var getLeaveRequestsHandler = async (req, res) => {
   const { userId, personnelId, isAdmin, userRole, userName, tenantId } = getRequestUser(req);
   let list = [];
@@ -8304,10 +11665,7 @@ var getLeaveRequestsHandler = async (req, res) => {
   );
   const canViewAllLeaves = isAdmin || userRole === "admin" || userRole === "sales_manager" || pMatch?.role === "admin" || pMatch?.role === "sales_manager" || Boolean(pMatch?.permissions?.can_approve_leaves);
   if (tenantId && tenantId !== "all") {
-    list = list.filter((r) => {
-      if (!r.tenant_id) return true;
-      return matchesTenant(r.tenant_id, tenantId) || matchesTenant(r.tenant_id, "1") || matchesTenant(r.tenant_id, "default");
-    });
+    list = list.filter((r) => matchesTenant(r.tenant_id, tenantId));
   }
   if (!canViewAllLeaves) {
     const normUser = normalizePersianString(userName);
@@ -8324,12 +11682,12 @@ var getLeaveRequestsHandler = async (req, res) => {
   }
   res.json(list);
 };
-router7.get("/api/leave-requests", getLeaveRequestsHandler);
-router7.get("/leave-requests", getLeaveRequestsHandler);
-router7.post("/api/leave-requests", async (req, res) => {
+router8.get("/api/leave-requests", getLeaveRequestsHandler);
+router8.get("/leave-requests", getLeaveRequestsHandler);
+router8.post("/api/leave-requests", async (req, res) => {
   const payload = req.body;
   const { userId, personnelId, userName, tenantId } = getRequestUser(req);
-  const newId = crypto10.randomUUID();
+  const newId = crypto11.randomUUID();
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   const rawPId = payload.personnel_id || personnelId || userId;
   const resolved = await resolvePersonnelId(rawPId, payload.personnel_name || userName);
@@ -8512,7 +11870,7 @@ router7.post("/api/leave-requests", async (req, res) => {
   leaveRequestsData.unshift(newRequest);
   res.status(201).json(newRequest);
 });
-router7.patch("/api/leave-requests/:id", async (req, res) => {
+router8.patch("/api/leave-requests/:id", async (req, res) => {
   const { id } = req.params;
   const { status, manager_note } = req.body;
   const { userName, isAdmin, userRole, personnelId, userId } = getRequestUser(req);
@@ -8637,7 +11995,7 @@ router7.patch("/api/leave-requests/:id", async (req, res) => {
   }
   res.status(404).json({ error: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0631\u062E\u0635\u06CC \u06CC\u0627\u0641\u062A \u0646\u0634\u062F" });
 });
-router7.delete("/api/leave-requests/:id", async (req, res) => {
+router8.delete("/api/leave-requests/:id", async (req, res) => {
   const { id } = req.params;
   const { userId, personnelId, isAdmin } = getRequestUser(req);
   if (directusUrl && directusAdminToken) {
@@ -8657,12 +12015,12 @@ router7.delete("/api/leave-requests/:id", async (req, res) => {
   }
   res.json({ success: true });
 });
-var leaveRequests_routes_default = router7;
+var leaveRequests_routes_default = router8;
 
 // server/routes/advanceRequests.routes.ts
-import { Router as Router8 } from "express";
-import crypto11 from "crypto";
-var router8 = Router8();
+import { Router as Router9 } from "express";
+import crypto12 from "crypto";
+var router9 = Router9();
 var getAdvanceRequestsHandler = async (req, res) => {
   const { userId, personnelId, isAdmin, userName, tenantId } = getRequestUser(req);
   let list = [];
@@ -8684,10 +12042,7 @@ var getAdvanceRequestsHandler = async (req, res) => {
     list = [...advanceRequestsData];
   }
   if (tenantId && tenantId !== "all") {
-    list = list.filter((r) => {
-      if (!r.tenant_id) return true;
-      return matchesTenant(r.tenant_id, tenantId) || matchesTenant(r.tenant_id, "1") || matchesTenant(r.tenant_id, "default");
-    });
+    list = list.filter((r) => matchesTenant(r.tenant_id, tenantId));
   }
   if (!isAdmin) {
     const normUser = normalizePersianString(userName);
@@ -8704,12 +12059,12 @@ var getAdvanceRequestsHandler = async (req, res) => {
   }
   res.json(list);
 };
-router8.get("/api/advance-requests", getAdvanceRequestsHandler);
-router8.get("/advance-requests", getAdvanceRequestsHandler);
-router8.post("/api/advance-requests", async (req, res) => {
+router9.get("/api/advance-requests", getAdvanceRequestsHandler);
+router9.get("/advance-requests", getAdvanceRequestsHandler);
+router9.post("/api/advance-requests", async (req, res) => {
   const payload = req.body;
   const { userId, personnelId, userName, tenantId } = getRequestUser(req);
-  const newId = crypto11.randomUUID();
+  const newId = crypto12.randomUUID();
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   const rawPId = payload.personnel_id || personnelId || userId;
   const resolved = await resolvePersonnelId(rawPId, payload.personnel_name || userName);
@@ -8837,7 +12192,7 @@ router8.post("/api/advance-requests", async (req, res) => {
   advanceRequestsData.unshift(newRequest);
   res.status(201).json(newRequest);
 });
-router8.patch("/api/advance-requests/:id", async (req, res) => {
+router9.patch("/api/advance-requests/:id", async (req, res) => {
   const { id } = req.params;
   const { status, approved_amount, manager_note } = req.body;
   const { userName, isAdmin, userRole, personnelId, userId } = getRequestUser(req);
@@ -8945,7 +12300,7 @@ router8.patch("/api/advance-requests/:id", async (req, res) => {
   }
   res.status(404).json({ error: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0633\u0627\u0639\u062F\u0647 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F" });
 });
-router8.delete("/api/advance-requests/:id", async (req, res) => {
+router9.delete("/api/advance-requests/:id", async (req, res) => {
   const { id } = req.params;
   const { userId, personnelId, isAdmin } = getRequestUser(req);
   if (directusUrl && directusAdminToken) {
@@ -8965,142 +12320,471 @@ router8.delete("/api/advance-requests/:id", async (req, res) => {
   }
   res.json({ success: true });
 });
-var advanceRequests_routes_default = router8;
+var advanceRequests_routes_default = router9;
 
 // server/routes/tenants.routes.ts
-import { Router as Router9 } from "express";
-var router9 = Router9();
-router9.get("/", async (req, res) => {
+import { Router as Router10 } from "express";
+var router10 = Router10();
+function isUniqueConstraintError(message) {
+  const lower = String(message || "").toLowerCase();
+  return lower.includes("unique") || lower.includes("record_not_unique") || lower.includes("duplicate") || lower.includes("already exists");
+}
+function isUnknownFieldError(message) {
+  const lower = String(message || "").toLowerCase();
+  return lower.includes("forbidden") || lower.includes("invalid") || lower.includes("does not exist") || lower.includes("unknown") || lower.includes("column") || lower.includes("field");
+}
+router10.get("/", async (req, res) => {
   if (directusUrl && directusAdminToken) {
     try {
-      const resp = await directusFetch("/items/tenants?sort=id");
+      const resp = await directusFetch("/items/tenants?sort=id&limit=200");
       if (resp?.data && Array.isArray(resp.data)) {
         if (resp.data.length === 0) {
           await ensureDirectusTenants();
         } else {
-          const mappedTenants = resp.data.map((t) => ({
-            id: String(t.id),
-            name: t.name || "\u0633\u0627\u0632\u0645\u0627\u0646 " + t.id,
-            slug: t.slug || "org-" + t.id,
-            logo: t.logo || "",
-            description: t.description || "",
-            phone: t.phone || "",
-            address: t.address || "",
-            status: t.status === "inactive" ? "inactive" : "active",
-            date_created: t.date_created || (/* @__PURE__ */ new Date()).toISOString()
-          }));
+          const mappedTenants = resp.data.map((t) => mapDirectusTenant(t));
           setTenantsData(mappedTenants);
         }
       }
     } catch {
     }
   }
-  res.json(tenantsData);
-});
-router9.post("/", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0627\u06CC\u062C\u0627\u062F \u0633\u0627\u0632\u0645\u0627\u0646 \u062C\u062F\u06CC\u062F \u0627\u0633\u062A." });
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated) {
+    return res.json([]);
   }
-  const { name, slug, phone, address, logo, description, status } = req.body;
+  if (reqUser.isSuperAdmin) {
+    return res.json(tenantsData);
+  }
+  const memberTenants = tenantsData.filter(
+    (t) => reqUser.allowedTenantIds.some(
+      (aid) => matchesTenant(t.id, aid) || t.slug && matchesTenant(t.slug, aid)
+    )
+  );
+  if (memberTenants.length > 0) {
+    return res.json(memberTenants);
+  }
+  const ownTenant = tenantsData.find(
+    (t) => matchesTenant(t.id, reqUser.tenantId) || t.slug && matchesTenant(t.slug, reqUser.tenantId)
+  );
+  if (ownTenant) {
+    return res.json([ownTenant]);
+  }
+  return res.json([]);
+});
+router10.get("/stats", async (req, res) => {
+  const { isAuthenticated, isSuperAdmin } = getRequestUser(req);
+  if (!isAuthenticated) {
+    return res.status(401).json({ error: "UNAUTHORIZED", message: "\u0627\u062D\u0631\u0627\u0632 \u0647\u0648\u06CC\u062A \u062C\u0647\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u0622\u0645\u0627\u0631 \u0633\u0627\u0632\u0645\u0627\u0646\u200C\u0647\u0627 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  if (!isSuperAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u067E\u0644\u062A\u0641\u0631\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0645\u0634\u0627\u0647\u062F\u0647 \u0622\u0645\u0627\u0631 \u06A9\u0644 \u0633\u0627\u0632\u0645\u0627\u0646\u200C\u0647\u0627 \u0627\u0633\u062A." });
+  }
+  if (directusUrl && directusAdminToken && tenantsData.length === 0) {
+    await ensureDirectusTenants().catch(() => {
+    });
+  }
+  const defaultTenantNum = resolveDirectusTenantId("default") || Number(tenantsData[0]?.id) || 1;
+  const defaultTenantKey = String(defaultTenantNum);
+  const perTenant = {};
+  for (const t of tenantsData) {
+    perTenant[String(t.id)] = { customers_count: 0, personnel_count: 0 };
+  }
+  if (!perTenant[defaultTenantKey]) {
+    perTenant[defaultTenantKey] = { customers_count: 0, personnel_count: 0 };
+  }
+  const normalizeTenantBucket = (rawTenantId) => {
+    const str = extractDirectusTenantIdString(rawTenantId);
+    if (!str || str === "default") return defaultTenantKey;
+    return str;
+  };
+  if (directusUrl && directusAdminToken) {
+    const fetchCollectionCounts = async (collection) => {
+      const byTenant = {};
+      let total = 0;
+      const totalRes = await directusFetch(`/items/${collection}?limit=1&meta=total_count`, {}, 1, 5e3).catch(
+        () => null
+      );
+      if (typeof totalRes?.meta?.total_count === "number") {
+        total = totalRes.meta.total_count;
+      }
+      const groupedRes = await directusFetch(
+        `/items/${collection}?groupBy[]=tenant_id&aggregate[count]=id`,
+        {},
+        1,
+        5e3
+      ).catch(() => null);
+      if (groupedRes?.data && Array.isArray(groupedRes.data) && groupedRes.data.length > 0) {
+        let groupedSum = 0;
+        for (const row of groupedRes.data) {
+          const rawCount = typeof row?.count === "object" && row?.count !== null ? row.count.id ?? row.count["*"] ?? Object.values(row.count)[0] : row?.count;
+          const cnt = Number(rawCount) || 0;
+          const bucket = normalizeTenantBucket(row?.tenant_id);
+          byTenant[bucket] = (byTenant[bucket] || 0) + cnt;
+          groupedSum += cnt;
+        }
+        if (total === 0 && groupedSum > 0) {
+          total = groupedSum;
+        }
+        return { total, byTenant };
+      }
+      const tenantIds = Array.from(new Set(tenantsData.map((t) => String(t.id))));
+      const perQueries = await Promise.all(
+        tenantIds.map(async (tid) => {
+          const numericId = resolveDirectusTenantId(tid);
+          if (!numericId) return { tid, count: 0 };
+          const filterQuery = String(numericId) === defaultTenantKey ? `filter[_or][0][tenant_id][_eq]=${numericId}&filter[_or][1][tenant_id][_null]=true` : `filter[tenant_id][_eq]=${numericId}`;
+          const r = await directusFetch(
+            `/items/${collection}?${filterQuery}&limit=1&meta=filter_count`,
+            {},
+            1,
+            4e3
+          ).catch(() => null);
+          const count = Number(r?.meta?.filter_count ?? 0) || 0;
+          return { tid: String(numericId), count };
+        })
+      );
+      let fallbackSum = 0;
+      for (const q of perQueries) {
+        byTenant[q.tid] = q.count;
+        fallbackSum += q.count;
+      }
+      if (total === 0 && fallbackSum > 0) {
+        total = fallbackSum;
+      }
+      return { total, byTenant };
+    };
+    try {
+      const [custCounts, persCounts] = await Promise.all([
+        fetchCollectionCounts("customers"),
+        fetchCollectionCounts("personnel")
+      ]);
+      for (const [tid, count] of Object.entries(custCounts.byTenant)) {
+        if (!perTenant[tid]) perTenant[tid] = { customers_count: 0, personnel_count: 0 };
+        perTenant[tid].customers_count = count;
+      }
+      for (const [tid, count] of Object.entries(persCounts.byTenant)) {
+        if (!perTenant[tid]) perTenant[tid] = { customers_count: 0, personnel_count: 0 };
+        perTenant[tid].personnel_count = count;
+      }
+      if (perTenant[defaultTenantKey] && !perTenant["default"]) {
+        perTenant["default"] = { ...perTenant[defaultTenantKey] };
+      }
+      const activeTenantsCount = tenantsData.filter((t) => t.status !== "inactive").length;
+      return res.json({
+        total_tenants: tenantsData.length,
+        active_tenants: activeTenantsCount,
+        total_customers: custCounts.total,
+        total_personnel: persCounts.total,
+        per_tenant: perTenant
+      });
+    } catch (err) {
+      console.warn("Directus tenants stats error:", err?.message || err);
+    }
+  }
+  for (const c of customersData) {
+    const bucket = normalizeTenantBucket(c.tenant_id);
+    if (!perTenant[bucket]) perTenant[bucket] = { customers_count: 0, personnel_count: 0 };
+    perTenant[bucket].customers_count += 1;
+  }
+  for (const p of personnelData) {
+    const bucket = normalizeTenantBucket(p.tenant_id);
+    if (!perTenant[bucket]) perTenant[bucket] = { customers_count: 0, personnel_count: 0 };
+    perTenant[bucket].personnel_count += 1;
+  }
+  if (perTenant[defaultTenantKey] && !perTenant["default"]) {
+    perTenant["default"] = { ...perTenant[defaultTenantKey] };
+  }
+  return res.json({
+    total_tenants: tenantsData.length,
+    active_tenants: tenantsData.filter((t) => t.status !== "inactive").length,
+    total_customers: customersData.length,
+    total_personnel: personnelData.length,
+    per_tenant: perTenant
+  });
+});
+router10.post("/", async (req, res) => {
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u067E\u0644\u062A\u0641\u0631\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0627\u06CC\u062C\u0627\u062F \u0645\u0633\u062A\u0642\u06CC\u0645 \u0633\u0627\u0632\u0645\u0627\u0646 \u062C\u062F\u06CC\u062F \u0627\u0633\u062A." });
+  }
+  const {
+    name,
+    slug,
+    phone,
+    address,
+    logo,
+    description,
+    status,
+    plan_id,
+    subscription_status,
+    subscription_expires_at,
+    max_personnel,
+    max_customers,
+    enabled_modules
+  } = req.body || {};
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: "\u0646\u0627\u0645 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
   }
   const cleanName = String(name).trim();
-  const cleanSlug = slug ? String(slug).trim() : "org-" + Date.now();
+  const cleanSlug = sanitizeTenantSlug(slug, "org-" + Date.now());
+  const cleanPhone = phone !== void 0 && phone !== null ? String(phone).trim() : "";
+  const cleanAddress = address !== void 0 && address !== null ? String(address).trim() : "";
+  const cleanDescription = description !== void 0 && description !== null ? String(description).trim() : "";
+  const cleanStatus = status === "inactive" ? "inactive" : "active";
+  const hasNativeCols = await ensureDirectusTenantContactFields().catch(() => false);
   const directusBody = {
     name: cleanName,
     slug: cleanSlug,
-    description: (description || address || "").trim(),
-    status: status || "active"
+    description: hasNativeCols ? cleanDescription : encodeTenantMeta(cleanDescription, cleanPhone, cleanAddress),
+    status: cleanStatus,
+    subscription_status: subscription_status || "active"
   };
-  if (logo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(logo)) {
-    directusBody.logo = logo;
+  if (hasNativeCols) {
+    directusBody.phone = cleanPhone;
+    directusBody.address = cleanAddress;
+  }
+  if (plan_id !== void 0 && plan_id !== null && plan_id !== "") {
+    directusBody.plan_id = plan_id;
+  }
+  if (subscription_expires_at !== void 0) {
+    directusBody.subscription_expires_at = subscription_expires_at || null;
+  }
+  if (max_personnel !== void 0) {
+    directusBody.max_personnel = max_personnel ? Number(max_personnel) : null;
+  }
+  if (max_customers !== void 0) {
+    directusBody.max_customers = max_customers ? Number(max_customers) : null;
+  }
+  if (Array.isArray(enabled_modules)) {
+    directusBody.enabled_modules = enabled_modules;
+  }
+  if (logo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(logo))) {
+    directusBody.logo = String(logo);
   }
   if (directusUrl && directusAdminToken) {
     try {
-      const created = await directusFetch("/items/tenants", {
-        method: "POST",
-        body: JSON.stringify(directusBody)
-      });
+      let created;
+      try {
+        created = await directusFetch("/items/tenants", {
+          method: "POST",
+          body: JSON.stringify(directusBody)
+        });
+      } catch (firstErr) {
+        if (isUniqueConstraintError(firstErr?.message)) {
+          return res.status(400).json({
+            error: "DUPLICATE_SLUG",
+            message: "\u0634\u0646\u0627\u0633\u0647 (Slug) \u0648\u0627\u0631\u062F\u0634\u062F\u0647 \u062A\u06A9\u0631\u0627\u0631\u06CC \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0634\u0646\u0627\u0633\u0647 \u06CC\u06A9\u062A\u0627\u06CC \u062F\u06CC\u06AF\u0631\u06CC \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F."
+          });
+        }
+        if (isUnknownFieldError(firstErr?.message)) {
+          const fallbackBody = {
+            name: cleanName,
+            slug: cleanSlug,
+            description: encodeTenantMeta(cleanDescription, cleanPhone, cleanAddress),
+            status: cleanStatus
+          };
+          if (hasNativeCols) {
+            fallbackBody.phone = cleanPhone;
+            fallbackBody.address = cleanAddress;
+          }
+          created = await directusFetch("/items/tenants", {
+            method: "POST",
+            body: JSON.stringify(fallbackBody)
+          });
+        } else {
+          throw firstErr;
+        }
+      }
       if (created?.data) {
+        const mapped = mapDirectusTenant(created.data);
         const item = {
-          id: String(created.data.id),
-          name: created.data.name,
-          slug: created.data.slug,
-          phone: phone ? String(phone).trim() : "",
-          address: address ? String(address).trim() : "",
-          description: created.data.description || "",
-          logo: created.data.logo || "",
-          status: created.data.status || "active",
-          date_created: created.data.date_created || (/* @__PURE__ */ new Date()).toISOString()
+          ...mapped,
+          phone: mapped.phone || cleanPhone,
+          address: mapped.address || cleanAddress
         };
         tenantsData.push(item);
         return res.status(201).json(item);
       }
     } catch (e) {
-      console.warn("Directus tenants save error:", e.message);
+      if (isUniqueConstraintError(e?.message)) {
+        return res.status(400).json({
+          error: "DUPLICATE_SLUG",
+          message: "\u0634\u0646\u0627\u0633\u0647 (Slug) \u0648\u0627\u0631\u062F\u0634\u062F\u0647 \u062A\u06A9\u0631\u0627\u0631\u06CC \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0634\u0646\u0627\u0633\u0647 \u06CC\u06A9\u062A\u0627\u06CC \u062F\u06CC\u06AF\u0631\u06CC \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F."
+        });
+      }
+      console.warn("Directus tenants save error:", e?.message || e);
+      return res.status(500).json({
+        error: "TENANT_CREATE_FAILED",
+        message: "\u062E\u0637\u0627 \u062F\u0631 \u062B\u0628\u062A \u0633\u0627\u0632\u0645\u0627\u0646 \u062C\u062F\u06CC\u062F \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647."
+      });
     }
   }
   const newTenant = {
     id: String(Date.now()),
     name: cleanName,
     slug: cleanSlug,
-    phone: phone ? String(phone).trim() : "",
-    address: address ? String(address).trim() : "",
-    description: (description || "").trim(),
-    logo: logo || "",
-    status: status || "active",
+    phone: cleanPhone,
+    address: cleanAddress,
+    description: cleanDescription,
+    logo: typeof logo === "string" ? logo : "",
+    status: cleanStatus,
+    subscription_status: subscription_status || "active",
+    subscription_expires_at: subscription_expires_at || null,
+    max_personnel: max_personnel ? Number(max_personnel) : null,
+    max_customers: max_customers ? Number(max_customers) : null,
+    enabled_modules: Array.isArray(enabled_modules) ? enabled_modules : null,
     date_created: (/* @__PURE__ */ new Date()).toISOString()
   };
   tenantsData.push(newTenant);
   res.status(201).json(newTenant);
 });
-router9.patch("/:id", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A." });
+router10.patch("/:id", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u06CC\u0627 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A." });
   }
-  const { id } = req.params;
-  const patch = req.body;
-  const idx = tenantsData.findIndex((t) => String(t.id) === String(id));
-  if (idx !== -1) {
-    tenantsData[idx] = { ...tenantsData[idx], ...patch };
+  const rawId = String(req.params.id || "").trim();
+  const patch = req.body || {};
+  const resolvedDirectusId = rawId === "default" ? String(resolveDirectusTenantId("default") || "1") : rawId;
+  if (!reqUser.isSuperAdmin) {
+    const isOwnTenant = reqUser.allowedTenantIds.some(
+      (aid) => matchesTenant(resolvedDirectusId, aid) || matchesTenant(rawId, aid)
+    );
+    if (!isOwnTenant) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "\u0634\u0645\u0627 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0633\u0627\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646\u200C\u0647\u0627 \u0646\u06CC\u0633\u062A\u06CC\u062F."
+      });
+    }
+  }
+  const idx = tenantsData.findIndex(
+    (t) => String(t.id) === rawId || String(t.id) === resolvedDirectusId
+  );
+  const existingTenant = idx !== -1 ? tenantsData[idx] : null;
+  const nextName = patch.name !== void 0 ? String(patch.name).trim() : existingTenant?.name || "";
+  if (!nextName) {
+    return res.status(400).json({ error: "\u0646\u0627\u0645 \u0633\u0627\u0632\u0645\u0627\u0646 \u0646\u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u062F \u062E\u0627\u0644\u06CC \u0628\u0627\u0634\u062F." });
+  }
+  const nextPhone = patch.phone !== void 0 ? String(patch.phone ?? "").trim() : existingTenant?.phone || "";
+  const nextAddress = patch.address !== void 0 ? String(patch.address ?? "").trim() : existingTenant?.address || "";
+  const nextDescription = patch.description !== void 0 ? String(patch.description ?? "").trim() : existingTenant?.description || "";
+  const nextStatus = reqUser.isSuperAdmin && patch.status !== void 0 ? patch.status === "inactive" ? "inactive" : "active" : existingTenant?.status || "active";
+  const fallbackSlug = existingTenant?.slug || `org-${resolvedDirectusId}`;
+  const nextSlug = reqUser.isSuperAdmin && patch.slug !== void 0 ? sanitizeTenantSlug(patch.slug, fallbackSlug) : fallbackSlug;
+  const superAdminFields = {};
+  if (reqUser.isSuperAdmin) {
+    if (patch.subscription_status !== void 0) {
+      superAdminFields.subscription_status = patch.subscription_status || null;
+    }
+    if (patch.subscription_expires_at !== void 0) {
+      superAdminFields.subscription_expires_at = patch.subscription_expires_at || null;
+    }
+    if (patch.plan_id !== void 0) {
+      superAdminFields.plan_id = patch.plan_id || null;
+    }
+    if (patch.max_personnel !== void 0) {
+      superAdminFields.max_personnel = patch.max_personnel !== null && patch.max_personnel !== "" && Number(patch.max_personnel) > 0 ? Number(patch.max_personnel) : null;
+    }
+    if (patch.max_customers !== void 0) {
+      superAdminFields.max_customers = patch.max_customers !== null && patch.max_customers !== "" && Number(patch.max_customers) > 0 ? Number(patch.max_customers) : null;
+    }
+    if (patch.enabled_modules !== void 0) {
+      superAdminFields.enabled_modules = Array.isArray(patch.enabled_modules) ? patch.enabled_modules : null;
+    }
+    if (patch.suspended_reason !== void 0) {
+      superAdminFields.suspended_reason = patch.suspended_reason ? String(patch.suspended_reason) : null;
+    }
   }
   if (directusUrl && directusAdminToken) {
     try {
-      const directusPatch = {};
-      if (patch.name !== void 0) directusPatch.name = String(patch.name).trim();
-      if (patch.slug !== void 0) directusPatch.slug = String(patch.slug).trim();
-      if (patch.description !== void 0) directusPatch.description = String(patch.description).trim();
-      if (patch.status !== void 0) directusPatch.status = patch.status;
-      if (patch.logo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(patch.logo)) {
-        directusPatch.logo = patch.logo;
+      const hasNativeCols = await ensureDirectusTenantContactFields().catch(() => false);
+      const directusPatch = {
+        name: nextName,
+        slug: nextSlug,
+        status: nextStatus,
+        description: hasNativeCols ? nextDescription : encodeTenantMeta(nextDescription, nextPhone, nextAddress),
+        ...superAdminFields
+      };
+      if (hasNativeCols) {
+        directusPatch.phone = nextPhone;
+        directusPatch.address = nextAddress;
       }
-      const patched = await directusFetch(`/items/tenants/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        body: JSON.stringify(directusPatch)
-      });
+      if (patch.logo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(patch.logo))) {
+        directusPatch.logo = String(patch.logo);
+      }
+      let patched;
+      try {
+        patched = await directusFetch(`/items/tenants/${encodeURIComponent(resolvedDirectusId)}`, {
+          method: "PATCH",
+          body: JSON.stringify(directusPatch)
+        });
+      } catch (firstErr) {
+        if (isUniqueConstraintError(firstErr?.message)) {
+          return res.status(400).json({
+            error: "DUPLICATE_SLUG",
+            message: "\u0634\u0646\u0627\u0633\u0647 (Slug) \u0648\u0627\u0631\u062F\u0634\u062F\u0647 \u062A\u06A9\u0631\u0627\u0631\u06CC \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0634\u0646\u0627\u0633\u0647 \u06CC\u06A9\u062A\u0627\u06CC \u062F\u06CC\u06AF\u0631\u06CC \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F."
+          });
+        }
+        if (isUnknownFieldError(firstErr?.message)) {
+          const fallbackPatch = {
+            name: nextName,
+            slug: nextSlug,
+            status: nextStatus,
+            description: encodeTenantMeta(nextDescription, nextPhone, nextAddress)
+          };
+          patched = await directusFetch(`/items/tenants/${encodeURIComponent(resolvedDirectusId)}`, {
+            method: "PATCH",
+            body: JSON.stringify(fallbackPatch)
+          });
+        } else {
+          throw firstErr;
+        }
+      }
       if (patched?.data) {
+        const mapped = mapDirectusTenant(patched.data);
         const item = {
-          ...tenantsData[idx],
-          ...patched.data,
-          id: String(patched.data.id)
+          ...mapped,
+          phone: patch.phone !== void 0 ? nextPhone : mapped.phone,
+          address: patch.address !== void 0 ? nextAddress : mapped.address
         };
-        if (idx !== -1) tenantsData[idx] = item;
+        if (idx !== -1) {
+          tenantsData[idx] = item;
+        } else {
+          tenantsData.push(item);
+        }
         return res.json(item);
       }
     } catch (e) {
-      console.warn("Directus tenant patch error:", e.message);
+      if (isUniqueConstraintError(e?.message)) {
+        return res.status(400).json({
+          error: "DUPLICATE_SLUG",
+          message: "\u0634\u0646\u0627\u0633\u0647 (Slug) \u0648\u0627\u0631\u062F\u0634\u062F\u0647 \u062A\u06A9\u0631\u0627\u0631\u06CC \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0634\u0646\u0627\u0633\u0647 \u06CC\u06A9\u062A\u0627\u06CC \u062F\u06CC\u06AF\u0631\u06CC \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F."
+        });
+      }
+      console.warn("Directus tenant patch error:", e?.message || e);
+      return res.status(500).json({
+        error: "TENANT_UPDATE_FAILED",
+        message: "\u062E\u0637\u0627 \u062F\u0631 \u0630\u062E\u06CC\u0631\u0647 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647."
+      });
     }
   }
   if (idx === -1) return res.status(404).json({ error: "\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+  tenantsData[idx] = {
+    ...tenantsData[idx],
+    name: nextName,
+    slug: nextSlug,
+    phone: nextPhone,
+    address: nextAddress,
+    description: nextDescription,
+    status: nextStatus,
+    ...superAdminFields
+  };
   res.json(tenantsData[idx]);
 });
-router9.delete("/:id", async (req, res) => {
-  const { isAdmin } = getRequestUser(req);
-  if (!isAdmin) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A." });
+router10.delete("/:id", async (req, res) => {
+  const { isSuperAdmin } = getRequestUser(req);
+  if (!isSuperAdmin) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "\u0641\u0642\u0637 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u067E\u0644\u062A\u0641\u0631\u0645 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062D\u0630\u0641 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A." });
   }
   const { id } = req.params;
   if (id === "default" || id === "1") {
@@ -9116,12 +12800,132 @@ router9.delete("/:id", async (req, res) => {
   }
   res.json({ success: true });
 });
-var tenants_routes_default = router9;
+var tenants_routes_default = router10;
 
 // server/routes/adminReports.routes.ts
-import { Router as Router10 } from "express";
-import crypto12 from "crypto";
-var router10 = Router10();
+import { Router as Router11 } from "express";
+import crypto13 from "crypto";
+var router11 = Router11();
+var DRAFT_SUMMARY_PLACEHOLDER = "\u067E\u06CC\u0634\u200C\u0646\u0648\u06CC\u0633 \u062F\u0631 \u062D\u0627\u0644 \u062A\u06A9\u0645\u06CC\u0644...";
+var AUTO_SUBMIT_HOUR_TEHRAN = 22;
+var AUTO_SUBMIT_POLL_INTERVAL_MS = 60 * 1e3;
+var AUTO_SUBMIT_ON_REQUEST_COOLDOWN_MS = 60 * 1e3;
+var isAutoSubmitRunning = false;
+var lastAutoSubmitSweepMs = 0;
+var schedulerStarted = false;
+function hasDirectusAccess() {
+  return Boolean(directusUrl && (directusAdminToken || latestAccessToken));
+}
+function getTehranNowParts(timestampMs = Date.now()) {
+  const date = new Date(timestampMs);
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tehran",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(date);
+    const map = {};
+    for (const part of parts) {
+      if (part.type !== "literal") {
+        map[part.type] = part.value;
+      }
+    }
+    const rawHour = parseInt(map.hour || "0", 10);
+    const hour = isNaN(rawHour) ? 0 : rawHour === 24 ? 0 : rawHour;
+    const rawMinute = parseInt(map.minute || "0", 10);
+    const minute = isNaN(rawMinute) ? 0 : rawMinute;
+    const dateYmd = `${map.year || "2026"}-${map.month || "01"}-${map.day || "01"}`;
+    return { dateYmd, hour, minute };
+  } catch {
+    const tehranDate = new Date(timestampMs + 210 * 60 * 1e3);
+    const dateYmd = tehranDate.toISOString().slice(0, 10);
+    return {
+      dateYmd,
+      hour: tehranDate.getUTCHours(),
+      minute: tehranDate.getUTCMinutes()
+    };
+  }
+}
+function extractReportDateYmd(reportDate, dateCreated) {
+  if (reportDate && typeof reportDate === "string") {
+    const trimmed = reportDate.trim();
+    const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+  }
+  if (dateCreated && typeof dateCreated === "string") {
+    const parsed = Date.parse(dateCreated);
+    if (!isNaN(parsed)) {
+      return getTehranNowParts(parsed).dateYmd;
+    }
+  }
+  return getTehranNowParts().dateYmd;
+}
+function normalizeReportStatus(rawStatus) {
+  if (rawStatus === null || rawStatus === void 0) {
+    return "submitted";
+  }
+  let candidate = rawStatus;
+  if (Array.isArray(candidate) && candidate.length > 0) {
+    candidate = candidate[0];
+  }
+  if (typeof candidate === "object" && candidate !== null) {
+    candidate = candidate.value ?? candidate.status ?? "";
+  }
+  if (typeof candidate === "string") {
+    let cleaned = candidate.trim();
+    if (cleaned.startsWith('"') && cleaned.endsWith('"') || cleaned.startsWith("'") && cleaned.endsWith("'")) {
+      try {
+        const parsed = JSON.parse(cleaned);
+        if (typeof parsed === "string") {
+          cleaned = parsed.trim();
+        }
+      } catch {
+        cleaned = cleaned.slice(1, -1).trim();
+      }
+    }
+    if (cleaned.toLowerCase() === "draft") {
+      return "draft";
+    }
+    if (cleaned.toLowerCase() === "submitted") {
+      return "submitted";
+    }
+  }
+  return "submitted";
+}
+function extractPersonnelId(rawPersonnelId) {
+  if (rawPersonnelId === null || rawPersonnelId === void 0) return "";
+  if (typeof rawPersonnelId === "object") {
+    return String(rawPersonnelId.id ?? "").trim();
+  }
+  return String(rawPersonnelId).trim();
+}
+function normalizeIdKey(val) {
+  return extractPersonnelId(val).toLowerCase().replace(/^p-/, "");
+}
+function matchesReportOwner(report, opts) {
+  const reportPId = extractPersonnelId(report.personnel_id).toLowerCase();
+  const reportRawKey = reportPId.replace(/^p-/, "");
+  const candidateIds = [opts.personnelId, opts.userId, opts.matchedPersonnelId].filter(Boolean).map((v) => String(v).trim().toLowerCase());
+  for (const cid of candidateIds) {
+    if (!cid) continue;
+    const rawCid = cid.replace(/^p-/, "");
+    if (reportPId && (reportPId === cid || reportRawKey && rawCid && reportRawKey === rawCid)) {
+      return true;
+    }
+  }
+  if (opts.userName && report.personnel_name) {
+    const normUser = normalizePersianString(opts.userName);
+    const normReportName = normalizePersianString(report.personnel_name);
+    if (normUser && normReportName && normUser === normReportName) {
+      return true;
+    }
+  }
+  return false;
+}
 function formatHourlyLogsForDb(hourlyLogs) {
   if (!hourlyLogs) return null;
   if (Array.isArray(hourlyLogs)) {
@@ -9144,6 +12948,16 @@ function formatHourlyLogsForDb(hourlyLogs) {
   }
   return null;
 }
+function buildSafeTasksSummary(rawSummary, hourlyLogs, status) {
+  const trimmed = typeof rawSummary === "string" ? rawSummary.trim() : "";
+  if (trimmed) return trimmed;
+  const formattedLogs = formatHourlyLogsForDb(hourlyLogs);
+  if (Array.isArray(formattedLogs) && formattedLogs.length > 0) {
+    const derived = formattedLogs.filter((h) => h && typeof h.activity === "string" && h.activity.trim()).map((h) => `\u2022 ${h.slot || "\u0641\u0639\u0627\u0644\u06CC\u062A"}: ${h.activity.trim()}`).join("\n");
+    if (derived) return derived;
+  }
+  return status === "draft" ? DRAFT_SUMMARY_PLACEHOLDER : "\u062B\u0628\u062A \u06AF\u0632\u0627\u0631\u0634 \u0639\u0645\u0644\u06A9\u0631\u062F \u0631\u0648\u0632\u0627\u0646\u0647";
+}
 function normalizeReport(r) {
   let hourly = r.hourly_logs;
   if (typeof hourly === "string" && (hourly.startsWith("[") || hourly.startsWith("{"))) {
@@ -9152,7 +12966,7 @@ function normalizeReport(r) {
     } catch {
     }
   }
-  if (!hourly && r.tasks_summary && r.tasks_summary.includes("\u0633\u0627\u0639\u062A")) {
+  if (!hourly && r.tasks_summary && typeof r.tasks_summary === "string" && r.tasks_summary.includes("\u0633\u0627\u0639\u062A")) {
     const lines = r.tasks_summary.split("\n");
     const parsed = [];
     lines.forEach((line) => {
@@ -9165,85 +12979,378 @@ function normalizeReport(r) {
       hourly = parsed;
     }
   }
+  const pObj = typeof r.personnel_id === "object" && r.personnel_id !== null ? r.personnel_id : null;
+  const normalizedPersonnelId = extractPersonnelId(r.personnel_id);
+  const normalizedPersonnelName = typeof r.personnel_name === "string" && r.personnel_name.trim() || pObj?.name || "\u067E\u0631\u0633\u0646\u0644 \u0634\u0631\u06A9\u062A";
+  const normalizedTenantId = typeof r.tenant_id === "object" && r.tenant_id !== null ? String(r.tenant_id.id ?? "") : r.tenant_id !== void 0 && r.tenant_id !== null ? String(r.tenant_id) : void 0;
   return {
     ...r,
-    hourly_logs: Array.isArray(hourly) ? hourly : null
+    id: String(r.id),
+    tenant_id: normalizedTenantId,
+    personnel_id: normalizedPersonnelId,
+    personnel_name: normalizedPersonnelName,
+    report_date: extractReportDateYmd(r.report_date, r.date_created),
+    calls_count: Number(r.calls_count) || 0,
+    successful_contacts: Number(r.successful_contacts) || 0,
+    leads_converted: Number(r.leads_converted) || 0,
+    tasks_summary: typeof r.tasks_summary === "string" ? r.tasks_summary : "",
+    challenges: typeof r.challenges === "string" ? r.challenges : "",
+    tomorrow_plan: typeof r.tomorrow_plan === "string" ? r.tomorrow_plan : "",
+    hourly_logs: Array.isArray(hourly) ? hourly : null,
+    status: normalizeReportStatus(r.status),
+    date_created: r.date_created || (/* @__PURE__ */ new Date()).toISOString()
   };
+}
+function isDraftDueForAutoSubmit(report, nowMs = Date.now()) {
+  if (normalizeReportStatus(report.status) !== "draft") return false;
+  const { dateYmd: todayYmd, hour: tehranHour } = getTehranNowParts(nowMs);
+  const reportDateYmd = extractReportDateYmd(report.report_date, report.date_created);
+  if (reportDateYmd < todayYmd) {
+    return true;
+  }
+  if (reportDateYmd === todayYmd && tehranHour >= AUTO_SUBMIT_HOUR_TEHRAN) {
+    return true;
+  }
+  return false;
+}
+function upsertInMemoryReport(report) {
+  const exists = adminReportsData.some((r) => r.id === report.id);
+  if (exists) {
+    setAdminReportsData(adminReportsData.map((r) => r.id === report.id ? report : r));
+  } else {
+    setAdminReportsData([report, ...adminReportsData]);
+  }
+}
+async function fetchAllAdminReportsFromDirectus() {
+  try {
+    const result = await directusFetchAllPages("/items/administrative_reports?sort=-report_date,-date_created");
+    if (result && Array.isArray(result.data)) {
+      return result.data.map(normalizeReport);
+    }
+  } catch {
+    const fallback = await directusFetchAllPages("/items/administrative_reports?sort=-report_date");
+    if (fallback && Array.isArray(fallback.data)) {
+      return fallback.data.map(normalizeReport);
+    }
+  }
+  return [];
+}
+async function autoSubmitExpiredAdminReportDrafts(options) {
+  const nowMs = Date.now();
+  if (isAutoSubmitRunning) {
+    return { submittedCount: 0 };
+  }
+  const nowParts = getTehranNowParts(nowMs);
+  const lastParts = lastAutoSubmitSweepMs > 0 ? getTehranNowParts(lastAutoSubmitSweepMs) : null;
+  const crossedCutoffBoundary = Boolean(
+    lastParts && (nowParts.dateYmd > lastParts.dateYmd || nowParts.dateYmd === lastParts.dateYmd && nowParts.hour >= AUTO_SUBMIT_HOUR_TEHRAN && lastParts.hour < AUTO_SUBMIT_HOUR_TEHRAN)
+  );
+  if (!options?.force && !crossedCutoffBoundary && nowMs - lastAutoSubmitSweepMs < AUTO_SUBMIT_ON_REQUEST_COOLDOWN_MS) {
+    return { submittedCount: 0 };
+  }
+  isAutoSubmitRunning = true;
+  lastAutoSubmitSweepMs = nowMs;
+  const submittedIds = /* @__PURE__ */ new Set();
+  try {
+    if (adminReportsData.length > 0) {
+      let memoryChanged = false;
+      const updatedMemory = adminReportsData.map((r) => {
+        if (isDraftDueForAutoSubmit(r, nowMs)) {
+          memoryChanged = true;
+          submittedIds.add(r.id);
+          return {
+            ...r,
+            tasks_summary: r.tasks_summary && r.tasks_summary !== DRAFT_SUMMARY_PLACEHOLDER ? r.tasks_summary : buildSafeTasksSummary("", r.hourly_logs, "submitted"),
+            status: "submitted"
+          };
+        }
+        return r;
+      });
+      if (memoryChanged) {
+        setAdminReportsData(updatedMemory);
+      }
+    }
+    if (hasDirectusAccess()) {
+      const allReports = await fetchAllAdminReportsFromDirectus();
+      const dueDrafts = allReports.filter((r) => isDraftDueForAutoSubmit(r, nowMs));
+      for (const draft of dueDrafts) {
+        const patchBody = {
+          status: "submitted"
+        };
+        if (!draft.tasks_summary || draft.tasks_summary.trim() === DRAFT_SUMMARY_PLACEHOLDER) {
+          patchBody.tasks_summary = buildSafeTasksSummary("", draft.hourly_logs, "submitted");
+        }
+        try {
+          await directusFetch(`/items/administrative_reports/${encodeURIComponent(draft.id)}`, {
+            method: "PATCH",
+            body: JSON.stringify(patchBody)
+          });
+          submittedIds.add(draft.id);
+        } catch (patchErr) {
+          console.warn(
+            `[AdminReports Auto-Submit] Failed to auto-submit draft ${draft.id}:`,
+            patchErr?.message || patchErr
+          );
+        }
+      }
+    }
+    if (submittedIds.size > 0) {
+      console.log(
+        `[AdminReports Auto-Submit] Automatically closed and submitted ${submittedIds.size} daily report draft(s) at Tehran cutoff (${AUTO_SUBMIT_HOUR_TEHRAN}:00).`
+      );
+    }
+  } catch (err) {
+    console.warn("[AdminReports Auto-Submit] Sweep warning:", err?.message || err);
+  } finally {
+    isAutoSubmitRunning = false;
+  }
+  return { submittedCount: submittedIds.size };
+}
+function startAdminReportAutoSubmitScheduler() {
+  if (schedulerStarted) return;
+  schedulerStarted = true;
+  const initialTimer = setTimeout(() => {
+    autoSubmitExpiredAdminReportDrafts({ force: true }).catch(() => {
+    });
+  }, 5e3);
+  if (typeof initialTimer.unref === "function") {
+    initialTimer.unref();
+  }
+  const intervalTimer = setInterval(() => {
+    const { hour } = getTehranNowParts();
+    const isCutoffWindow = hour >= AUTO_SUBMIT_HOUR_TEHRAN;
+    const elapsedSinceLast = Date.now() - lastAutoSubmitSweepMs;
+    if (isCutoffWindow || elapsedSinceLast >= 15 * 60 * 1e3) {
+      autoSubmitExpiredAdminReportDrafts({ force: isCutoffWindow }).catch(() => {
+      });
+    }
+  }, AUTO_SUBMIT_POLL_INTERVAL_MS);
+  if (typeof intervalTimer.unref === "function") {
+    intervalTimer.unref();
+  }
+}
+function sortReportsForDisplay(reports) {
+  return [...reports].sort((a, b) => {
+    const aIsDraft = a.status === "draft" ? 1 : 0;
+    const bIsDraft = b.status === "draft" ? 1 : 0;
+    if (aIsDraft !== bIsDraft) return bIsDraft - aIsDraft;
+    const dateCmp = String(b.report_date || "").localeCompare(String(a.report_date || ""));
+    if (dateCmp !== 0) return dateCmp;
+    return String(b.date_created || "").localeCompare(String(a.date_created || ""));
+  });
+}
+function resolveMatchedPersonnelId(personnelId, userId) {
+  const cleanPId = personnelId ? String(personnelId).trim().toLowerCase() : "";
+  const rawPId = cleanPId.replace(/^p-/, "");
+  const cleanUId = userId ? String(userId).trim().toLowerCase() : "";
+  const pMatch = personnelData.find((p) => {
+    const pid = String(p.id || "").toLowerCase();
+    const pUid = String(p.user_id || "").toLowerCase();
+    return cleanPId && (pid === cleanPId || pid.replace(/^p-/, "") === rawPId) || cleanUId && (pUid === cleanUId || pid === cleanUId);
+  });
+  return pMatch?.id ? String(pMatch.id) : "";
+}
+function isValidReportId(id) {
+  return typeof id === "string" && id.trim().length > 0 && id.trim().length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id.trim());
 }
 var getHandler = async (req, res) => {
   const reqUser = getRequestUser(req);
-  const { userId, personnelId, isAdmin, userName, tenantId, reportViewScope, visibleReportPersonnelIds } = reqUser;
-  if (directusUrl && directusAdminToken) {
+  const {
+    userId,
+    personnelId,
+    isAdmin,
+    userName,
+    tenantId,
+    reportViewScope,
+    visibleReportPersonnelIds,
+    isAuthenticated
+  } = reqUser;
+  if (!isAuthenticated) {
+    return res.status(401).json({ error: "\u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u062E\u0648\u062F \u0634\u0648\u06CC\u062F." });
+  }
+  await Promise.race([
+    autoSubmitExpiredAdminReportDrafts({ force: false }),
+    new Promise((resolve) => setTimeout(resolve, 2500))
+  ]).catch(() => {
+  });
+  let reports = [];
+  if (hasDirectusAccess()) {
     try {
-      const result = await directusFetchAllPages("/items/administrative_reports?sort=-report_date");
-      if (result && Array.isArray(result.data)) {
-        let reports = result.data.map(normalizeReport);
-        if (tenantId && tenantId !== "all") {
-          reports = reports.filter((r) => matchesTenant(r.tenant_id, tenantId));
-        }
-        if (!isAdmin) {
-          const scope = reportViewScope || "own_only";
-          if (scope === "own_only") {
-            reports = reports.filter(
-              (r) => r.personnel_id === personnelId || r.personnel_id === userId || userName && r.personnel_name === userName
-            );
-          } else if (scope === "specific_personnel") {
-            const allowedIds = new Set([
-              personnelId,
-              userId,
-              ...visibleReportPersonnelIds || []
-            ].map(String));
-            reports = reports.filter(
-              (r) => allowedIds.has(String(r.personnel_id)) || userName && r.personnel_name === userName
-            );
-          }
-        }
-        return res.json(reports);
-      }
+      reports = await fetchAllAdminReportsFromDirectus();
     } catch (e) {
       return res.status(502).json({ error: `\u062E\u0637\u0627 \u062F\u0631 \u062F\u0631\u06CC\u0627\u0641\u062A \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u0627\u062F\u0627\u0631\u06CC \u0627\u0632 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0645\u0631\u06A9\u0632\u06CC: ${e.message}` });
     }
+  } else {
+    reports = adminReportsData.map(normalizeReport);
   }
-  res.json([]);
+  if (tenantId && tenantId !== "all") {
+    reports = reports.filter((r) => matchesTenant(r.tenant_id, tenantId));
+  }
+  const matchedPId = resolveMatchedPersonnelId(personnelId, userId);
+  if (!isAdmin) {
+    const scope = reportViewScope || "own_only";
+    if (scope === "own_only") {
+      reports = reports.filter(
+        (r) => matchesReportOwner(r, { personnelId, userId, userName, matchedPersonnelId: matchedPId })
+      );
+    } else if (scope === "specific_personnel") {
+      const allowedNormalized = new Set(
+        [personnelId, userId, matchedPId, ...visibleReportPersonnelIds || []].filter(Boolean).map((id) => normalizeIdKey(id))
+      );
+      reports = reports.filter((r) => {
+        const rKey = normalizeIdKey(r.personnel_id);
+        return rKey && allowedNormalized.has(rKey) || matchesReportOwner(r, { personnelId, userId, userName, matchedPersonnelId: matchedPId });
+      });
+    }
+  }
+  const rawSearch = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  if (rawSearch) {
+    const q = normalizePersianString(rawSearch);
+    reports = reports.filter((r) => {
+      const haystack = normalizePersianString(
+        `${r.personnel_name} ${r.tasks_summary} ${r.challenges} ${r.tomorrow_plan} ${r.report_date}`
+      );
+      return haystack.includes(q);
+    });
+  }
+  reports = sortReportsForDisplay(reports);
+  const wantsPagination = req.query.page !== void 0 || req.query.limit !== void 0;
+  const wantsAll = req.query.all === "true";
+  if (wantsPagination && !wantsAll) {
+    const totalCount = reports.length;
+    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || "25"), 10) || 25));
+    const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+    const safePage = Math.min(page, totalPages);
+    const startIdx = (safePage - 1) * limit;
+    const sliced = reports.slice(startIdx, startIdx + limit);
+    return res.json({
+      data: sliced,
+      meta: {
+        filter_count: totalCount,
+        total_count: totalCount,
+        page: safePage,
+        limit,
+        total_pages: totalPages
+      }
+    });
+  }
+  return res.json(reports);
 };
-router10.get("/api/administrative-reports", getHandler);
-router10.get("/api/admin-reports", getHandler);
+router11.get("/api/administrative-reports", getHandler);
+router11.get("/api/admin-reports", getHandler);
 var postHandler = async (req, res) => {
-  const payload = req.body;
-  const { userId, personnelId, userName, tenantId } = getRequestUser(req);
-  const newAdmId = payload.id && typeof payload.id === "string" && payload.id.length >= 10 ? payload.id : crypto12.randomUUID();
+  const payload = req.body || {};
+  const reqUser = getRequestUser(req);
+  const { userId, personnelId, userName, tenantId, isAdmin, isPersonnelAdmin, isAuthenticated } = reqUser;
+  if (!isAuthenticated) {
+    return res.status(401).json({ error: "\u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u062E\u0648\u062F \u0634\u0648\u06CC\u062F." });
+  }
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  const rawPId = payload.personnel_id || personnelId || userId;
-  const resolved = await resolvePersonnelId(rawPId, payload.personnel_name || userName);
-  const targetTenantId = payload.tenant_id || tenantId || "default";
+  const status = payload.status === "submitted" ? "submitted" : "draft";
+  const canActForOthers = Boolean(isAdmin || isPersonnelAdmin);
+  const rawPId = canActForOthers ? payload.personnel_id || personnelId || userId : personnelId || userId;
+  const rawPName = canActForOthers ? payload.personnel_name || userName : userName || payload.personnel_name;
+  const resolved = await resolvePersonnelId(rawPId, rawPName);
+  const targetTenantId = isAdmin && payload.tenant_id ? payload.tenant_id : tenantId && tenantId !== "all" ? tenantId : "default";
   const dbHourlyLogs = formatHourlyLogsForDb(payload.hourly_logs);
+  const reportDateYmd = extractReportDateYmd(payload.report_date, nowIso);
+  const safeTasksSummary = buildSafeTasksSummary(payload.tasks_summary, dbHourlyLogs, status);
+  const newAdmId = payload.id && typeof payload.id === "string" && isValidReportId(payload.id) && payload.id.length >= 10 ? payload.id.trim() : crypto13.randomUUID();
   const newReport = {
     id: newAdmId,
     tenant_id: targetTenantId,
-    personnel_id: resolved.personnelId || "p-1",
-    personnel_name: resolved.personnelName || payload.personnel_name || userName || "\u067E\u0631\u0633\u0646\u0644 \u0634\u0631\u06A9\u062A",
-    report_date: payload.report_date || nowIso.split("T")[0],
-    calls_count: Number(payload.calls_count) || 0,
-    successful_contacts: Number(payload.successful_contacts) || 0,
-    leads_converted: Number(payload.leads_converted) || 0,
-    tasks_summary: payload.tasks_summary || "",
-    challenges: payload.challenges || "",
-    tomorrow_plan: payload.tomorrow_plan || "",
+    personnel_id: resolved.personnelId || personnelId || userId || "p-1",
+    personnel_name: resolved.personnelName || rawPName || "\u067E\u0631\u0633\u0646\u0644 \u0634\u0631\u06A9\u062A",
+    report_date: reportDateYmd,
+    calls_count: Math.max(0, Number(payload.calls_count) || 0),
+    successful_contacts: Math.max(0, Number(payload.successful_contacts) || 0),
+    leads_converted: Math.max(0, Number(payload.leads_converted) || 0),
+    tasks_summary: safeTasksSummary,
+    challenges: typeof payload.challenges === "string" ? payload.challenges : "",
+    tomorrow_plan: typeof payload.tomorrow_plan === "string" ? payload.tomorrow_plan : "",
     hourly_logs: dbHourlyLogs,
-    status: payload.status === "submitted" ? "submitted" : "draft",
+    status,
     date_created: nowIso
   };
-  if (directusUrl && directusAdminToken) {
+  if (hasDirectusAccess()) {
+    try {
+      const existingAll = await fetchAllAdminReportsFromDirectus();
+      const targetPKey2 = normalizeIdKey(newReport.personnel_id);
+      const existingDraft = existingAll.find(
+        (r) => r.status === "draft" && extractReportDateYmd(r.report_date, r.date_created) === reportDateYmd && normalizeIdKey(r.personnel_id) === targetPKey2 && matchesTenant(r.tenant_id, targetTenantId)
+      );
+      if (existingDraft) {
+        const updatePayload = {
+          report_date: newReport.report_date,
+          calls_count: newReport.calls_count,
+          successful_contacts: newReport.successful_contacts,
+          leads_converted: newReport.leads_converted,
+          tasks_summary: newReport.tasks_summary,
+          challenges: newReport.challenges,
+          tomorrow_plan: newReport.tomorrow_plan,
+          hourly_logs: dbHourlyLogs,
+          status: newReport.status
+        };
+        try {
+          const patched = await directusFetch(
+            `/items/administrative_reports/${encodeURIComponent(existingDraft.id)}`,
+            {
+              method: "PATCH",
+              body: JSON.stringify(updatePayload)
+            }
+          );
+          const normalized = normalizeReport(patched?.data || { ...existingDraft, ...updatePayload });
+          upsertInMemoryReport(normalized);
+          return res.status(200).json(normalized);
+        } catch (mergePatchErr) {
+          const msg = (mergePatchErr?.message || "").toLowerCase();
+          if (msg.includes("hourly_logs") || msg.includes("type json") || msg.includes("syntax for type json")) {
+            delete updatePayload.hourly_logs;
+            const patched = await directusFetch(
+              `/items/administrative_reports/${encodeURIComponent(existingDraft.id)}`,
+              {
+                method: "PATCH",
+                body: JSON.stringify(updatePayload)
+              }
+            );
+            const normalized = normalizeReport({
+              ...patched?.data || { ...existingDraft, ...updatePayload },
+              hourly_logs: dbHourlyLogs
+            });
+            upsertInMemoryReport(normalized);
+            return res.status(200).json(normalized);
+          }
+          throw mergePatchErr;
+        }
+      }
+    } catch (dedupErr) {
+      console.warn("Admin report draft deduplication warning:", dedupErr?.message || dedupErr);
+    }
     const directusReportPayload = {
-      ...newReport,
-      tenant_id: resolveDirectusTenantId(targetTenantId)
+      id: newReport.id,
+      tenant_id: resolveDirectusTenantId(targetTenantId),
+      personnel_id: newReport.personnel_id,
+      personnel_name: newReport.personnel_name,
+      report_date: newReport.report_date,
+      calls_count: newReport.calls_count,
+      successful_contacts: newReport.successful_contacts,
+      leads_converted: newReport.leads_converted,
+      tasks_summary: newReport.tasks_summary,
+      challenges: newReport.challenges,
+      tomorrow_plan: newReport.tomorrow_plan,
+      hourly_logs: newReport.hourly_logs,
+      status: newReport.status,
+      date_created: newReport.date_created
     };
     try {
       const created = await directusFetch("/items/administrative_reports", {
         method: "POST",
         body: JSON.stringify(directusReportPayload)
       });
-      return res.status(201).json(normalizeReport(created.data || newReport));
+      const normalized = normalizeReport(created?.data || newReport);
+      upsertInMemoryReport(normalized);
+      return res.status(201).json(normalized);
     } catch (err) {
       const errStr = (err.message || "").toLowerCase();
       if (errStr.includes("hourly_logs") || errStr.includes("type json") || errStr.includes("syntax for type json")) {
@@ -9253,7 +13360,12 @@ var postHandler = async (req, res) => {
             method: "POST",
             body: JSON.stringify(fallbackReport)
           });
-          return res.status(201).json(normalizeReport({ ...created.data || fallbackReport, hourly_logs: newReport.hourly_logs }));
+          const normalized = normalizeReport({
+            ...created?.data || fallbackReport,
+            hourly_logs: newReport.hourly_logs
+          });
+          upsertInMemoryReport(normalized);
+          return res.status(201).json(normalized);
         } catch (fbErr) {
           console.error("Fallback admin report create error:", fbErr.message);
         }
@@ -9265,35 +13377,86 @@ var postHandler = async (req, res) => {
       });
     }
   }
-  res.status(201).json(newReport);
+  const targetPKey = normalizeIdKey(newReport.personnel_id);
+  const existingMemDraft = adminReportsData.find(
+    (r) => normalizeReportStatus(r.status) === "draft" && extractReportDateYmd(r.report_date, r.date_created) === reportDateYmd && normalizeIdKey(r.personnel_id) === targetPKey && matchesTenant(r.tenant_id, targetTenantId)
+  );
+  if (existingMemDraft) {
+    const merged = normalizeReport({
+      ...existingMemDraft,
+      ...newReport,
+      id: existingMemDraft.id,
+      date_created: existingMemDraft.date_created
+    });
+    upsertInMemoryReport(merged);
+    return res.status(200).json(merged);
+  }
+  upsertInMemoryReport(newReport);
+  return res.status(201).json(newReport);
 };
-router10.post("/api/administrative-reports", postHandler);
-router10.post("/api/admin-reports", postHandler);
+router11.post("/api/administrative-reports", postHandler);
+router11.post("/api/admin-reports", postHandler);
 var patchHandler = async (req, res) => {
   const { id } = req.params;
-  const payload = req.body;
-  const { isAdmin, isPersonnelAdmin, tenantId, userId, personnelId, userName } = getRequestUser(req);
-  if (directusUrl && directusAdminToken) {
+  if (!isValidReportId(id)) {
+    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647 \u06AF\u0632\u0627\u0631\u0634 \u0627\u062F\u0627\u0631\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." });
+  }
+  const payload = req.body || {};
+  const reqUser = getRequestUser(req);
+  const {
+    isAdmin,
+    isSuperAdmin,
+    isPersonnelAdmin,
+    tenantId,
+    userId,
+    personnelId,
+    userName,
+    isAuthenticated
+  } = reqUser;
+  if (!isAuthenticated) {
+    return res.status(401).json({ error: "\u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u062E\u0648\u062F \u0634\u0648\u06CC\u062F." });
+  }
+  const matchedPId = resolveMatchedPersonnelId(personnelId, userId);
+  const nextStatus = payload.status === "submitted" ? "submitted" : payload.status === "draft" ? "draft" : void 0;
+  if (hasDirectusAccess()) {
     try {
       const existingRes = await directusFetch(`/items/administrative_reports/${encodeURIComponent(id)}`).catch(() => null);
-      if (existingRes?.data) {
-        if (existingRes.data.status === "submitted") {
+      const existingNormalized = existingRes?.data ? normalizeReport(existingRes.data) : null;
+      if (existingNormalized) {
+        if (!isSuperAdmin && tenantId && tenantId !== "all" && !matchesTenant(existingNormalized.tenant_id, tenantId)) {
+          return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u0628\u0647 \u0627\u06CC\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062F\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u0645\u062C\u0627\u0632 \u0646\u06CC\u0633\u062A." });
+        }
+        const canEditOthers = Boolean(isAdmin || isPersonnelAdmin);
+        if (!canEditOthers && !matchesReportOwner(existingNormalized, {
+          personnelId,
+          userId,
+          userName,
+          matchedPersonnelId: matchedPId
+        })) {
+          return res.status(403).json({ error: "\u0634\u0645\u0627 \u0641\u0642\u0637 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u067E\u06CC\u0634\u200C\u0646\u0648\u06CC\u0633 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u062E\u0648\u062F \u0647\u0633\u062A\u06CC\u062F." });
+        }
+        if (existingNormalized.status === "submitted") {
           return res.status(403).json({ error: "\u0627\u06CC\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062B\u0628\u062A \u0646\u0647\u0627\u06CC\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A \u0648 \u0627\u0645\u06A9\u0627\u0646 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0622\u0646 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F." });
         }
       }
+      const effectiveStatus = nextStatus || existingNormalized?.status || "draft";
+      const formattedHourlyLogs = payload.hourly_logs !== void 0 ? formatHourlyLogsForDb(payload.hourly_logs) : void 0;
       const updateData = {
-        report_date: payload.report_date || void 0,
-        calls_count: payload.calls_count !== void 0 ? Number(payload.calls_count) : void 0,
-        successful_contacts: payload.successful_contacts !== void 0 ? Number(payload.successful_contacts) : void 0,
-        leads_converted: payload.leads_converted !== void 0 ? Number(payload.leads_converted) : void 0,
-        tasks_summary: payload.tasks_summary !== void 0 ? payload.tasks_summary : void 0,
-        challenges: payload.challenges !== void 0 ? payload.challenges : void 0,
-        tomorrow_plan: payload.tomorrow_plan !== void 0 ? payload.tomorrow_plan : void 0,
-        hourly_logs: payload.hourly_logs !== void 0 ? formatHourlyLogsForDb(payload.hourly_logs) : void 0,
-        status: payload.status || void 0,
-        date_updated: (/* @__PURE__ */ new Date()).toISOString()
+        report_date: payload.report_date ? extractReportDateYmd(payload.report_date) : void 0,
+        calls_count: payload.calls_count !== void 0 ? Math.max(0, Number(payload.calls_count) || 0) : void 0,
+        successful_contacts: payload.successful_contacts !== void 0 ? Math.max(0, Number(payload.successful_contacts) || 0) : void 0,
+        leads_converted: payload.leads_converted !== void 0 ? Math.max(0, Number(payload.leads_converted) || 0) : void 0,
+        tasks_summary: payload.tasks_summary !== void 0 || formattedHourlyLogs !== void 0 ? buildSafeTasksSummary(
+          payload.tasks_summary !== void 0 ? payload.tasks_summary : existingNormalized?.tasks_summary,
+          formattedHourlyLogs !== void 0 ? formattedHourlyLogs : existingNormalized?.hourly_logs,
+          effectiveStatus
+        ) : void 0,
+        challenges: payload.challenges !== void 0 ? String(payload.challenges || "") : void 0,
+        tomorrow_plan: payload.tomorrow_plan !== void 0 ? String(payload.tomorrow_plan || "") : void 0,
+        hourly_logs: formattedHourlyLogs,
+        status: nextStatus
       };
-      if (payload.tenant_id) {
+      if (isAdmin && payload.tenant_id) {
         updateData.tenant_id = resolveDirectusTenantId(payload.tenant_id);
       }
       Object.keys(updateData).forEach((k) => updateData[k] === void 0 && delete updateData[k]);
@@ -9303,470 +13466,108 @@ var patchHandler = async (req, res) => {
           method: "PATCH",
           body: JSON.stringify(updateData)
         });
-        updatedData = updated.data || { id, ...updateData };
+        updatedData = updated?.data || { ...existingNormalized || { id }, ...updateData };
       } catch (patchErr) {
         const patchErrStr = (patchErr.message || "").toLowerCase();
-        if (patchErrStr.includes("not found") || patchErrStr.includes("404")) {
-          const targetTenantId = payload.tenant_id || tenantId || "default";
-          const resolved = await resolvePersonnelId(payload.personnel_id || personnelId || userId, payload.personnel_name || userName);
+        if (patchErrStr.includes("not found") || patchErrStr.includes("404") || patchErrStr.includes("forbidden")) {
+          const canActForOthers = Boolean(isAdmin || isPersonnelAdmin);
+          const targetTenantId = isAdmin && payload.tenant_id ? payload.tenant_id : tenantId && tenantId !== "all" ? tenantId : "default";
+          const resolved = await resolvePersonnelId(
+            canActForOthers ? payload.personnel_id || personnelId || userId : personnelId || userId,
+            canActForOthers ? payload.personnel_name || userName : userName || payload.personnel_name
+          );
+          const insertStatus = nextStatus || "draft";
+          const insertHourly = formatHourlyLogsForDb(payload.hourly_logs);
           const insertPayload = {
             id,
             tenant_id: resolveDirectusTenantId(targetTenantId),
-            personnel_id: resolved.personnelId || "p-1",
+            personnel_id: resolved.personnelId || personnelId || userId || "p-1",
             personnel_name: resolved.personnelName || payload.personnel_name || userName || "\u067E\u0631\u0633\u0646\u0644 \u0634\u0631\u06A9\u062A",
-            report_date: payload.report_date || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
-            calls_count: Number(payload.calls_count) || 0,
-            successful_contacts: Number(payload.successful_contacts) || 0,
-            leads_converted: Number(payload.leads_converted) || 0,
-            tasks_summary: payload.tasks_summary || "",
-            challenges: payload.challenges || "",
-            tomorrow_plan: payload.tomorrow_plan || "",
-            hourly_logs: formatHourlyLogsForDb(payload.hourly_logs),
-            status: payload.status === "submitted" ? "submitted" : "draft",
-            date_created: (/* @__PURE__ */ new Date()).toISOString(),
-            ...updateData
+            report_date: extractReportDateYmd(payload.report_date),
+            calls_count: Math.max(0, Number(payload.calls_count) || 0),
+            successful_contacts: Math.max(0, Number(payload.successful_contacts) || 0),
+            leads_converted: Math.max(0, Number(payload.leads_converted) || 0),
+            tasks_summary: buildSafeTasksSummary(payload.tasks_summary, insertHourly, insertStatus),
+            challenges: typeof payload.challenges === "string" ? payload.challenges : "",
+            tomorrow_plan: typeof payload.tomorrow_plan === "string" ? payload.tomorrow_plan : "",
+            hourly_logs: insertHourly,
+            status: insertStatus,
+            date_created: (/* @__PURE__ */ new Date()).toISOString()
           };
           const created = await directusFetch("/items/administrative_reports", {
             method: "POST",
             body: JSON.stringify(insertPayload)
           });
-          return res.json(normalizeReport(created.data || insertPayload));
+          const normalizedCreated = normalizeReport(created?.data || insertPayload);
+          upsertInMemoryReport(normalizedCreated);
+          return res.json(normalizedCreated);
         } else if (patchErrStr.includes("hourly_logs") || patchErrStr.includes("type json") || patchErrStr.includes("syntax for type json")) {
           delete updateData.hourly_logs;
           const updatedFallback = await directusFetch(`/items/administrative_reports/${encodeURIComponent(id)}`, {
             method: "PATCH",
             body: JSON.stringify(updateData)
           });
-          updatedData = { ...updatedFallback.data || { id, ...updateData }, hourly_logs: payload.hourly_logs };
+          updatedData = {
+            ...updatedFallback?.data || { ...existingNormalized || { id }, ...updateData },
+            hourly_logs: payload.hourly_logs
+          };
         } else {
           throw patchErr;
         }
       }
-      return res.json(normalizeReport(updatedData));
+      const normalizedUpdated = normalizeReport(updatedData);
+      upsertInMemoryReport(normalizedUpdated);
+      return res.json(normalizedUpdated);
     } catch (err) {
       return res.status(500).json({ error: `\u062E\u0637\u0627 \u062F\u0631 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u06AF\u0632\u0627\u0631\u0634 \u0627\u062F\u0627\u0631\u06CC: ${err.message}` });
     }
   }
-  res.json(normalizeReport({ id, ...payload }));
+  const existingIdx = adminReportsData.findIndex((r) => r.id === id);
+  if (existingIdx !== -1) {
+    const existing = normalizeReport(adminReportsData[existingIdx]);
+    if (!isSuperAdmin && tenantId && tenantId !== "all" && !matchesTenant(existing.tenant_id, tenantId)) {
+      return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u0628\u0647 \u0627\u06CC\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062F\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u0645\u062C\u0627\u0632 \u0646\u06CC\u0633\u062A." });
+    }
+    const canEditOthers = Boolean(isAdmin || isPersonnelAdmin);
+    if (!canEditOthers && !matchesReportOwner(existing, { personnelId, userId, userName, matchedPersonnelId: matchedPId })) {
+      return res.status(403).json({ error: "\u0634\u0645\u0627 \u0641\u0642\u0637 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u067E\u06CC\u0634\u200C\u0646\u0648\u06CC\u0633 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u062E\u0648\u062F \u0647\u0633\u062A\u06CC\u062F." });
+    }
+    if (existing.status === "submitted") {
+      return res.status(403).json({ error: "\u0627\u06CC\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062B\u0628\u062A \u0646\u0647\u0627\u06CC\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A \u0648 \u0627\u0645\u06A9\u0627\u0646 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0622\u0646 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F." });
+    }
+    const merged = normalizeReport({
+      ...existing,
+      ...payload,
+      id: existing.id,
+      status: nextStatus || existing.status,
+      tasks_summary: buildSafeTasksSummary(
+        payload.tasks_summary !== void 0 ? payload.tasks_summary : existing.tasks_summary,
+        payload.hourly_logs !== void 0 ? payload.hourly_logs : existing.hourly_logs,
+        nextStatus || existing.status || "draft"
+      )
+    });
+    upsertInMemoryReport(merged);
+    return res.json(merged);
+  }
+  const createdFallback = normalizeReport({
+    id,
+    tenant_id: tenantId && tenantId !== "all" ? tenantId : "default",
+    personnel_id: personnelId || userId || "p-1",
+    personnel_name: userName || payload.personnel_name || "\u067E\u0631\u0633\u0646\u0644 \u0634\u0631\u06A9\u062A",
+    ...payload,
+    status: nextStatus || "draft",
+    date_created: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  upsertInMemoryReport(createdFallback);
+  return res.json(createdFallback);
 };
-router10.patch("/api/administrative-reports/:id", patchHandler);
-router10.patch("/api/admin-reports/:id", patchHandler);
-var adminReports_routes_default = router10;
-
-// server/routes/analytics.routes.ts
-import { Router as Router11 } from "express";
-var router11 = Router11();
-var analyticsCache = /* @__PURE__ */ new Map();
-var ANALYTICS_CACHE_TTL = 3e4;
-router11.get(["/stats", "/api/analytics/stats"], async (req, res) => {
-  const { start_date, end_date, negotiator } = req.query;
-  const { userId, personnelId, isAdmin, isPersonnelAdmin, canViewAllCustomers, reportViewScope, userName, tenantId } = getRequestUser(req);
-  const canViewAllAnalytics = Boolean(isAdmin || isPersonnelAdmin || canViewAllCustomers || reportViewScope === "all");
-  const targetNegotiator = !canViewAllAnalytics ? userName || "" : negotiator && negotiator !== "all" && negotiator !== "\u0647\u0645\u0647" ? String(negotiator) : "";
-  const cacheKey = `stats_${tenantId || "all"}_${start_date || ""}_${end_date || ""}_${targetNegotiator || "all"}`;
-  const now2 = Date.now();
-  const cached = analyticsCache.get(cacheKey);
-  if (cached && now2 - cached.timestamp < ANALYTICS_CACHE_TTL) {
-    return res.json(cached.data);
-  }
-  if (directusUrl && directusAdminToken) {
-    try {
-      let filterParams = "";
-      if (tenantId && tenantId !== "all") {
-        const tenantNum = resolveDirectusTenantId(tenantId);
-        if (tenantNum) {
-          filterParams += `&filter[tenant_id][_eq]=${tenantNum}`;
-        }
-      }
-      if (start_date) {
-        filterParams += `&filter[date_created][_gte]=${encodeURIComponent(String(start_date))}`;
-      }
-      if (end_date) {
-        filterParams += `&filter[date_created][_lte]=${encodeURIComponent(String(end_date))}`;
-      }
-      if (targetNegotiator) {
-        filterParams += `&filter[negotiator_name][_eq]=${encodeURIComponent(targetNegotiator)}`;
-      }
-      const contractStatusIn = `%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%20%2F%20%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%2F%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1`;
-      const [
-        totalReportsRes,
-        contractsRes,
-        avgScoreRes,
-        statusGroupRes,
-        negotiatorGroupRes,
-        negotiatorContractsRes,
-        uniqueCustRes
-      ] = await Promise.all([
-        directusFetch(`/items/customer_reports?limit=1&meta=filter_count${filterParams}`).catch(() => null),
-        directusFetch(`/items/customer_reports?aggregate[count]=*&aggregate[sum]=contract_amount&filter[negotiation_status][_in]=${contractStatusIn}${filterParams}`).catch(() => null),
-        directusFetch(`/items/customer_reports?aggregate[avg]=negotiation_score${filterParams}`).catch(() => null),
-        directusFetch(`/items/customer_reports?groupBy[]=negotiation_status&aggregate[count]=*&limit=-1${filterParams}`).catch(() => null),
-        directusFetch(`/items/customer_reports?groupBy[]=negotiator_name&aggregate[count]=*&aggregate[sum]=contract_amount&aggregate[avg]=negotiation_score&limit=-1${filterParams}`).catch(() => null),
-        directusFetch(`/items/customer_reports?groupBy[]=negotiator_name&aggregate[count]=*&limit=-1&filter[negotiation_status][_in]=${contractStatusIn}${filterParams}`).catch(() => null),
-        directusFetch(`/items/customer_reports?aggregate[countDistinct]=customer_id${filterParams}`).catch(() => null)
-      ]);
-      const totalReports2 = totalReportsRes?.meta?.filter_count ?? totalReportsRes?.meta?.total_count ?? 0;
-      let totalContracts2 = 0;
-      let totalContractAmount2 = 0;
-      if (contractsRes?.data && Array.isArray(contractsRes.data) && contractsRes.data.length > 0) {
-        const item = contractsRes.data[0];
-        totalContracts2 = Number(item.count || 0);
-        totalContractAmount2 = Number(item.sum?.contract_amount || 0);
-      }
-      let avgScore2 = "0";
-      if (avgScoreRes?.data && Array.isArray(avgScoreRes.data) && avgScoreRes.data.length > 0) {
-        const rawAvg = Number(avgScoreRes.data[0]?.avg?.negotiation_score);
-        if (!isNaN(rawAvg) && rawAvg > 0) {
-          avgScore2 = (Math.round(rawAvg * 10) / 10).toFixed(1);
-        }
-      }
-      const statusBreakdown2 = {};
-      if (statusGroupRes?.data && Array.isArray(statusGroupRes.data)) {
-        for (const row of statusGroupRes.data) {
-          const st = row.negotiation_status || "\u0633\u0627\u06CC\u0631";
-          const cnt = Number(row.count || 0);
-          statusBreakdown2[st] = (statusBreakdown2[st] || 0) + cnt;
-        }
-      }
-      const contractsByNegotiator = /* @__PURE__ */ new Map();
-      if (negotiatorContractsRes?.data && Array.isArray(negotiatorContractsRes.data)) {
-        for (const row of negotiatorContractsRes.data) {
-          if (row.negotiator_name) {
-            contractsByNegotiator.set(row.negotiator_name, Number(row.count || 0));
-          }
-        }
-      }
-      const personnelRanking2 = [];
-      if (negotiatorGroupRes?.data && Array.isArray(negotiatorGroupRes.data)) {
-        for (const row of negotiatorGroupRes.data) {
-          const pName = row.negotiator_name || "\u0646\u0627\u0645\u0634\u062E\u0635";
-          const repCount = Number(row.count || 0);
-          const cAmount = Number(row.sum?.contract_amount || 0);
-          const rawAvg = Number(row.avg?.negotiation_score || 0);
-          const cCount = contractsByNegotiator.get(pName) || 0;
-          personnelRanking2.push({
-            personnelName: pName,
-            reportsCount: repCount,
-            contractsCount: cCount,
-            totalAmount: cAmount,
-            avgScore: rawAvg > 0 ? (Math.round(rawAvg * 10) / 10).toFixed(1) : "0"
-          });
-        }
-      }
-      let totalUniqueCustomers = 0;
-      if (uniqueCustRes?.data && Array.isArray(uniqueCustRes.data) && uniqueCustRes.data.length > 0) {
-        const cDistinct = uniqueCustRes.data[0]?.countDistinct?.customer_id;
-        if (cDistinct !== void 0 && cDistinct !== null) {
-          totalUniqueCustomers = Number(cDistinct);
-        }
-      }
-      if (!totalUniqueCustomers) {
-        totalUniqueCustomers = totalReports2;
-      }
-      const payload = {
-        totalReports: totalReports2,
-        totalUniqueCustomers,
-        totalContracts: totalContracts2,
-        totalContractAmount: totalContractAmount2,
-        avgScore: avgScore2,
-        statusBreakdown: statusBreakdown2,
-        personnelRanking: personnelRanking2.sort((a, b) => b.totalAmount - a.totalAmount || b.reportsCount - a.reportsCount)
-      };
-      analyticsCache.set(cacheKey, { timestamp: now2, data: payload });
-      return res.json(payload);
-    } catch (err) {
-      console.warn("Directus analytics aggregate error:", err.message);
-    }
-  }
-  const rawReports = await ensureReportsCache().catch(() => reportsData);
-  let filtered = [...rawReports];
-  if (targetNegotiator) {
-    filtered = filtered.filter(
-      (r) => r.negotiator_name === targetNegotiator || r.created_by === targetNegotiator
-    );
-  }
-  if (start_date) {
-    const sMs = new Date(String(start_date)).getTime();
-    filtered = filtered.filter((r) => r.date_created && new Date(r.date_created).getTime() >= sMs);
-  }
-  if (end_date) {
-    const eMs = new Date(String(end_date)).getTime();
-    filtered = filtered.filter((r) => r.date_created && new Date(r.date_created).getTime() <= eMs);
-  }
-  const totalReports = filtered.length;
-  let totalContracts = 0;
-  let totalContractAmount = 0;
-  let scoresSum = 0;
-  let scoresCount = 0;
-  const statusBreakdown = {};
-  const personnelMap = /* @__PURE__ */ new Map();
-  filtered.forEach((r) => {
-    const st = r.negotiation_status || "\u0633\u0627\u06CC\u0631";
-    statusBreakdown[st] = (statusBreakdown[st] || 0) + 1;
-    if (r.negotiation_score && r.negotiation_score > 0) {
-      scoresSum += r.negotiation_score;
-      scoresCount += 1;
-    }
-    const isContract = r.negotiation_status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || r.negotiation_status === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F / \u0641\u0627\u06A9\u062A\u0648\u0631" || Boolean(r.contract_number) || Boolean(r.contract_amount);
-    if (isContract) {
-      totalContracts += 1;
-      if (r.contract_amount && !isNaN(Number(r.contract_amount))) {
-        totalContractAmount += Number(r.contract_amount);
-      }
-    }
-    const pName = r.negotiator_name || "\u0646\u0627\u0645\u0634\u062E\u0635";
-    let pEntry = personnelMap.get(pName);
-    if (!pEntry) {
-      pEntry = { count: 0, amount: 0, scoresSum: 0, scoresCount: 0 };
-      personnelMap.set(pName, pEntry);
-    }
-    pEntry.count += 1;
-    if (isContract && r.contract_amount && !isNaN(Number(r.contract_amount))) {
-      pEntry.amount += Number(r.contract_amount);
-    }
-    if (r.negotiation_score && r.negotiation_score > 0) {
-      pEntry.scoresSum += r.negotiation_score;
-      pEntry.scoresCount += 1;
-    }
-  });
-  const avgScore = scoresCount > 0 ? (scoresSum / scoresCount).toFixed(1) : "0";
-  const personnelRanking = Array.from(personnelMap.entries()).map(([pName, val]) => ({
-    personnelName: pName,
-    reportsCount: val.count,
-    contractsCount: 0,
-    totalAmount: val.amount,
-    avgScore: val.scoresCount > 0 ? (val.scoresSum / val.scoresCount).toFixed(1) : "0"
-  })).sort((a, b) => b.totalAmount - a.totalAmount || b.reportsCount - a.reportsCount);
-  return res.json({
-    totalReports,
-    totalContracts,
-    totalContractAmount,
-    avgScore,
-    statusBreakdown,
-    personnelRanking
-  });
-});
-function gregorianToJalali(gy, gm, gd) {
-  const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-  let jy;
-  let gy2 = gm > 2 ? gy + 1 : gy;
-  let days = 355666 + 365 * gy + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + g_d_m[gm - 1];
-  jy = -1595 + 33 * Math.floor(days / 12053);
-  days %= 12053;
-  jy += 4 * Math.floor(days / 1461);
-  days %= 1461;
-  if (days > 365) {
-    jy += Math.floor((days - 1) / 365);
-    days = (days - 1) % 365;
-  }
-  let jm;
-  let jd;
-  if (days < 186) {
-    jm = 1 + Math.floor(days / 31);
-    jd = 1 + days % 31;
-  } else {
-    jm = 7 + Math.floor((days - 186) / 30);
-    jd = 1 + (days - 186) % 30;
-  }
-  return { jy, jm, jd };
-}
-function gregorianIsoToJalali(isoString) {
-  if (!isoString) return "";
-  try {
-    const parts = isoString.split("T")[0].split("-");
-    if (parts.length < 3) return "";
-    const gy = parseInt(parts[0], 10);
-    const gm = parseInt(parts[1], 10);
-    const gd = parseInt(parts[2], 10);
-    const { jy, jm, jd } = gregorianToJalali(gy, gm, gd);
-    return `${jy}/${String(jm).padStart(2, "0")}/${String(jd).padStart(2, "0")}`;
-  } catch {
-    return "";
-  }
-}
-router11.get(["/daily", "/api/analytics/daily"], async (req, res) => {
-  const { days, start_date, end_date, negotiator } = req.query;
-  const { userId, personnelId, isAdmin, isPersonnelAdmin, canViewAllCustomers, reportViewScope, userName, tenantId } = getRequestUser(req);
-  const canViewAllAnalytics = Boolean(isAdmin || isPersonnelAdmin || canViewAllCustomers || reportViewScope === "all");
-  const daysCount = days ? Math.max(1, Math.min(parseInt(String(days), 10), 90)) : 14;
-  const targetNegotiator = !canViewAllAnalytics ? userName || "" : negotiator && negotiator !== "all" && negotiator !== "\u0647\u0645\u0647" ? String(negotiator) : "";
-  const now2 = /* @__PURE__ */ new Date();
-  let rangeStart = new Date(now2.getTime() - (daysCount - 1) * 24 * 60 * 60 * 1e3);
-  rangeStart.setHours(0, 0, 0, 0);
-  let rangeEnd = /* @__PURE__ */ new Date();
-  rangeEnd.setHours(23, 59, 59, 999);
-  if (start_date) {
-    rangeStart = new Date(String(start_date));
-  }
-  if (end_date) {
-    rangeEnd = new Date(String(end_date));
-    rangeEnd.setHours(23, 59, 59, 999);
-  }
-  const contractStatusIn = `%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%20%2F%20%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1,%D9%82%D8%B1%D8%A7%D8%B1%D8%AF%D8%A7%D8%AF%2F%D9%81%D8%A7%DA%A9%D8%AA%D9%88%D8%B1`;
-  let filterParams = `&filter[date_created][_gte]=${encodeURIComponent(rangeStart.toISOString())}&filter[date_created][_lte]=${encodeURIComponent(rangeEnd.toISOString())}`;
-  if (tenantId && tenantId !== "all") {
-    const tenantNum = resolveDirectusTenantId(tenantId);
-    if (tenantNum) {
-      filterParams += `&filter[tenant_id][_eq]=${tenantNum}`;
-    }
-  }
-  if (targetNegotiator) {
-    filterParams += `&filter[negotiator_name][_eq]=${encodeURIComponent(targetNegotiator)}`;
-  }
-  const cacheKey = `daily_${tenantId || "all"}_${daysCount}_${start_date || ""}_${end_date || ""}_${targetNegotiator || "all"}`;
-  const cacheNow = Date.now();
-  const cached = analyticsCache.get(cacheKey);
-  if (cached && cacheNow - cached.timestamp < ANALYTICS_CACHE_TTL) {
-    return res.json(cached.data);
-  }
-  if (directusUrl && directusAdminToken) {
-    try {
-      const [allDaysRes, contractDaysRes, totalAssignedRes, uniqueCustDaysRes, totalUniqueTouchedRes] = await Promise.all([
-        directusFetch(
-          `/items/customer_reports?groupBy[]=year(date_created)&groupBy[]=month(date_created)&groupBy[]=day(date_created)&aggregate[count]=*&aggregate[avg]=negotiation_score&aggregate[sum]=contract_amount&limit=-1${filterParams}`
-        ).catch(() => null),
-        directusFetch(
-          `/items/customer_reports?groupBy[]=year(date_created)&groupBy[]=month(date_created)&groupBy[]=day(date_created)&aggregate[count]=*&aggregate[sum]=contract_amount&limit=-1&filter[negotiation_status][_in]=${contractStatusIn}${filterParams}`
-        ).catch(() => null),
-        directusFetch(
-          `/items/customers?limit=1&meta=filter_count${tenantId && tenantId !== "all" ? `&filter[tenant_id][_eq]=${resolveDirectusTenantId(tenantId)}` : ""}${targetNegotiator ? `&filter[assigned_marketer_name][_eq]=${encodeURIComponent(targetNegotiator)}` : ""}`
-        ).catch(() => null),
-        directusFetch(
-          `/items/customer_reports?groupBy[]=year(date_created)&groupBy[]=month(date_created)&groupBy[]=day(date_created)&aggregate[countDistinct]=customer_id&limit=-1${filterParams}`
-        ).catch(() => null),
-        directusFetch(
-          `/items/customer_reports?aggregate[countDistinct]=customer_id${filterParams}`
-        ).catch(() => null)
-      ]);
-      const daysMap = /* @__PURE__ */ new Map();
-      const dayDiff = Math.max(1, Math.min(Math.round((rangeEnd.getTime() - rangeStart.getTime()) / (24 * 60 * 60 * 1e3)), 90));
-      for (let i = dayDiff - 1; i >= 0; i--) {
-        const d = new Date(rangeEnd.getTime() - i * 24 * 60 * 60 * 1e3);
-        const isoKey = d.toISOString().split("T")[0];
-        const jStr = gregorianIsoToJalali(isoKey);
-        const dayName = new Intl.DateTimeFormat("fa-IR", { weekday: "short" }).format(d);
-        daysMap.set(isoKey, {
-          dateIso: isoKey,
-          dateJalali: jStr,
-          dayName,
-          reportsCount: 0,
-          scoresSum: 0,
-          scoresCount: 0,
-          contractsCount: 0,
-          contractsAmount: 0,
-          avgScore: "0",
-          statusCounts: {},
-          uniqueCount: 0
-        });
-      }
-      if (allDaysRes?.data && Array.isArray(allDaysRes.data)) {
-        for (const row of allDaysRes.data) {
-          const isoKey = `${row.date_created_year}-${String(row.date_created_month).padStart(2, "0")}-${String(row.date_created_day).padStart(2, "0")}`;
-          const count = Number(row.count || 0);
-          const rawAvg = Number(row.avg?.negotiation_score || 0);
-          const sumAmt = Number(row.sum?.contract_amount || 0);
-          let entry = daysMap.get(isoKey);
-          if (!entry) {
-            const d = new Date(isoKey);
-            entry = {
-              dateIso: isoKey,
-              dateJalali: gregorianIsoToJalali(isoKey),
-              dayName: new Intl.DateTimeFormat("fa-IR", { weekday: "short" }).format(d),
-              reportsCount: 0,
-              scoresSum: 0,
-              scoresCount: 0,
-              contractsCount: 0,
-              contractsAmount: 0,
-              avgScore: "0",
-              statusCounts: {},
-              uniqueCount: 0
-            };
-            daysMap.set(isoKey, entry);
-          }
-          entry.reportsCount = count;
-          entry.scoresSum = rawAvg * count;
-          entry.scoresCount = count;
-          entry.contractsAmount = sumAmt;
-          entry.avgScore = rawAvg > 0 ? (Math.round(rawAvg * 10) / 10).toFixed(1) : "0";
-          entry.uniqueCount = count > 0 ? 1 : 0;
-        }
-      }
-      if (uniqueCustDaysRes?.data && Array.isArray(uniqueCustDaysRes.data)) {
-        for (const row of uniqueCustDaysRes.data) {
-          const isoKey = `${row.date_created_year}-${String(row.date_created_month).padStart(2, "0")}-${String(row.date_created_day).padStart(2, "0")}`;
-          const uCount = Number(row.countDistinct?.customer_id || 0);
-          const entry = daysMap.get(isoKey);
-          if (entry && uCount > 0) {
-            entry.uniqueCount = uCount;
-          }
-        }
-      }
-      if (contractDaysRes?.data && Array.isArray(contractDaysRes.data)) {
-        for (const row of contractDaysRes.data) {
-          const isoKey = `${row.date_created_year}-${String(row.date_created_month).padStart(2, "0")}-${String(row.date_created_day).padStart(2, "0")}`;
-          const cCount = Number(row.count || 0);
-          const cSum = Number(row.sum?.contract_amount || 0);
-          const entry = daysMap.get(isoKey);
-          if (entry) {
-            entry.contractsCount = cCount;
-            if (cSum > 0) entry.contractsAmount = cSum;
-          }
-        }
-      }
-      const daysList = Array.from(daysMap.values()).sort((a, b) => a.dateIso.localeCompare(b.dateIso));
-      const totalReports = daysList.reduce((acc, d) => acc + d.reportsCount, 0);
-      const totalContracts = daysList.reduce((acc, d) => acc + d.contractsCount, 0);
-      const totalAmount = daysList.reduce((acc, d) => acc + d.contractsAmount, 0);
-      const totalScoresSum = daysList.reduce((acc, d) => acc + d.scoresSum, 0);
-      const totalScoresCount = daysList.reduce((acc, d) => acc + d.scoresCount, 0);
-      const avgScore = totalScoresCount > 0 ? (totalScoresSum / totalScoresCount).toFixed(1) : "0";
-      const activeDaysCount = daysList.filter((d) => d.reportsCount > 0).length;
-      const avgPerActiveDay = activeDaysCount > 0 ? (totalReports / activeDaysCount).toFixed(1) : "0";
-      const peakDay = [...daysList].sort((a, b) => b.reportsCount - a.reportsCount)[0];
-      const totalAssignedCustomers = totalAssignedRes?.meta?.filter_count ?? totalAssignedRes?.meta?.total_count ?? 0;
-      let totalUniqueCustomersTouched = 0;
-      if (totalUniqueTouchedRes?.data && Array.isArray(totalUniqueTouchedRes.data) && totalUniqueTouchedRes.data.length > 0) {
-        const cDist = totalUniqueTouchedRes.data[0]?.countDistinct?.customer_id;
-        if (cDist !== void 0 && cDist !== null) {
-          totalUniqueCustomersTouched = Number(cDist);
-        }
-      }
-      if (!totalUniqueCustomersTouched) {
-        totalUniqueCustomersTouched = totalReports;
-      }
-      const dailyPayload = {
-        daysList,
-        totalReports,
-        totalContracts,
-        totalAmount,
-        avgScore,
-        activeDaysCount,
-        avgPerActiveDay,
-        peakDay,
-        totalAssignedCustomers,
-        totalUniqueCustomersTouched
-      };
-      analyticsCache.set(cacheKey, { timestamp: cacheNow, data: dailyPayload });
-      return res.json(dailyPayload);
-    } catch (err) {
-      console.warn("Directus daily analytics aggregate error:", err.message);
-    }
-  }
-  return res.json({
-    daysList: [],
-    totalReports: 0,
-    totalContracts: 0,
-    totalAmount: 0,
-    avgScore: "0",
-    activeDaysCount: 0,
-    avgPerActiveDay: "0"
-  });
-});
-var analytics_routes_default = router11;
+router11.patch("/api/administrative-reports/:id", patchHandler);
+router11.patch("/api/admin-reports/:id", patchHandler);
+var adminReports_routes_default = router11;
 
 // server/routes/contacts.routes.ts
 import { Router as Router12 } from "express";
-import crypto13 from "crypto";
+import crypto14 from "crypto";
 var router12 = Router12();
 router12.get("/check-duplicate", async (req, res) => {
   try {
@@ -9956,7 +13757,7 @@ router12.post("/", async (req, res) => {
       }
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    const newId = crypto13.randomUUID();
+    const newId = crypto14.randomUUID();
     const contactRecord = {
       id: newId,
       customer_id: String(customer_id).trim(),
@@ -10104,6 +13905,7 @@ var contacts_routes_default = router12;
 
 // server/routes/payroll.routes.ts
 import { Router as Router14 } from "express";
+import crypto15 from "crypto";
 
 // server/routes/payrollAdjustments.routes.ts
 import { Router as Router13 } from "express";
@@ -10608,6 +14410,153 @@ router13.delete(["/api/payroll-adjustments/:id", "/payroll-adjustments/:id"], as
 var payrollAdjustments_routes_default = router13;
 
 // server/routes/payroll.routes.ts
+var VALID_BASE_SALARY_BASES = [
+  "percentage_sales_amount",
+  "total_sales_amount",
+  "unit_sales_count",
+  "contracts_count",
+  "either_amount_or_units",
+  "both_amount_and_units"
+];
+var VALID_BELOW_TARGET_MODES = ["zero", "prorata"];
+function normalizeBaseSalaryBasis(val) {
+  return VALID_BASE_SALARY_BASES.includes(val) ? val : "percentage_sales_amount";
+}
+function normalizeBelowTargetMode(val) {
+  return VALID_BELOW_TARGET_MODES.includes(val) ? val : "zero";
+}
+function normalizeSalaryConfigRecord(c) {
+  return {
+    ...c,
+    id: c.id,
+    personnel_id: typeof c.personnel_id === "object" && c.personnel_id !== null ? String(c.personnel_id.id) : String(c.personnel_id || ""),
+    base_salary: Math.max(0, Math.round(Number(c.base_salary) || 0)),
+    flat_rate_percent: Math.max(0, Number(c.flat_rate_percent) || 0),
+    min_sales_target: Math.max(0, Math.round(Number(c.min_sales_target) || 0)),
+    require_min_sales_for_base_salary: Boolean(c.require_min_sales_for_base_salary),
+    base_salary_min_sales_basis: normalizeBaseSalaryBasis(c.base_salary_min_sales_basis),
+    base_salary_min_sales_amount: Math.max(0, Math.round(Number(c.base_salary_min_sales_amount) || 0)),
+    base_salary_min_units_count: Math.max(0, Math.round(Number(c.base_salary_min_units_count) || 0)),
+    base_salary_below_target_mode: normalizeBelowTargetMode(c.base_salary_below_target_mode),
+    is_active: c.is_active !== void 0 ? Boolean(c.is_active) : true,
+    commission_tiers: typeof c.commission_tiers === "string" ? JSON.parse(c.commission_tiers || "[]") : c.commission_tiers || []
+  };
+}
+function calculateBaseSalaryWithThreshold(config, metrics) {
+  if (!config || config.salary_type === "commission") {
+    return {
+      appliedBaseSalary: 0,
+      breakdown: {
+        threshold_active: false,
+        configured_base_salary: 0,
+        applied_base_salary: 0,
+        target_met: true,
+        fulfillment_ratio: 1,
+        note: "\u062D\u06A9\u0645 \u062D\u0642\u0648\u0642 \u0635\u0631\u0641\u0627\u064B \u067E\u0648\u0631\u0633\u0627\u0646\u062A\u06CC \u0627\u0633\u062A (\u0641\u0627\u0642\u062F \u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A)"
+      }
+    };
+  }
+  const configuredBaseSalary = Math.max(0, Math.round(Number(config.base_salary) || 0));
+  if (!config.require_min_sales_for_base_salary || configuredBaseSalary === 0) {
+    return {
+      appliedBaseSalary: configuredBaseSalary,
+      breakdown: {
+        threshold_active: false,
+        configured_base_salary: configuredBaseSalary,
+        applied_base_salary: configuredBaseSalary,
+        target_met: true,
+        fulfillment_ratio: 1,
+        note: "\u0634\u0631\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 \u0628\u0631\u0627\u06CC \u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0641\u0639\u0627\u0644 \u0646\u06CC\u0633\u062A"
+      }
+    };
+  }
+  const basis = normalizeBaseSalaryBasis(config.base_salary_min_sales_basis);
+  const belowMode = normalizeBelowTargetMode(config.base_salary_below_target_mode);
+  const minAmt = Math.max(0, Math.round(Number(config.base_salary_min_sales_amount) || 0));
+  const minUnits = Math.max(0, Math.round(Number(config.base_salary_min_units_count) || 0));
+  let targetMet = true;
+  let fulfillmentRatio = 1;
+  let actualSalesAmount = metrics.percentageSalesAmount;
+  let actualUnitsCount = metrics.approvedUnitItemsCount;
+  let note = "";
+  switch (basis) {
+    case "percentage_sales_amount": {
+      actualSalesAmount = metrics.percentageSalesAmount;
+      targetMet = minAmt <= 0 || actualSalesAmount >= minAmt;
+      fulfillmentRatio = minAmt > 0 ? Math.min(1, Math.max(0, actualSalesAmount / minAmt)) : 1;
+      note = targetMet ? "\u06A9\u0641 \u0645\u0628\u0644\u063A \u0641\u0631\u0648\u0634 \u062F\u0631\u0635\u062F\u06CC \u062C\u0647\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0645\u062D\u0642\u0642 \u0634\u062F" : belowMode === "prorata" ? `\u06A9\u0641 \u0645\u0628\u0644\u063A \u0641\u0631\u0648\u0634 \u062F\u0631\u0635\u062F\u06CC \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (${Math.round(fulfillmentRatio * 100)}\u066A \u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0633\u0628\u06CC)` : "\u06A9\u0641 \u0645\u0628\u0644\u063A \u0641\u0631\u0648\u0634 \u062F\u0631\u0635\u062F\u06CC \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (\u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0635\u0641\u0631 \u0634\u062F)";
+      break;
+    }
+    case "total_sales_amount": {
+      actualSalesAmount = metrics.totalSalesAmount;
+      targetMet = minAmt <= 0 || actualSalesAmount >= minAmt;
+      fulfillmentRatio = minAmt > 0 ? Math.min(1, Math.max(0, actualSalesAmount / minAmt)) : 1;
+      note = targetMet ? "\u06A9\u0641 \u0645\u0628\u0644\u063A \u06A9\u0644 \u0641\u0631\u0648\u0634 \u062C\u0647\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0645\u062D\u0642\u0642 \u0634\u062F" : belowMode === "prorata" ? `\u06A9\u0641 \u0645\u0628\u0644\u063A \u06A9\u0644 \u0641\u0631\u0648\u0634 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (${Math.round(fulfillmentRatio * 100)}\u066A \u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0633\u0628\u06CC)` : "\u06A9\u0641 \u0645\u0628\u0644\u063A \u06A9\u0644 \u0641\u0631\u0648\u0634 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (\u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0635\u0641\u0631 \u0634\u062F)";
+      break;
+    }
+    case "unit_sales_count": {
+      actualUnitsCount = metrics.approvedUnitItemsCount;
+      targetMet = minUnits <= 0 || actualUnitsCount >= minUnits;
+      fulfillmentRatio = minUnits > 0 ? Math.min(1, Math.max(0, actualUnitsCount / minUnits)) : 1;
+      note = targetMet ? "\u06A9\u0641 \u062A\u0639\u062F\u0627\u062F \u0627\u0642\u0644\u0627\u0645 \u0641\u0631\u0648\u0634 \u062A\u0639\u062F\u0627\u062F\u06CC \u062A\u0627\u06CC\u06CC\u062F\u0634\u062F\u0647 \u0645\u062D\u0642\u0642 \u0634\u062F" : belowMode === "prorata" ? `\u06A9\u0641 \u062A\u0639\u062F\u0627\u062F \u0627\u0642\u0644\u0627\u0645 \u0641\u0631\u0648\u0634 \u062A\u0639\u062F\u0627\u062F\u06CC \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (${Math.round(fulfillmentRatio * 100)}\u066A \u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0633\u0628\u06CC)` : "\u06A9\u0641 \u062A\u0639\u062F\u0627\u062F \u0627\u0642\u0644\u0627\u0645 \u0641\u0631\u0648\u0634 \u062A\u0639\u062F\u0627\u062F\u06CC \u062A\u0627\u06CC\u06CC\u062F\u0634\u062F\u0647 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (\u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0635\u0641\u0631 \u0634\u062F)";
+      break;
+    }
+    case "contracts_count": {
+      actualUnitsCount = metrics.contractsCount;
+      targetMet = minUnits <= 0 || actualUnitsCount >= minUnits;
+      fulfillmentRatio = minUnits > 0 ? Math.min(1, Math.max(0, actualUnitsCount / minUnits)) : 1;
+      note = targetMet ? "\u06A9\u0641 \u062A\u0639\u062F\u0627\u062F \u0642\u0631\u0627\u0631\u062F\u0627\u062F\u0647\u0627\u06CC \u0645\u0648\u0641\u0642 \u0645\u062D\u0642\u0642 \u0634\u062F" : belowMode === "prorata" ? `\u06A9\u0641 \u062A\u0639\u062F\u0627\u062F \u0642\u0631\u0627\u0631\u062F\u0627\u062F\u0647\u0627\u06CC \u0645\u0648\u0641\u0642 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (${Math.round(fulfillmentRatio * 100)}\u066A \u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0633\u0628\u06CC)` : "\u06A9\u0641 \u062A\u0639\u062F\u0627\u062F \u0642\u0631\u0627\u0631\u062F\u0627\u062F\u0647\u0627\u06CC \u0645\u0648\u0641\u0642 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (\u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0635\u0641\u0631 \u0634\u062F)";
+      break;
+    }
+    case "either_amount_or_units": {
+      actualSalesAmount = metrics.percentageSalesAmount;
+      actualUnitsCount = metrics.approvedUnitItemsCount;
+      if (minAmt <= 0 && minUnits <= 0) {
+        targetMet = true;
+        fulfillmentRatio = 1;
+      } else {
+        const amtMet = minAmt > 0 && actualSalesAmount >= minAmt;
+        const unitMet = minUnits > 0 && actualUnitsCount >= minUnits;
+        targetMet = amtMet || unitMet;
+        const amtRatio = minAmt > 0 ? Math.min(1, Math.max(0, actualSalesAmount / minAmt)) : 0;
+        const unitRatio = minUnits > 0 ? Math.min(1, Math.max(0, actualUnitsCount / minUnits)) : 0;
+        fulfillmentRatio = targetMet ? 1 : Math.max(amtRatio, unitRatio);
+      }
+      note = targetMet ? "\u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9\u06CC \u0627\u0632 \u0634\u0631\u0648\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 (\u0645\u0628\u0644\u063A \u062F\u0631\u0635\u062F\u06CC \u06CC\u0627 \u062A\u0639\u062F\u0627\u062F \u062A\u0639\u062F\u0627\u062F\u06CC) \u0645\u062D\u0642\u0642 \u0634\u062F" : belowMode === "prorata" ? `\u0647\u06CC\u0686\u200C\u06CC\u06A9 \u0627\u0632 \u0634\u0631\u0648\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (${Math.round(fulfillmentRatio * 100)}\u066A \u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0633\u0628\u06CC)` : "\u0647\u06CC\u0686\u200C\u06CC\u06A9 \u0627\u0632 \u0634\u0631\u0648\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 (\u0645\u0628\u0644\u063A \u062F\u0631\u0635\u062F\u06CC \u06CC\u0627 \u062A\u0639\u062F\u0627\u062F \u062A\u0639\u062F\u0627\u062F\u06CC) \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (\u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0635\u0641\u0631 \u0634\u062F)";
+      break;
+    }
+    case "both_amount_and_units": {
+      actualSalesAmount = metrics.percentageSalesAmount;
+      actualUnitsCount = metrics.approvedUnitItemsCount;
+      const amtMet = minAmt <= 0 || actualSalesAmount >= minAmt;
+      const unitMet = minUnits <= 0 || actualUnitsCount >= minUnits;
+      targetMet = amtMet && unitMet;
+      const amtRatio = minAmt > 0 ? Math.min(1, Math.max(0, actualSalesAmount / minAmt)) : 1;
+      const unitRatio = minUnits > 0 ? Math.min(1, Math.max(0, actualUnitsCount / minUnits)) : 1;
+      fulfillmentRatio = targetMet ? 1 : minAmt > 0 && minUnits > 0 ? (amtRatio + unitRatio) / 2 : Math.min(amtRatio, unitRatio);
+      note = targetMet ? "\u0647\u0631 \u062F\u0648 \u0634\u0631\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 (\u0645\u0628\u0644\u063A \u062F\u0631\u0635\u062F\u06CC \u0648 \u062A\u0639\u062F\u0627\u062F \u062A\u0639\u062F\u0627\u062F\u06CC) \u0645\u062D\u0642\u0642 \u0634\u062F" : belowMode === "prorata" ? `\u0647\u0631 \u062F\u0648 \u0634\u0631\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 \u0628\u0647 \u0637\u0648\u0631 \u06A9\u0627\u0645\u0644 \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (${Math.round(fulfillmentRatio * 100)}\u066A \u067E\u0631\u062F\u0627\u062E\u062A \u0646\u0633\u0628\u06CC)` : "\u0647\u0631 \u062F\u0648 \u0634\u0631\u0637 \u06A9\u0641 \u0641\u0631\u0648\u0634 (\u0645\u0628\u0644\u063A \u062F\u0631\u0635\u062F\u06CC \u0648 \u062A\u0639\u062F\u0627\u062F \u062A\u0639\u062F\u0627\u062F\u06CC) \u0645\u062D\u0642\u0642 \u0646\u0634\u062F (\u062D\u0642\u0648\u0642 \u062B\u0627\u0628\u062A \u0635\u0641\u0631 \u0634\u062F)";
+      break;
+    }
+  }
+  const appliedBaseSalary = targetMet ? configuredBaseSalary : belowMode === "prorata" ? Math.round(configuredBaseSalary * fulfillmentRatio) : 0;
+  return {
+    appliedBaseSalary,
+    breakdown: {
+      threshold_active: true,
+      configured_base_salary: configuredBaseSalary,
+      applied_base_salary: appliedBaseSalary,
+      target_met: targetMet,
+      basis,
+      below_target_mode: belowMode,
+      min_sales_amount: minAmt,
+      min_units_count: minUnits,
+      actual_sales_amount: actualSalesAmount,
+      actual_units_count: actualUnitsCount,
+      fulfillment_ratio: Math.round(fulfillmentRatio * 1e3) / 1e3,
+      note
+    }
+  };
+}
 var router14 = Router14();
 function hasPayrollAccess(req) {
   const { isAdmin, userRole, personnelId } = getRequestUser(req);
@@ -10741,23 +14690,14 @@ router14.get(["/api/payroll/configs", "/payroll/configs"], async (req, res) => {
     try {
       const resp = await directusFetchAllPages("/items/personnel_salary_configs?sort=-id");
       if (resp && Array.isArray(resp.data)) {
-        const list = resp.data.map((c) => ({
-          ...c,
-          id: c.id,
-          personnel_id: typeof c.personnel_id === "object" && c.personnel_id !== null ? String(c.personnel_id.id) : String(c.personnel_id || ""),
-          base_salary: Number(c.base_salary) || 0,
-          flat_rate_percent: Number(c.flat_rate_percent) || 0,
-          min_sales_target: Number(c.min_sales_target) || 0,
-          is_active: Boolean(c.is_active),
-          commission_tiers: typeof c.commission_tiers === "string" ? JSON.parse(c.commission_tiers || "[]") : c.commission_tiers || []
-        }));
+        const list = resp.data.map(normalizeSalaryConfigRecord);
         return res.json(list);
       }
     } catch (err) {
       console.warn("Directus personnel_salary_configs fetch notice:", err.message);
     }
   }
-  res.json(salaryConfigsData);
+  res.json(salaryConfigsData.map(normalizeSalaryConfigRecord));
 });
 router14.get(["/api/payroll/configs/:personnelId", "/payroll/configs/:personnelId"], async (req, res) => {
   if (!hasPayrollAccess(req)) {
@@ -10766,26 +14706,15 @@ router14.get(["/api/payroll/configs/:personnelId", "/payroll/configs/:personnelI
   const { personnelId } = req.params;
   if (directusUrl && directusAdminToken) {
     try {
-      const resp = await directusFetch(`/items/personnel_salary_configs?filter[personnel_id][_eq]=${personnelId}&sort=-id&limit=1`);
+      const resp = await directusFetch(`/items/personnel_salary_configs?filter[personnel_id][_eq]=${encodeURIComponent(personnelId)}&sort=-id&limit=1`);
       if (resp?.data && resp.data.length > 0) {
-        const c = resp.data[0];
-        const config = {
-          ...c,
-          id: c.id,
-          personnel_id: typeof c.personnel_id === "object" && c.personnel_id !== null ? String(c.personnel_id.id) : String(c.personnel_id || ""),
-          base_salary: Number(c.base_salary) || 0,
-          flat_rate_percent: Number(c.flat_rate_percent) || 0,
-          min_sales_target: Number(c.min_sales_target) || 0,
-          is_active: Boolean(c.is_active),
-          commission_tiers: typeof c.commission_tiers === "string" ? JSON.parse(c.commission_tiers || "[]") : c.commission_tiers || []
-        };
-        return res.json(config);
+        return res.json(normalizeSalaryConfigRecord(resp.data[0]));
       }
     } catch {
     }
   }
   const found = salaryConfigsData.find((c) => String(c.personnel_id) === String(personnelId));
-  if (found) return res.json(found);
+  if (found) return res.json(normalizeSalaryConfigRecord(found));
   return res.status(404).json({
     personnel_id: personnelId,
     exists: false,
@@ -10807,12 +14736,17 @@ router14.post(["/api/payroll/configs", "/payroll/configs"], async (req, res) => 
   const normalizedConfig = {
     personnel_id: targetPersonnelId,
     salary_type: payload.salary_type || "fixed_plus_commission",
-    base_salary: Number(payload.base_salary) || 0,
+    base_salary: Math.max(0, Math.round(Number(payload.base_salary) || 0)),
     commission_model: payload.commission_model || "tiered",
-    flat_rate_percent: Number(payload.flat_rate_percent) || 0,
+    flat_rate_percent: Math.max(0, Number(payload.flat_rate_percent) || 0),
     tiered_calculation_mode: payload.tiered_calculation_mode || "marginal",
     commission_tiers: Array.isArray(payload.commission_tiers) ? payload.commission_tiers : [],
-    min_sales_target: Number(payload.min_sales_target) || 0,
+    min_sales_target: Math.max(0, Math.round(Number(payload.min_sales_target) || 0)),
+    require_min_sales_for_base_salary: Boolean(payload.require_min_sales_for_base_salary),
+    base_salary_min_sales_basis: normalizeBaseSalaryBasis(payload.base_salary_min_sales_basis),
+    base_salary_min_sales_amount: Math.max(0, Math.round(Number(payload.base_salary_min_sales_amount) || 0)),
+    base_salary_min_units_count: Math.max(0, Math.round(Number(payload.base_salary_min_units_count) || 0)),
+    base_salary_below_target_mode: normalizeBelowTargetMode(payload.base_salary_below_target_mode),
     is_active: payload.is_active !== void 0 ? Boolean(payload.is_active) : true,
     effective_from: payload.effective_from || nowIso,
     date_updated: nowIso
@@ -10835,12 +14769,10 @@ router14.post(["/api/payroll/configs", "/payroll/configs"], async (req, res) => 
           body: JSON.stringify(directusPayload)
         });
         if (updated?.data) {
-          const saved = {
+          const saved = normalizeSalaryConfigRecord({
             ...updated.data,
-            id: updated.data.id,
-            personnel_id: targetPersonnelId,
-            commission_tiers: typeof updated.data.commission_tiers === "string" ? JSON.parse(updated.data.commission_tiers || "[]") : updated.data.commission_tiers
-          };
+            personnel_id: targetPersonnelId
+          });
           const idx2 = salaryConfigsData.findIndex((c) => String(c.personnel_id) === String(targetPersonnelId));
           if (idx2 >= 0) salaryConfigsData[idx2] = saved;
           else salaryConfigsData.push(saved);
@@ -10852,12 +14784,10 @@ router14.post(["/api/payroll/configs", "/payroll/configs"], async (req, res) => 
           body: JSON.stringify(directusPayload)
         });
         if (created?.data) {
-          const saved = {
+          const saved = normalizeSalaryConfigRecord({
             ...created.data,
-            id: created.data.id,
-            personnel_id: targetPersonnelId,
-            commission_tiers: typeof created.data.commission_tiers === "string" ? JSON.parse(created.data.commission_tiers || "[]") : created.data.commission_tiers
-          };
+            personnel_id: targetPersonnelId
+          });
           salaryConfigsData.push(saved);
           return res.status(201).json(saved);
         }
@@ -10925,22 +14855,13 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
     try {
       const resp = await directusFetchAllPages("/items/personnel_salary_configs");
       if (resp?.data && Array.isArray(resp.data)) {
-        allConfigs = resp.data.map((c) => ({
-          ...c,
-          id: c.id,
-          personnel_id: typeof c.personnel_id === "object" && c.personnel_id !== null ? String(c.personnel_id.id) : String(c.personnel_id || ""),
-          base_salary: Number(c.base_salary) || 0,
-          flat_rate_percent: Number(c.flat_rate_percent) || 0,
-          min_sales_target: Number(c.min_sales_target) || 0,
-          is_active: Boolean(c.is_active),
-          commission_tiers: typeof c.commission_tiers === "string" ? JSON.parse(c.commission_tiers || "[]") : c.commission_tiers || []
-        }));
+        allConfigs = resp.data.map(normalizeSalaryConfigRecord);
       }
     } catch {
     }
   }
   if (allConfigs.length === 0) {
-    allConfigs = [...salaryConfigsData];
+    allConfigs = salaryConfigsData.map(normalizeSalaryConfigRecord);
   }
   let allAdjustments = [];
   if (directusUrl && directusAdminToken) {
@@ -10969,8 +14890,13 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
     const matchingContracts = allReports.filter((r) => {
       const isContract = String(r.negotiation_status || "").trim() === "\u0642\u0631\u0627\u0631\u062F\u0627\u062F" || String(r.negotiation_status || "").includes("\u0642\u0631\u0627\u0631\u062F\u0627\u062F");
       if (!isContract) return false;
+      const commType = normalizeCommissionType(r.commission_type);
       const amt = Number(r.contract_amount || 0);
-      if (amt <= 0) return false;
+      const parsedItems = parseUnitCommissionItems(r.unit_commission_items);
+      const manualAmt = Number(r.manual_commission_amount || 0);
+      if (amt <= 0 && !(commType === "unit" && (manualAmt > 0 || parsedItems.length > 0))) {
+        return false;
+      }
       if (!isReportByPersonnel(r, p)) return false;
       const reportDate = r.contract_date || r.date_created;
       if (!reportDate) return true;
@@ -10978,7 +14904,73 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
       if (toIso && new Date(reportDate) > new Date(toIso)) return false;
       return true;
     });
-    const totalContractsAmount = matchingContracts.reduce((sum, r) => sum + (Number(r.contract_amount) || 0), 0);
+    let percentageSalesAmount = 0;
+    let unitSalesAmount = 0;
+    let percentageContractsCount = 0;
+    let unitContractsCount = 0;
+    let approvedUnitItemsCount = 0;
+    let unitCommissionAmount = 0;
+    let pendingUnitCommissionsCount = 0;
+    const enrichedContracts = matchingContracts.map((c) => {
+      const commType = normalizeCommissionType(c.commission_type);
+      const contractAmt = Math.max(0, Math.round(Number(c.contract_amount) || 0));
+      const unitItems = commType === "unit" ? parseUnitCommissionItems(c.unit_commission_items) : [];
+      const manualAmt = commType === "unit" ? unitItems.length > 0 ? unitItems.reduce((s, it) => s + it.total_commission, 0) : Math.max(0, Math.round(Number(c.manual_commission_amount) || 0)) : 0;
+      let contractApprovedUnits = 0;
+      let contractEffectiveUnitComm = 0;
+      let isPendingUnit = false;
+      if (commType === "unit") {
+        unitContractsCount += 1;
+        unitSalesAmount += contractAmt;
+        if (unitItems.length > 0) {
+          const approvedItems = unitItems.filter((it) => it.status === "approved");
+          contractApprovedUnits = approvedItems.reduce(
+            (s, it) => s + Math.max(0, Math.round(Number(it.approved_quantity ?? it.quantity) || 0)),
+            0
+          );
+          contractEffectiveUnitComm = approvedItems.reduce((s, it) => {
+            const qty = Math.max(0, Math.round(Number(it.approved_quantity ?? it.quantity) || 0));
+            const uComm = Math.max(0, Math.round(Number(it.approved_unit_commission ?? it.unit_commission) || 0));
+            return s + Math.round(qty * uComm);
+          }, 0);
+          isPendingUnit = !c.manual_commission_status || c.manual_commission_status === "pending" || unitItems.some((it) => it.status === "pending");
+        } else {
+          isPendingUnit = !c.manual_commission_status || c.manual_commission_status === "pending";
+          if (c.manual_commission_status === "approved") {
+            contractApprovedUnits = 1;
+            contractEffectiveUnitComm = Math.max(
+              0,
+              Math.round(Number(c.approved_commission_amount ?? c.manual_commission_amount) || 0)
+            );
+          }
+        }
+        approvedUnitItemsCount += contractApprovedUnits;
+        unitCommissionAmount += contractEffectiveUnitComm;
+        if (isPendingUnit) pendingUnitCommissionsCount += 1;
+      } else {
+        percentageContractsCount += 1;
+        percentageSalesAmount += contractAmt;
+      }
+      return {
+        id: c.id,
+        contract_number: c.contract_number,
+        contract_date: c.contract_date || c.date_created,
+        contract_amount: contractAmt,
+        contract_items: c.contract_items,
+        customer_id: c.customer_id,
+        commission_type: commType,
+        unit_commission_items: unitItems,
+        manual_commission_amount: manualAmt,
+        approved_commission_amount: commType === "unit" ? c.approved_commission_amount !== void 0 && c.approved_commission_amount !== null ? Number(c.approved_commission_amount) : contractEffectiveUnitComm : null,
+        manual_commission_status: commType === "unit" ? c.manual_commission_status || "pending" : null,
+        commission_review_note: c.commission_review_note || null,
+        commission_reviewed_by: c.commission_reviewed_by || null,
+        commission_reviewed_at: c.commission_reviewed_at || null,
+        approved_units_count: contractApprovedUnits,
+        effective_unit_commission: contractEffectiveUnitComm
+      };
+    });
+    const totalContractsAmount = percentageSalesAmount + unitSalesAmount;
     const contractsCount = matchingContracts.length;
     const matchingAdvances = allAdvances.filter((a) => {
       const aPId = typeof a.personnel_id === "object" && a.personnel_id !== null ? String(a.personnel_id.id) : String(a.personnel_id || "");
@@ -11030,17 +15022,20 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
         has_config: false,
         salary_config: null,
         contracts_count: contractsCount,
+        percentage_contracts_count: percentageContractsCount,
+        unit_contracts_count: unitContractsCount,
         total_contracts_amount: totalContractsAmount,
-        contracts_list: matchingContracts.map((c) => ({
-          id: c.id,
-          contract_number: c.contract_number,
-          contract_date: c.contract_date || c.date_created,
-          contract_amount: c.contract_amount,
-          contract_items: c.contract_items,
-          customer_id: c.customer_id
-        })),
+        percentage_sales_amount: percentageSalesAmount,
+        unit_sales_amount: unitSalesAmount,
+        approved_unit_items_count: approvedUnitItemsCount,
+        contracts_list: enrichedContracts,
+        configured_base_salary: 0,
         base_salary_amount: 0,
-        commission_amount: 0,
+        base_salary_threshold_breakdown: null,
+        commission_amount: unitCommissionAmount,
+        percentage_commission_amount: 0,
+        unit_commission_amount: unitCommissionAmount,
+        pending_unit_commissions_count: pendingUnitCommissionsCount,
         commission_breakdown: { note: "\u062D\u06A9\u0645 \u062D\u0642\u0648\u0642\u06CC \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u0647\u0645\u06A9\u0627\u0631 \u0647\u0646\u0648\u0632 \u062A\u0639\u0631\u06CC\u0641 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A" },
         advances_deducted: totalAdvancesDeducted,
         advances_list: matchingAdvances,
@@ -11053,8 +15048,15 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
         net_payable: 0
       };
     }
-    const baseSalary = config.salary_type === "commission" ? 0 : Number(config.base_salary) || 0;
-    const { commission, breakdown } = calculateCommissionForSales(totalContractsAmount, config);
+    const configuredBaseSalary = config.salary_type === "commission" ? 0 : Math.max(0, Math.round(Number(config.base_salary) || 0));
+    const { appliedBaseSalary: baseSalary, breakdown: baseSalaryThresholdBreakdown } = calculateBaseSalaryWithThreshold(config, {
+      percentageSalesAmount,
+      totalSalesAmount: totalContractsAmount,
+      approvedUnitItemsCount,
+      contractsCount
+    });
+    const { commission: percentageCommission, breakdown } = calculateCommissionForSales(percentageSalesAmount, config);
+    const commission = percentageCommission + unitCommissionAmount;
     const rawNetPayable = baseSalary + commission + bonusesAmount - totalAdvancesDeducted - deductionsAmount;
     const netPayable = Math.max(0, rawNetPayable);
     return {
@@ -11065,17 +15067,20 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
       has_config: true,
       salary_config: config,
       contracts_count: contractsCount,
+      percentage_contracts_count: percentageContractsCount,
+      unit_contracts_count: unitContractsCount,
       total_contracts_amount: totalContractsAmount,
-      contracts_list: matchingContracts.map((c) => ({
-        id: c.id,
-        contract_number: c.contract_number,
-        contract_date: c.contract_date || c.date_created,
-        contract_amount: c.contract_amount,
-        contract_items: c.contract_items,
-        customer_id: c.customer_id
-      })),
+      percentage_sales_amount: percentageSalesAmount,
+      unit_sales_amount: unitSalesAmount,
+      approved_unit_items_count: approvedUnitItemsCount,
+      contracts_list: enrichedContracts,
+      configured_base_salary: configuredBaseSalary,
       base_salary_amount: baseSalary,
+      base_salary_threshold_breakdown: baseSalaryThresholdBreakdown,
       commission_amount: commission,
+      percentage_commission_amount: percentageCommission,
+      unit_commission_amount: unitCommissionAmount,
+      pending_unit_commissions_count: pendingUnitCommissionsCount,
       commission_breakdown: breakdown,
       advances_deducted: totalAdvancesDeducted,
       advances_list: matchingAdvances,
@@ -11099,7 +15104,165 @@ router14.post(["/api/payroll/calculate", "/payroll/calculate"], async (req, res)
     total_advances: results.reduce((sum, r) => sum + r.advances_deducted, 0),
     total_bonuses: results.reduce((sum, r) => sum + r.bonuses_amount, 0),
     total_deductions: results.reduce((sum, r) => sum + r.deductions_amount, 0),
+    total_percentage_commission: results.reduce((sum, r) => sum + (r.percentage_commission_amount || 0), 0),
+    total_unit_commission: results.reduce((sum, r) => sum + (r.unit_commission_amount || 0), 0),
+    total_pending_unit_commissions: results.reduce((sum, r) => sum + (r.pending_unit_commissions_count || 0), 0),
     items: results
+  });
+});
+router14.patch(["/api/payroll/reports/:id/commission-review", "/payroll/reports/:id/commission-review"], async (req, res) => {
+  if (!hasPayrollAccess(req)) {
+    return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632. \u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0627\u0645\u06A9\u0627\u0646 \u0628\u0631\u0631\u0633\u06CC \u0648 \u062A\u0627\u06CC\u06CC\u062F \u067E\u0648\u0631\u0633\u0627\u0646\u062A \u062A\u0639\u062F\u0627\u062F\u06CC \u0631\u0627 \u062F\u0627\u0631\u062F." });
+  }
+  const { id } = req.params;
+  const { userName } = getRequestUser(req);
+  const body = req.body || {};
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  let existingReport = null;
+  if (directusUrl && directusAdminToken) {
+    try {
+      const resp = await directusFetch(`/items/customer_reports/${encodeURIComponent(id)}`);
+      if (resp?.data) {
+        existingReport = normalizeReportRecord(resp.data);
+      }
+    } catch {
+    }
+  }
+  if (!existingReport) {
+    const localFound = reportsData.find((r) => String(r.id) === String(id));
+    if (localFound) existingReport = normalizeReportRecord(localFound);
+  }
+  if (!existingReport) {
+    return res.status(404).json({ error: "\u06AF\u0632\u0627\u0631\u0634 \u0642\u0631\u0627\u0631\u062F\u0627\u062F \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+  }
+  const targetType = body.commission_type !== void 0 && body.commission_type !== null ? normalizeCommissionType(body.commission_type) : normalizeCommissionType(existingReport.commission_type);
+  const reviewNote = body.commission_review_note !== void 0 ? body.commission_review_note ? String(body.commission_review_note).trim().slice(0, 1e3) : null : existingReport.commission_review_note || null;
+  let patchPayload = {};
+  if (targetType === "percentage") {
+    patchPayload = {
+      commission_type: "percentage",
+      unit_commission_items: null,
+      manual_commission_amount: 0,
+      approved_commission_amount: null,
+      manual_commission_status: null,
+      commission_review_note: reviewNote,
+      commission_reviewed_by: userName || "\u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645",
+      commission_reviewed_at: nowIso
+    };
+  } else {
+    let workingItems = parseUnitCommissionItems(existingReport.unit_commission_items);
+    if (Array.isArray(body.items) && body.items.length > 0) {
+      const existingById = new Map(workingItems.map((it) => [String(it.id), it]));
+      const nextItems = [];
+      for (const raw of body.items.slice(0, 50)) {
+        if (!raw || typeof raw !== "object") continue;
+        const orig = raw.id ? existingById.get(String(raw.id)) : void 0;
+        const productName = String(raw.product_name ?? orig?.product_name ?? "").trim().slice(0, 200);
+        if (!productName) continue;
+        const baseQty = orig ? orig.quantity : Math.max(1, Math.round(Number(raw.quantity ?? raw.approved_quantity) || 1));
+        const baseUnitComm = orig ? orig.unit_commission : Math.max(0, Math.round(Number(raw.unit_commission ?? raw.approved_unit_commission) || 0));
+        const rawStatus = String(raw.status ?? orig?.status ?? "pending");
+        const status = rawStatus === "approved" || rawStatus === "rejected" ? rawStatus : "pending";
+        const appQtyInput = raw.approved_quantity !== void 0 && raw.approved_quantity !== null && raw.approved_quantity !== "" ? Number(raw.approved_quantity) : orig?.approved_quantity ?? null;
+        const approvedQty = appQtyInput !== null && Number.isFinite(appQtyInput) && appQtyInput >= 0 ? Math.min(1e6, Math.round(appQtyInput)) : null;
+        const appUnitInput = raw.approved_unit_commission !== void 0 && raw.approved_unit_commission !== null && raw.approved_unit_commission !== "" ? Number(raw.approved_unit_commission) : orig?.approved_unit_commission ?? null;
+        const approvedUnit = appUnitInput !== null && Number.isFinite(appUnitInput) && appUnitInput >= 0 ? Math.min(1e11, Math.round(appUnitInput)) : null;
+        let approvedTotal2 = null;
+        if (status === "approved") {
+          const finalQty = approvedQty !== null ? approvedQty : baseQty;
+          const finalUnit = approvedUnit !== null ? approvedUnit : baseUnitComm;
+          approvedTotal2 = Math.round(finalQty * finalUnit);
+        } else if (status === "rejected") {
+          approvedTotal2 = 0;
+        }
+        nextItems.push({
+          id: orig?.id || (typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 64) : crypto15.randomUUID()),
+          product_name: productName,
+          quantity: baseQty,
+          unit_commission: baseUnitComm,
+          total_commission: Math.round(baseQty * baseUnitComm),
+          status,
+          approved_quantity: status === "approved" ? approvedQty !== null ? approvedQty : baseQty : approvedQty,
+          approved_unit_commission: status === "approved" ? approvedUnit !== null ? approvedUnit : baseUnitComm : approvedUnit,
+          approved_total_commission: approvedTotal2,
+          manager_note: raw.manager_note !== void 0 ? raw.manager_note ? String(raw.manager_note).trim().slice(0, 500) : null : orig?.manager_note || null
+        });
+      }
+      workingItems = nextItems;
+    }
+    if (body.action === "approve_all") {
+      workingItems = workingItems.map((it) => {
+        const finalQty = it.approved_quantity !== null && it.approved_quantity !== void 0 ? it.approved_quantity : it.quantity;
+        const finalUnit = it.approved_unit_commission !== null && it.approved_unit_commission !== void 0 ? it.approved_unit_commission : it.unit_commission;
+        return {
+          ...it,
+          status: "approved",
+          approved_quantity: finalQty,
+          approved_unit_commission: finalUnit,
+          approved_total_commission: Math.round(finalQty * finalUnit)
+        };
+      });
+    } else if (body.action === "reject_all") {
+      workingItems = workingItems.map((it) => ({
+        ...it,
+        status: "rejected",
+        approved_total_commission: 0
+      }));
+    }
+    if (workingItems.length === 0) {
+      return res.status(400).json({ error: "\u0628\u0631\u0627\u06CC \u0641\u0631\u0648\u0634 \u062A\u0639\u062F\u0627\u062F\u06CC\u060C \u0648\u062C\u0648\u062F \u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0631\u062F\u06CC\u0641 \u0645\u062D\u0635\u0648\u0644 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+    }
+    const manualTotal = workingItems.reduce((s, it) => s + it.total_commission, 0);
+    const approvedTotal = workingItems.reduce(
+      (s, it) => s + (it.status === "approved" ? it.approved_total_commission || 0 : 0),
+      0
+    );
+    const allApproved = workingItems.every((it) => it.status === "approved");
+    const allRejected = workingItems.every((it) => it.status === "rejected");
+    const anyApproved = workingItems.some((it) => it.status === "approved");
+    let computedStatus = "pending";
+    if (allApproved) computedStatus = "approved";
+    else if (allRejected) computedStatus = "rejected";
+    else if (anyApproved) computedStatus = "partially_approved";
+    else computedStatus = "pending";
+    patchPayload = {
+      commission_type: "unit",
+      unit_commission_items: workingItems,
+      manual_commission_amount: manualTotal,
+      approved_commission_amount: approvedTotal,
+      manual_commission_status: computedStatus,
+      commission_review_note: reviewNote,
+      commission_reviewed_by: userName || "\u0645\u062F\u06CC\u0631 \u0633\u06CC\u0633\u062A\u0645",
+      commission_reviewed_at: nowIso
+    };
+  }
+  let savedReport = { ...existingReport, ...patchPayload };
+  if (directusUrl && directusAdminToken) {
+    try {
+      const directusPatch = {
+        ...patchPayload,
+        // Directus schema defines commission_type as JSON (select-multiple-dropdown)
+        commission_type: [targetType]
+      };
+      const updated = await directusFetch(`/items/customer_reports/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(directusPatch)
+      });
+      if (updated?.data) {
+        savedReport = normalizeReportRecord(updated.data);
+      }
+    } catch (err) {
+      console.warn("Directus commission review PATCH notice:", err.message);
+    }
+  }
+  const localIdx = reportsData.findIndex((r) => String(r.id) === String(id));
+  if (localIdx >= 0) {
+    reportsData[localIdx] = { ...reportsData[localIdx], ...patchPayload };
+  }
+  invalidateReportsCache();
+  return res.json({
+    success: true,
+    report: normalizeReportRecord(savedReport)
   });
 });
 router14.get(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
@@ -11126,6 +15289,10 @@ router14.get(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
           const pIdStr = typeof s.personnel_id === "object" && s.personnel_id !== null ? String(s.personnel_id.id) : String(s.personnel_id || "");
           const pObj = personnelData.find((p) => String(p.id) === pIdStr);
           const pName = (typeof s.personnel_id === "object" && s.personnel_id !== null ? s.personnel_id.name : void 0) || (s.personnel_name && s.personnel_name !== pIdStr ? s.personnel_name : "") || pObj?.name || "\u0647\u0645\u06A9\u0627\u0631 \u06AF\u0631\u0627\u0645\u06CC";
+          const totalComm = Number(s.commission_amount) || 0;
+          const hasSplit = s.percentage_commission_amount !== void 0 && s.percentage_commission_amount !== null || s.unit_commission_amount !== void 0 && s.unit_commission_amount !== null;
+          const pctComm = hasSplit ? Number(s.percentage_commission_amount) || 0 : totalComm;
+          const unitComm = hasSplit ? Number(s.unit_commission_amount) || 0 : 0;
           return {
             ...s,
             id: s.id,
@@ -11134,7 +15301,9 @@ router14.get(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
             base_salary_amount: Number(s.base_salary_amount) || 0,
             total_contracts_amount: Number(s.total_contracts_amount) || 0,
             contracts_count: Number(s.contracts_count) || 0,
-            commission_amount: Number(s.commission_amount) || 0,
+            commission_amount: totalComm,
+            percentage_commission_amount: pctComm,
+            unit_commission_amount: unitComm,
             advances_deducted: Number(s.advances_deducted) || 0,
             bonuses_amount: Number(s.bonuses_amount) || 0,
             deductions_amount: Number(s.deductions_amount) || 0,
@@ -11163,21 +15332,146 @@ router14.get(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
   }
   res.json(list);
 });
+function gregorianToJalaliServer(gy, gm, gd) {
+  const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  const gy2 = gm > 2 ? gy + 1 : gy;
+  let days = 355666 + 365 * gy + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + g_d_m[gm - 1];
+  let jy = -1595 + 33 * Math.floor(days / 12053);
+  days %= 12053;
+  jy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    jy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
+  const jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+  return { jy, jm, jd };
+}
+function getSlipJalaliPeriodKey(fromDate, toDate, fallbackDate) {
+  const parseMs = (val) => {
+    if (!val) return null;
+    const ms = Date.parse(String(val));
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const startMs = parseMs(fromDate);
+  const endMs = parseMs(toDate);
+  let targetMs = null;
+  if (startMs !== null && endMs !== null) {
+    targetMs = Math.round((startMs + endMs) / 2);
+  } else if (startMs !== null) {
+    targetMs = startMs + 12 * 3600 * 1e3;
+  } else {
+    targetMs = parseMs(fallbackDate);
+  }
+  if (targetMs === null) return null;
+  const d = new Date(targetMs);
+  const { jy, jm } = gregorianToJalaliServer(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  return `${jy}-${String(jm).padStart(2, "0")}`;
+}
 router14.post(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
   if (!hasPayrollAccess(req)) {
     return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632." });
   }
-  const { userName, tenantId } = getRequestUser(req);
+  const reqUser = getRequestUser(req);
+  const { userName, tenantId } = reqUser;
   const body = req.body;
   const items = Array.isArray(body) ? body : [body];
   const createdSlips = [];
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  if (!reqUser.isSuperAdmin) {
+    for (const item of items) {
+      const rawPId = String(item?.personnel_id || "");
+      const pObj = personnelData.find((p) => String(p.id) === rawPId);
+      const targetTenant = pObj?.tenant_id || item?.tenant_id;
+      if (targetTenant && !matchesTenant(targetTenant, tenantId)) {
+        return res.status(403).json({ error: "\u0634\u0645\u0627 \u0645\u062C\u0648\u0632 \u0635\u062F\u0648\u0631 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0628\u0631\u0627\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F." });
+      }
+    }
+  }
+  const existingSlipsPool = payrollSlipsData.map((s) => ({
+    id: s.id,
+    personnel_id: String(s.personnel_id || ""),
+    from_date: s.from_date,
+    to_date: s.to_date,
+    date_created: s.date_created
+  }));
+  if (directusUrl && directusAdminToken) {
+    try {
+      const existingRes = await directusFetchAllPages(
+        "/items/payroll_slips?fields=id,personnel_id,from_date,to_date,date_created&sort=-id"
+      );
+      if (existingRes?.data && Array.isArray(existingRes.data)) {
+        const seenIds = new Set(existingSlipsPool.map((s) => String(s.id)));
+        for (const s of existingRes.data) {
+          if (seenIds.has(String(s.id))) continue;
+          const pIdStr = typeof s.personnel_id === "object" && s.personnel_id !== null ? String(s.personnel_id.id) : String(s.personnel_id || "");
+          existingSlipsPool.push({
+            id: s.id,
+            personnel_id: pIdStr,
+            from_date: s.from_date,
+            to_date: s.to_date,
+            date_created: s.date_created
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("Directus duplicate payroll_slips pre-check notice:", err?.message);
+    }
+  }
+  const duplicatesFound = [];
+  const batchSeenKeys = /* @__PURE__ */ new Set();
+  for (const item of items) {
+    const rawPId = String(item?.personnel_id || "");
+    if (!rawPId) continue;
+    const pObj = personnelData.find((p) => String(p.id) === rawPId);
+    const targetName = (item.personnel_name && item.personnel_name !== rawPId ? item.personnel_name : "") || pObj?.name || "\u0647\u0645\u06A9\u0627\u0631 \u06AF\u0631\u0627\u0645\u06CC";
+    const incomingPeriodKey = getSlipJalaliPeriodKey(item.from_date, item.to_date, nowIso);
+    if (!incomingPeriodKey) continue;
+    const cleanRawPId = rawPId.replace(/^p-/, "");
+    const matchedExisting = existingSlipsPool.find((existing) => {
+      const exPId = String(existing.personnel_id || "");
+      const samePerson = exPId === rawPId || exPId.replace(/^p-/, "") === cleanRawPId;
+      if (!samePerson) return false;
+      const existingPeriodKey = getSlipJalaliPeriodKey(existing.from_date, existing.to_date, existing.date_created);
+      return existingPeriodKey === incomingPeriodKey;
+    });
+    const batchKey = `${cleanRawPId}|${incomingPeriodKey}`;
+    if (matchedExisting) {
+      duplicatesFound.push({
+        personnel_id: rawPId,
+        personnel_name: targetName,
+        existing_slip_id: matchedExisting.id,
+        period_key: incomingPeriodKey
+      });
+    } else if (batchSeenKeys.has(batchKey)) {
+      duplicatesFound.push({
+        personnel_id: rawPId,
+        personnel_name: targetName,
+        existing_slip_id: "\u062A\u06A9\u0631\u0627\u0631\u06CC \u062F\u0631 \u062F\u0633\u062A\u0647 \u0641\u0639\u0644\u06CC",
+        period_key: incomingPeriodKey
+      });
+    } else {
+      batchSeenKeys.add(batchKey);
+    }
+  }
+  if (duplicatesFound.length > 0) {
+    const message = duplicatesFound.length === 1 ? `\u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0628\u0631\u0627\u06CC ${duplicatesFound[0].personnel_name} \u062F\u0631 \u0627\u06CC\u0646 \u0645\u0627\u0647 \u0642\u0628\u0644\u0627\u064B \u0635\u0627\u062F\u0631 \u0634\u062F\u0647 \u0627\u0633\u062A (\u0634\u0645\u0627\u0631\u0647 \u0641\u06CC\u0634: SLIP-${duplicatesFound[0].existing_slip_id}).` : `\u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0628\u0631\u0627\u06CC ${duplicatesFound.map((d) => d.personnel_name).join("\u060C ")} \u062F\u0631 \u0627\u06CC\u0646 \u0645\u0627\u0647 \u0642\u0628\u0644\u0627\u064B \u0635\u0627\u062F\u0631 \u0634\u062F\u0647 \u0627\u0633\u062A.`;
+    return res.status(409).json({
+      error: "DUPLICATE_PAYROLL_SLIP",
+      message,
+      duplicates: duplicatesFound
+    });
+  }
   for (const item of items) {
     const rawPId = String(item.personnel_id || "");
     const pObj = personnelData.find((p) => String(p.id) === rawPId);
     const targetName = (item.personnel_name && item.personnel_name !== rawPId ? item.personnel_name : "") || pObj?.name || "\u0647\u0645\u06A9\u0627\u0631 \u06AF\u0631\u0627\u0645\u06CC";
     const baseSalaryAmt = Math.max(0, Math.round(Number(item.base_salary_amount) || 0));
-    const commissionAmt = Math.max(0, Math.round(Number(item.commission_amount) || 0));
+    const hasSplitInput = item.percentage_commission_amount !== void 0 && item.percentage_commission_amount !== null || item.unit_commission_amount !== void 0 && item.unit_commission_amount !== null;
+    const pctCommissionAmt = hasSplitInput ? Math.max(0, Math.round(Number(item.percentage_commission_amount) || 0)) : Math.max(0, Math.round(Number(item.commission_amount) || 0));
+    const unitCommissionAmt = hasSplitInput ? Math.max(0, Math.round(Number(item.unit_commission_amount) || 0)) : 0;
+    const commissionAmt = hasSplitInput ? pctCommissionAmt + unitCommissionAmt : Math.max(0, Math.round(Number(item.commission_amount) || 0));
     const advancesAmt = Math.max(0, Math.round(Number(item.advances_deducted) || 0));
     const bonusesAmt = Math.max(0, Math.round(Number(item.bonuses_amount) || 0));
     const deductionsAmt = Math.max(0, Math.round(Number(item.deductions_amount) || 0));
@@ -11197,6 +15491,8 @@ router14.post(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
       total_contracts_amount: Math.max(0, Math.round(Number(item.total_contracts_amount) || 0)),
       contracts_count: Math.max(0, Math.round(Number(item.contracts_count) || 0)),
       commission_amount: commissionAmt,
+      percentage_commission_amount: pctCommissionAmt,
+      unit_commission_amount: unitCommissionAmt,
       advances_deducted: advancesAmt,
       bonuses_amount: bonusesAmt,
       deductions_amount: deductionsAmt,
@@ -11221,6 +15517,8 @@ router14.post(["/api/payroll/slips", "/payroll/slips"], async (req, res) => {
           total_contracts_amount: newSlip.total_contracts_amount,
           contracts_count: newSlip.contracts_count,
           commission_amount: newSlip.commission_amount,
+          percentage_commission_amount: newSlip.percentage_commission_amount,
+          unit_commission_amount: newSlip.unit_commission_amount,
           advances_deducted: newSlip.advances_deducted,
           bonuses_amount: newSlip.bonuses_amount,
           deductions_amount: newSlip.deductions_amount,
@@ -11268,16 +15566,31 @@ router14.patch(["/api/payroll/slips/:id", "/payroll/slips/:id"], async (req, res
   if (!hasPayrollAccess(req)) {
     return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632." });
   }
-  const { id } = req.params;
+  const rawId = String(req.params.id || "").trim();
+  if (!rawId || !/^[a-zA-Z0-9_-]+$/.test(rawId)) {
+    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." });
+  }
+  const reqUser = getRequestUser(req);
   const patch = req.body;
+  const localSlip = payrollSlipsData.find((s) => String(s.id) === rawId);
+  if (localSlip && !reqUser.isSuperAdmin && !matchesTenant(localSlip.tenant_id, reqUser.tenantId)) {
+    return res.status(403).json({ error: "\u0634\u0645\u0627 \u0645\u062C\u0648\u0632 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F." });
+  }
   if (directusUrl && directusAdminToken) {
     try {
-      const updated = await directusFetch(`/items/payroll_slips/${id}`, {
+      if (!reqUser.isSuperAdmin) {
+        const existingRes = await directusFetch(`/items/payroll_slips/${encodeURIComponent(rawId)}?fields=id,tenant_id,personnel_id`).catch(() => null);
+        const existingSlip = existingRes?.data;
+        if (existingSlip && existingSlip.tenant_id && !matchesTenant(existingSlip.tenant_id, reqUser.tenantId)) {
+          return res.status(403).json({ error: "\u0634\u0645\u0627 \u0645\u062C\u0648\u0632 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F." });
+        }
+      }
+      const updated = await directusFetch(`/items/payroll_slips/${encodeURIComponent(rawId)}`, {
         method: "PATCH",
         body: JSON.stringify(patch)
       });
       if (updated?.data) {
-        const idx2 = payrollSlipsData.findIndex((s) => String(s.id) === String(id));
+        const idx2 = payrollSlipsData.findIndex((s) => String(s.id) === rawId);
         if (idx2 >= 0) payrollSlipsData[idx2] = { ...payrollSlipsData[idx2], ...updated.data };
         return res.json(updated.data);
       }
@@ -11285,7 +15598,7 @@ router14.patch(["/api/payroll/slips/:id", "/payroll/slips/:id"], async (req, res
       console.warn("Directus payroll_slips PATCH notice:", err.message);
     }
   }
-  const idx = payrollSlipsData.findIndex((s) => String(s.id) === String(id));
+  const idx = payrollSlipsData.findIndex((s) => String(s.id) === rawId);
   if (idx >= 0) {
     payrollSlipsData[idx] = { ...payrollSlipsData[idx], ...patch };
     return res.json(payrollSlipsData[idx]);
@@ -11296,19 +15609,62 @@ router14.delete(["/api/payroll/slips/:id", "/payroll/slips/:id"], async (req, re
   if (!hasPayrollAccess(req)) {
     return res.status(403).json({ error: "\u062F\u0633\u062A\u0631\u0633\u06CC \u063A\u06CC\u0631\u0645\u062C\u0627\u0632." });
   }
-  const { id } = req.params;
+  const rawId = String(req.params.id || "").trim();
+  if (!rawId || !/^[a-zA-Z0-9_-]+$/.test(rawId)) {
+    return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." });
+  }
+  const reqUser = getRequestUser(req);
+  const localSlip = payrollSlipsData.find((s) => String(s.id) === rawId);
+  if (localSlip && !reqUser.isSuperAdmin) {
+    const pObj = personnelData.find((p) => String(p.id) === String(localSlip.personnel_id));
+    const slipTenant = localSlip.tenant_id || pObj?.tenant_id;
+    if (slipTenant && !matchesTenant(slipTenant, reqUser.tenantId)) {
+      return res.status(403).json({ error: "\u0634\u0645\u0627 \u0645\u062C\u0648\u0632 \u062D\u0630\u0641 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F." });
+    }
+  }
   if (directusUrl && directusAdminToken) {
     try {
-      await directusFetch(`/items/payroll_slips/${encodeURIComponent(id)}`, { method: "DELETE" });
-    } catch {
+      const existingRes = await directusFetch(
+        `/items/payroll_slips/${encodeURIComponent(rawId)}?fields=id,tenant_id,personnel_id`
+      ).catch(() => null);
+      const existingSlip = existingRes?.data;
+      if (existingSlip && !reqUser.isSuperAdmin) {
+        const pIdStr = typeof existingSlip.personnel_id === "object" && existingSlip.personnel_id !== null ? String(existingSlip.personnel_id.id) : String(existingSlip.personnel_id || "");
+        const pObj = personnelData.find((p) => String(p.id) === pIdStr);
+        const slipTenant = existingSlip.tenant_id || pObj?.tenant_id;
+        if (slipTenant && !matchesTenant(slipTenant, reqUser.tenantId)) {
+          return res.status(403).json({ error: "\u0634\u0645\u0627 \u0645\u062C\u0648\u0632 \u062D\u0630\u0641 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F." });
+        }
+      }
+      const linkedAdjRes = await directusFetch(
+        `/items/payroll_adjustments?filter[payroll_slip_id][_eq]=${encodeURIComponent(rawId)}&fields=id&limit=200`
+      ).catch(() => null);
+      if (linkedAdjRes?.data && Array.isArray(linkedAdjRes.data)) {
+        for (const adj of linkedAdjRes.data) {
+          if (adj?.id !== void 0 && adj?.id !== null) {
+            await directusFetch(`/items/payroll_adjustments/${encodeURIComponent(String(adj.id))}`, {
+              method: "PATCH",
+              body: JSON.stringify({ payroll_slip_id: null })
+            }).catch(
+              (unlinkErr) => console.warn(`Could not unlink payroll_adjustment ${adj.id} from deleted slip ${rawId}:`, unlinkErr?.message)
+            );
+          }
+        }
+      }
+      if (existingSlip) {
+        await directusFetch(`/items/payroll_slips/${encodeURIComponent(rawId)}`, { method: "DELETE" });
+      }
+    } catch (err) {
+      console.error(`Directus payroll_slips DELETE error (${rawId}):`, err?.message);
+      return res.status(502).json({ error: "\u062E\u0637\u0627 \u062F\u0631 \u062D\u0630\u0641 \u0641\u06CC\u0634 \u062D\u0642\u0648\u0642\u06CC \u0627\u0632 \u0633\u0631\u0648\u0631 \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633." });
     }
   }
   payrollAdjustmentsData.forEach((adj) => {
-    if (String(adj.payroll_slip_id) === String(id)) {
+    if (String(adj.payroll_slip_id) === rawId) {
       adj.payroll_slip_id = null;
     }
   });
-  const idx = payrollSlipsData.findIndex((s) => String(s.id) === String(id));
+  const idx = payrollSlipsData.findIndex((s) => String(s.id) === rawId);
   if (idx >= 0) {
     payrollSlipsData.splice(idx, 1);
   }
@@ -11806,6 +16162,1067 @@ router15.get("/", async (req, res) => {
 });
 var search_routes_default = router15;
 
+// server/routes/billing.routes.ts
+import { Router as Router16 } from "express";
+import crypto16 from "crypto";
+
+// server/services/zarinpal.service.ts
+function isZarinpalSandbox() {
+  return String(process.env.ZARINPAL_SANDBOX || "").trim().toLowerCase() === "true";
+}
+async function getZarinpalMerchantId() {
+  if (projectSettingsData.zarinpal_merchant && String(projectSettingsData.zarinpal_merchant).trim()) {
+    return String(projectSettingsData.zarinpal_merchant).trim();
+  }
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const resp = await directusFetch("/items/project_settings?limit=1").catch(() => null);
+      if (resp?.data) {
+        const item = Array.isArray(resp.data) ? resp.data[0] : resp.data;
+        if (item) {
+          updateProjectSettingsData(item);
+          if (item.zarinpal_merchant && String(item.zarinpal_merchant).trim()) {
+            return String(item.zarinpal_merchant).trim();
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  return String(process.env.ZARINPAL_MERCHANT || "").trim();
+}
+function getZarinpalEndpoints() {
+  const sandbox = isZarinpalSandbox();
+  const baseApi = sandbox ? "https://sandbox.zarinpal.com/pg/v4/payment" : "https://payment.zarinpal.com/pg/v4/payment";
+  const startPayBase = sandbox ? "https://sandbox.zarinpal.com/pg/StartPay" : "https://payment.zarinpal.com/pg/StartPay";
+  return { baseApi, startPayBase };
+}
+async function requestZarinpalPayment(input) {
+  const merchantId = await getZarinpalMerchantId();
+  if (!merchantId) {
+    throw new Error(
+      "\u0645\u0631\u0686\u0646\u062A\u200C\u06A9\u062F \u062F\u0631\u06AF\u0627\u0647 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644 \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0633\u06CC\u0633\u062A\u0645 \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0628\u0627 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0633\u0627\u0645\u0627\u0646\u0647 \u062A\u0645\u0627\u0633 \u0628\u06AF\u06CC\u0631\u06CC\u062F."
+    );
+  }
+  const amount = Math.round(Number(input.amountToman || 0));
+  if (!Number.isFinite(amount) || amount < 1e3) {
+    throw new Error("\u0645\u0628\u0644\u063A \u067E\u0631\u062F\u0627\u062E\u062A \u0628\u0631\u0627\u06CC \u062F\u0631\u06AF\u0627\u0647 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644 \u0628\u0627\u06CC\u062F \u062D\u062F\u0627\u0642\u0644 \u06F1,\u06F0\u06F0\u06F0 \u062A\u0648\u0645\u0627\u0646 \u0628\u0627\u0634\u062F.");
+  }
+  const { baseApi, startPayBase } = getZarinpalEndpoints();
+  const metadata = {};
+  if (input.mobile && input.mobile.trim()) metadata.mobile = input.mobile.trim();
+  if (input.email && input.email.trim()) metadata.email = input.email.trim();
+  if (input.orderId && input.orderId.trim()) metadata.order_id = input.orderId.trim();
+  const body = {
+    merchant_id: merchantId,
+    amount,
+    currency: "IRT",
+    callback_url: input.callbackUrl,
+    description: (input.description || "\u062E\u0631\u06CC\u062F \u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0645\u0627\u0646\u0647 \u0622\u0644\u0641\u0627\u062F\u0633\u06A9").slice(0, 250)
+  };
+  if (Object.keys(metadata).length > 0) {
+    body.metadata = metadata;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15e3);
+  try {
+    const res = await fetch(`${baseApi}/request.json`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    const json = await res.json().catch(() => null);
+    const code = Number(json?.data?.code ?? 0);
+    const authority = String(json?.data?.authority || "").trim();
+    if (!res.ok || code !== 100 || !authority) {
+      const errCode = json?.errors?.code || code || res.status;
+      const errMsg = json?.errors?.message || "\u062E\u0637\u0627 \u062F\u0631 \u0628\u0631\u0642\u0631\u0627\u0631\u06CC \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u062F\u0631\u06AF\u0627\u0647 \u067E\u0631\u062F\u0627\u062E\u062A \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644";
+      throw new Error(`\u062E\u0637\u0627\u06CC \u062F\u0631\u06AF\u0627\u0647 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644 (${errCode}): ${errMsg}`);
+    }
+    return {
+      authority,
+      paymentUrl: `${startPayBase}/${authority}`,
+      raw: json
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function verifyZarinpalPayment(input) {
+  const merchantId = await getZarinpalMerchantId();
+  if (!merchantId) {
+    throw new Error("\u0645\u0631\u0686\u0646\u062A\u200C\u06A9\u062F \u062F\u0631\u06AF\u0627\u0647 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644 \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
+  }
+  const amount = Math.round(Number(input.amountToman || 0));
+  const authority = String(input.authority || "").trim();
+  if (!authority) {
+    throw new Error("\u06A9\u062F Authority \u062A\u0631\u0627\u06A9\u0646\u0634 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.");
+  }
+  const { baseApi } = getZarinpalEndpoints();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15e3);
+  try {
+    const res = await fetch(`${baseApi}/verify.json`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        merchant_id: merchantId,
+        amount,
+        authority
+      }),
+      signal: controller.signal
+    });
+    const json = await res.json().catch(() => null);
+    const code = Number(json?.data?.code ?? json?.errors?.code ?? 0);
+    const refId = json?.data?.ref_id !== void 0 && json?.data?.ref_id !== null ? String(json.data.ref_id) : "";
+    const cardPan = json?.data?.card_pan ? String(json.data.card_pan) : "";
+    return {
+      verified: code === 100 || code === 101,
+      alreadyVerified: code === 101,
+      code,
+      refId,
+      cardPan,
+      raw: json
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// server/routes/billing.routes.ts
+var router16 = Router16();
+function buildAppBaseUrl(req) {
+  const configured = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (configured) {
+    return configured.replace(/\/$/, "");
+  }
+  const protoHeader = req.headers["x-forwarded-proto"] || req.protocol || "http";
+  const proto = protoHeader.split(",")[0].trim();
+  const hostHeader = req.headers["x-forwarded-host"] || req.get("host") || "localhost:3000";
+  const host = hostHeader.split(",")[0].trim();
+  return `${proto}://${host}`;
+}
+function normalizeSlug(raw) {
+  return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+function sanitizeCtaLink(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return null;
+  const lower = val.toLowerCase();
+  if (lower.startsWith("https://") || lower.startsWith("http://") || lower.startsWith("tel:") || lower.startsWith("mailto:")) {
+    return val;
+  }
+  if (/^\+?[\d\s\-()]{5,25}$/.test(val)) {
+    return `tel:${val.replace(/[\s\-()]/g, "")}`;
+  }
+  return null;
+}
+router16.get("/plans", async (_req, res) => {
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await syncDirectusSubscriptionPlans();
+  }
+  const visible = subscriptionPlansData.filter((p) => p.is_active && p.is_public).sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+  res.json(visible);
+});
+router16.get("/check-slug", async (req, res) => {
+  const raw = String(req.query.slug || "");
+  const normalized = normalizeSlug(raw);
+  if (!normalized || normalized.length < 3 || normalized.length > 40) {
+    return res.json({
+      available: false,
+      normalized,
+      message: "\u0634\u0646\u0627\u0633\u0647 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u0628\u0627\u06CC\u062F \u0628\u06CC\u0646 \u06F3 \u062A\u0627 \u06F4\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 (\u062D\u0631\u0648\u0641 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC\u060C \u0639\u062F\u062F \u06CC\u0627 \u062E\u0637 \u062A\u06CC\u0631\u0647) \u0628\u0627\u0634\u062F."
+    });
+  }
+  if (["all", "default", "admin", "api", "billing", "system", "root"].includes(normalized)) {
+    return res.json({
+      available: false,
+      normalized,
+      message: "\u0627\u06CC\u0646 \u0634\u0646\u0627\u0633\u0647 \u0631\u0632\u0631\u0648 \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0646\u0627\u0645 \u062F\u06CC\u06AF\u0631\u06CC \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F."
+    });
+  }
+  let exists = tenantsData.some((t) => t.slug && t.slug.toLowerCase() === normalized);
+  if (!exists && directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    const checkRes = await directusFetch(
+      `/items/tenants?filter[slug][_ieq]=${encodeURIComponent(normalized)}&fields=id&limit=1`
+    ).catch(() => null);
+    if (checkRes?.data && Array.isArray(checkRes.data) && checkRes.data.length > 0) {
+      exists = true;
+    }
+  }
+  res.json({
+    available: !exists,
+    normalized,
+    message: exists ? "\u0627\u06CC\u0646 \u0634\u0646\u0627\u0633\u0647 \u0642\u0628\u0644\u0627\u064B \u062A\u0648\u0633\u0637 \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631\u06CC \u062B\u0628\u062A \u0634\u062F\u0647 \u0627\u0633\u062A." : "\u0627\u06CC\u0646 \u0634\u0646\u0627\u0633\u0647 \u0642\u0627\u0628\u0644 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0633\u062A."
+  });
+});
+router16.post("/validate-discount", async (req, res) => {
+  const { code, plan_id, billing_cycle, transaction_type, tenant_id } = req.body || {};
+  const plan = await findPlanByIdOrCode(String(plan_id || ""));
+  if (!plan || !plan.is_active) {
+    return res.status(404).json({ valid: false, error: "\u067E\u0644\u0646 \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+  }
+  if (plan.is_custom_pricing) {
+    return res.status(400).json({
+      valid: false,
+      error: "\u0627\u06CC\u0646 \u067E\u0644\u0646 \u0628\u0647 \u0635\u0648\u0631\u062A \u0633\u0641\u0627\u0631\u0634\u06CC \u0648 \u062A\u0648\u0627\u0641\u0642\u06CC \u0627\u0631\u0627\u0626\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u0627\u0645\u06A9\u0627\u0646 \u067E\u0631\u062F\u0627\u062E\u062A \u0622\u0646\u0644\u0627\u06CC\u0646 \u0645\u0633\u062A\u0642\u06CC\u0645 \u0646\u062F\u0627\u0631\u062F."
+    });
+  }
+  const cycle = ["monthly", "quarterly", "yearly", "trial"].includes(billing_cycle) ? billing_cycle : "monthly";
+  const txType = transaction_type === "renewal" || transaction_type === "upgrade" ? transaction_type : "new_tenant";
+  let targetTenant = null;
+  if (txType !== "new_tenant") {
+    const reqUser = getRequestUser(req);
+    const requestedTid = String(tenant_id || (reqUser.isAuthenticated ? reqUser.tenantId : "") || "").trim();
+    if (reqUser.isAuthenticated && requestedTid && requestedTid !== "all" && (reqUser.isSuperAdmin || reqUser.allowedTenantIds.some((aid) => matchesTenant(aid, requestedTid)))) {
+      targetTenant = findTenantRecord(requestedTid);
+    }
+  }
+  const pricing = await validateAndCalculatePricing({
+    plan,
+    billingCycle: cycle,
+    discountCodeStr: code,
+    transactionType: txType,
+    tenant: targetTenant
+  });
+  if (pricing.discountError) {
+    return res.status(400).json({
+      valid: false,
+      error: pricing.discountError,
+      subscription_amount: pricing.subscriptionAmount,
+      setup_fee_amount: pricing.setupFeeAmount,
+      raw_setup_fee: pricing.rawSetupFee,
+      setup_fee_waived_on_yearly: pricing.setupFeeWaivedOnYearly,
+      setup_fee_already_paid: pricing.setupFeeAlreadyPaid,
+      setup_fee_waived_on_trial: pricing.setupFeeWaivedOnTrial,
+      base_amount: pricing.baseAmount,
+      discount_amount: 0,
+      final_amount: pricing.baseAmount
+    });
+  }
+  return res.json({
+    valid: Boolean(pricing.discountRecord),
+    code: pricing.discountRecord?.code || "",
+    discount_type: pricing.discountRecord?.discount_type || null,
+    value: pricing.discountRecord?.value || 0,
+    applies_to: pricing.discountRecord?.applies_to || "all",
+    subscription_amount: pricing.subscriptionAmount,
+    setup_fee_amount: pricing.setupFeeAmount,
+    raw_setup_fee: pricing.rawSetupFee,
+    setup_fee_waived_on_yearly: pricing.setupFeeWaivedOnYearly,
+    setup_fee_already_paid: pricing.setupFeeAlreadyPaid,
+    setup_fee_waived_on_trial: pricing.setupFeeWaivedOnTrial,
+    base_amount: pricing.baseAmount,
+    discount_amount: pricing.discountAmount,
+    tax_amount: pricing.taxAmount,
+    final_amount: pricing.finalAmount
+  });
+});
+router16.post("/checkout", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  const body = req.body || {};
+  const txType = body.transaction_type === "renewal" || body.transaction_type === "upgrade" ? body.transaction_type : "new_tenant";
+  const cycle = ["monthly", "quarterly", "yearly", "trial"].includes(body.billing_cycle) ? body.billing_cycle : "monthly";
+  const plan = await findPlanByIdOrCode(String(body.plan_id || ""));
+  if (!plan || !plan.is_active) {
+    return res.status(404).json({ error: "\u067E\u0644\u0646 \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A \u06CC\u0627 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A." });
+  }
+  if (plan.is_custom_pricing) {
+    return res.status(400).json({
+      error: "CUSTOM_PRICING_PLAN",
+      message: "\u0627\u06CC\u0646 \u067E\u0644\u0646 \u0628\u0647 \u0635\u0648\u0631\u062A \u0633\u0641\u0627\u0631\u0634\u06CC \u0648 \u062A\u0648\u0627\u0641\u0642\u06CC \u0627\u0631\u0627\u0626\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F. \u0644\u0637\u0641\u0627\u064B \u0628\u0631\u0627\u06CC \u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u0628\u0627 \u0648\u0627\u062D\u062F \u0641\u0631\u0648\u0634 \u062A\u0645\u0627\u0633 \u0628\u06AF\u06CC\u0631\u06CC\u062F."
+    });
+  }
+  if (cycle === "trial" && (!plan.trial_days || Number(plan.trial_days) <= 0)) {
+    return res.status(400).json({ error: "\u062F\u0648\u0631\u0647 \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0631\u0627\u06CC\u06AF\u0627\u0646 \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u067E\u0644\u0646 \u0641\u0639\u0627\u0644 \u0646\u06CC\u0633\u062A." });
+  }
+  let buyerUserId = reqUser.isAuthenticated ? reqUser.userId || reqUser.personnelId : null;
+  let buyerName = String(body.buyer_name || reqUser.userName || "").trim();
+  let buyerEmail = String(body.buyer_email || reqUser.userEmail || "").trim().toLowerCase();
+  let buyerPhone = String(body.buyer_phone || "").trim();
+  let targetTenantId = null;
+  let existingTenantForPricing = null;
+  let checkoutPayload = {};
+  if (txType === "new_tenant") {
+    const companyName = String(body.company_name || "").trim();
+    const slug = normalizeSlug(body.slug || "");
+    const companyPhone = String(body.company_phone || buyerPhone || "").trim();
+    const companyAddress = String(body.company_address || "").trim();
+    if (!companyName || companyName.length < 2) {
+      return res.status(400).json({ error: "\u0646\u0627\u0645 \u0633\u0627\u0632\u0645\u0627\u0646 \u06CC\u0627 \u0634\u0631\u06A9\u062A \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A (\u062D\u062F\u0627\u0642\u0644 \u06F2 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631)." });
+    }
+    if (!slug || slug.length < 3 || slug.length > 40) {
+      return res.status(400).json({ error: "\u0634\u0646\u0627\u0633\u0647 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC \u0633\u0627\u0632\u0645\u0627\u0646 \u0628\u0627\u06CC\u062F \u0628\u06CC\u0646 \u06F3 \u062A\u0627 \u06F4\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F." });
+    }
+    if (["all", "default", "admin", "api", "billing", "system", "root"].includes(slug)) {
+      return res.status(400).json({ error: "\u0627\u06CC\u0646 \u0634\u0646\u0627\u0633\u0647 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC \u0631\u0632\u0631\u0648 \u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    let slugTaken = tenantsData.some((t) => t.slug && t.slug.toLowerCase() === slug);
+    if (!slugTaken && directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      const sRes = await directusFetch(
+        `/items/tenants?filter[slug][_ieq]=${encodeURIComponent(slug)}&fields=id&limit=1`
+      ).catch(() => null);
+      if (sRes?.data && Array.isArray(sRes.data) && sRes.data.length > 0) {
+        slugTaken = true;
+      }
+    }
+    if (slugTaken) {
+      return res.status(409).json({ error: "\u0627\u06CC\u0646 \u0634\u0646\u0627\u0633\u0647 \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC \u0642\u0628\u0644\u0627\u064B \u062B\u0628\u062A \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0634\u0646\u0627\u0633\u0647 \u062F\u06CC\u06AF\u0631\u06CC \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F." });
+    }
+    if (!buyerName) {
+      return res.status(400).json({ error: "\u0646\u0627\u0645 \u0648 \u0646\u0627\u0645 \u062E\u0627\u0646\u0648\u0627\u062F\u06AF\u06CC \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+    }
+    if (!buyerEmail || !buyerEmail.includes("@")) {
+      return res.status(400).json({ error: "\u0627\u06CC\u0645\u06CC\u0644 \u0645\u0639\u062A\u0628\u0631 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+    }
+    if (!buyerPhone || buyerPhone.replace(/\D/g, "").length < 10) {
+      return res.status(400).json({ error: "\u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644 \u0645\u0639\u062A\u0628\u0631 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+    }
+    if (!reqUser.isAuthenticated) {
+      const password = String(body.buyer_password || "");
+      if (password.length < 6) {
+        return res.status(400).json({ error: "\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u062D\u0633\u0627\u0628 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0628\u0627\u06CC\u062F \u062D\u062F\u0627\u0642\u0644 \u06F6 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F." });
+      }
+      if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+        const existingU = await directusFetch(
+          `/users?filter[email][_ieq]=${encodeURIComponent(buyerEmail)}&fields=id&limit=1`
+        ).catch(() => null);
+        if (existingU?.data && Array.isArray(existingU.data) && existingU.data.length > 0) {
+          return res.status(409).json({
+            error: "EMAIL_EXISTS",
+            message: "\u0627\u06CC\u0646 \u0627\u06CC\u0645\u06CC\u0644 \u0642\u0628\u0644\u0627\u064B \u062F\u0631 \u0633\u0627\u0645\u0627\u0646\u0647 \u062B\u0628\u062A \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u062E\u0648\u062F \u0634\u0648\u06CC\u062F \u0648 \u0633\u067E\u0633 \u0633\u0627\u0632\u0645\u0627\u0646 \u062C\u062F\u06CC\u062F \u062E\u0631\u06CC\u062F\u0627\u0631\u06CC \u06A9\u0646\u06CC\u062F."
+          });
+        }
+        const parts = buyerName.split(" ");
+        const firstName = parts[0] || "\u0645\u062F\u06CC\u0631";
+        const lastName = parts.slice(1).join(" ") || companyName;
+        try {
+          const createdU = await directusFetch("/users", {
+            method: "POST",
+            body: JSON.stringify({
+              email: buyerEmail,
+              password,
+              first_name: firstName,
+              last_name: lastName,
+              role: DIRECTUS_STAFF_ROLE_ID,
+              // Never Directus Super Admin role!
+              status: "active"
+            })
+          });
+          if (createdU?.data?.id) {
+            buyerUserId = String(createdU.data.id);
+          }
+        } catch (uErr) {
+          return res.status(400).json({
+            error: "USER_CREATE_FAILED",
+            message: `\u062E\u0637\u0627 \u062F\u0631 \u0627\u06CC\u062C\u0627\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC: ${uErr.message || "\u0645\u0634\u06A9\u0644 \u062F\u0631 \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u0633\u0631\u0648\u0631"}`
+          });
+        }
+      } else {
+        const localExists = personnelData.some(
+          (p) => p.email && p.email.toLowerCase() === buyerEmail
+        );
+        if (localExists) {
+          return res.status(409).json({
+            error: "EMAIL_EXISTS",
+            message: "\u0627\u06CC\u0646 \u0627\u06CC\u0645\u06CC\u0644 \u0642\u0628\u0644\u0627\u064B \u062F\u0631 \u0633\u0627\u0645\u0627\u0646\u0647 \u062B\u0628\u062A \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u062E\u0648\u062F \u0634\u0648\u06CC\u062F."
+          });
+        }
+        buyerUserId = `u-${crypto16.randomUUID()}`;
+      }
+    }
+    checkoutPayload = {
+      company_name: companyName,
+      slug,
+      company_phone: companyPhone,
+      company_address: companyAddress,
+      buyer_name: buyerName,
+      buyer_email: buyerEmail,
+      buyer_phone: buyerPhone,
+      buyer_username: String(body.buyer_username || buyerEmail.split("@")[0]).trim()
+    };
+  } else {
+    if (!reqUser.isAuthenticated || !reqUser.isAdmin) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "\u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0628\u0647 \u062A\u0645\u062F\u06CC\u062F \u06CC\u0627 \u0627\u0631\u062A\u0642\u0627\u06CC \u0627\u0634\u062A\u0631\u0627\u06A9 \u0627\u0633\u062A."
+      });
+    }
+    const requestedTid = String(body.tenant_id || reqUser.tenantId || "").trim();
+    if (!requestedTid || requestedTid === "all") {
+      return res.status(400).json({ error: "\u0644\u0637\u0641\u0627\u064B \u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u062C\u0647\u062A \u062A\u0645\u062F\u06CC\u062F \u06CC\u0627 \u0627\u0631\u062A\u0642\u0627 \u0631\u0627 \u0645\u0634\u062E\u0635 \u06A9\u0646\u06CC\u062F." });
+    }
+    if (!reqUser.isSuperAdmin && !reqUser.allowedTenantIds.some((aid) => matchesTenant(aid, requestedTid))) {
+      return res.status(403).json({
+        error: "FORBIDDEN_TENANT",
+        message: "\u0634\u0645\u0627 \u0645\u062C\u0627\u0632 \u0628\u0647 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u062F\u06CC\u06AF\u0631 \u0646\u06CC\u0633\u062A\u06CC\u062F."
+      });
+    }
+    const existingTenant = findTenantRecord(requestedTid);
+    if (!existingTenant) {
+      return res.status(404).json({ error: "\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+    }
+    if (cycle === "trial" && existingTenant.trial_used) {
+      return res.status(400).json({ error: "\u062F\u0648\u0631\u0647 \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0631\u0627\u06CC\u06AF\u0627\u0646 \u0642\u0628\u0644\u0627\u064B \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u0633\u0627\u0632\u0645\u0627\u0646 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0634\u062F\u0647 \u0627\u0633\u062A." });
+    }
+    targetTenantId = existingTenant.id;
+    existingTenantForPricing = existingTenant;
+    const pSelf = personnelData.find((p) => String(p.id) === String(reqUser.personnelId));
+    buyerName = buyerName || pSelf?.name || existingTenant.name;
+    buyerEmail = buyerEmail || pSelf?.email || "";
+    buyerPhone = buyerPhone || pSelf?.phone || existingTenant.phone || "";
+    checkoutPayload = {
+      company_name: existingTenant.name,
+      slug: existingTenant.slug || "",
+      previous_plan_id: existingTenant.plan_id || null
+    };
+  }
+  const pricing = await validateAndCalculatePricing({
+    plan,
+    billingCycle: cycle,
+    discountCodeStr: body.discount_code,
+    transactionType: txType,
+    tenant: existingTenantForPricing
+  });
+  if (body.discount_code && pricing.discountError) {
+    return res.status(400).json({ error: pricing.discountError });
+  }
+  const orderCode = `ORD-${Date.now().toString(36).toUpperCase()}-${crypto16.randomBytes(2).toString("hex").toUpperCase()}`;
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const txCreateBody = {
+    order_code: orderCode,
+    transaction_type: txType,
+    tenant_id: targetTenantId ? resolveDirectusTenantId(targetTenantId) ?? targetTenantId : null,
+    plan_id: plan.id,
+    billing_cycle: cycle,
+    buyer_user_id: buyerUserId,
+    buyer_name: buyerName,
+    buyer_email: buyerEmail,
+    buyer_phone: buyerPhone,
+    gateway: "zarinpal",
+    subscription_amount: pricing.subscriptionAmount,
+    setup_fee_amount: pricing.setupFeeAmount,
+    base_amount: pricing.baseAmount,
+    discount_code_id: pricing.discountRecord?.id || null,
+    discount_amount: pricing.discountAmount,
+    tax_amount: pricing.taxAmount,
+    final_amount: pricing.finalAmount,
+    status: pricing.finalAmount === 0 ? "paid" : "pending",
+    provisioning_status: "not_started",
+    checkout_payload: checkoutPayload,
+    paid_at: pricing.finalAmount === 0 ? nowIso : null,
+    verified_at: pricing.finalAmount === 0 ? nowIso : null,
+    ref_id: pricing.finalAmount === 0 ? `FREE-${orderCode}` : null
+  };
+  let txId = crypto16.randomUUID();
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const createdTx = await directusFetch("/items/payment_transactions", {
+        method: "POST",
+        body: JSON.stringify(txCreateBody)
+      });
+      if (createdTx?.data?.id) {
+        txId = String(createdTx.data.id);
+      }
+    } catch (err) {
+      console.warn("Directus payment_transactions create warning:", err.message);
+    }
+  }
+  const txRecord = {
+    id: txId,
+    order_code: orderCode,
+    transaction_type: txType,
+    tenant_id: targetTenantId,
+    subscription_id: null,
+    plan_id: plan.id,
+    billing_cycle: cycle,
+    buyer_user_id: buyerUserId,
+    buyer_name: buyerName,
+    buyer_email: buyerEmail,
+    buyer_phone: buyerPhone,
+    gateway: "zarinpal",
+    authority: null,
+    ref_id: txCreateBody.ref_id,
+    card_pan: null,
+    subscription_amount: pricing.subscriptionAmount,
+    setup_fee_amount: pricing.setupFeeAmount,
+    base_amount: pricing.baseAmount,
+    discount_code_id: pricing.discountRecord?.id || null,
+    discount_amount: pricing.discountAmount,
+    tax_amount: pricing.taxAmount,
+    final_amount: pricing.finalAmount,
+    status: txCreateBody.status,
+    provisioning_status: "not_started",
+    provisioning_error: null,
+    checkout_payload: checkoutPayload,
+    gateway_response: null,
+    paid_at: txCreateBody.paid_at,
+    verified_at: txCreateBody.verified_at,
+    date_created: nowIso
+  };
+  paymentTransactionsData.unshift(txRecord);
+  if (pricing.finalAmount === 0) {
+    try {
+      const result = await provisionPaidTransaction(txId);
+      return res.status(201).json({
+        success: true,
+        instant: true,
+        order_code: orderCode,
+        status: "paid",
+        provisioning_status: "completed",
+        tenant: result.tenant,
+        subscription: result.subscription,
+        message: txType === "new_tenant" ? "\u0633\u0627\u0632\u0645\u0627\u0646 \u062C\u062F\u06CC\u062F \u0648 \u0627\u0634\u062A\u0631\u0627\u06A9 \u0634\u0645\u0627 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0641\u0639\u0627\u0644 \u0634\u062F!" : "\u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646 \u0634\u0645\u0627 \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0634\u062F!"
+      });
+    } catch (provErr) {
+      return res.status(500).json({
+        error: "PROVISION_FAILED",
+        order_code: orderCode,
+        message: provErr?.message || "\u062E\u0637\u0627 \u062F\u0631 \u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0634\u062A\u0631\u0627\u06A9."
+      });
+    }
+  }
+  const baseUrl = buildAppBaseUrl(req);
+  const callbackUrl = `${baseUrl}/api/billing/callback?order=${encodeURIComponent(orderCode)}`;
+  const description = txType === "new_tenant" ? `\u062E\u0631\u06CC\u062F \u0627\u0634\u062A\u0631\u0627\u06A9 ${plan.name} \u0622\u0644\u0641\u0627\u062F\u0633\u06A9 - ${checkoutPayload.company_name}` : `\u062A\u0645\u062F\u06CC\u062F/\u0627\u0631\u062A\u0642\u0627 \u0627\u0634\u062A\u0631\u0627\u06A9 ${plan.name} \u0622\u0644\u0641\u0627\u062F\u0633\u06A9 - ${checkoutPayload.company_name}`;
+  try {
+    const zp = await requestZarinpalPayment({
+      amountToman: pricing.finalAmount,
+      description,
+      callbackUrl,
+      mobile: buyerPhone,
+      email: buyerEmail,
+      orderId: orderCode
+    });
+    txRecord.authority = zp.authority;
+    txRecord.gateway_response = zp.raw;
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      await directusFetch(`/items/payment_transactions/${encodeURIComponent(txId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          authority: zp.authority,
+          gateway_response: zp.raw
+        })
+      }).catch(() => {
+      });
+    }
+    return res.status(201).json({
+      success: true,
+      instant: false,
+      order_code: orderCode,
+      authority: zp.authority,
+      payment_url: zp.paymentUrl,
+      subscription_amount: pricing.subscriptionAmount,
+      setup_fee_amount: pricing.setupFeeAmount,
+      base_amount: pricing.baseAmount,
+      discount_amount: pricing.discountAmount,
+      final_amount: pricing.finalAmount
+    });
+  } catch (zpErr) {
+    txRecord.status = "failed";
+    txRecord.provisioning_error = zpErr?.message || "\u062E\u0637\u0627\u06CC \u0627\u062A\u0635\u0627\u0644 \u0628\u0647 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644";
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      await directusFetch(`/items/payment_transactions/${encodeURIComponent(txId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "failed",
+          provisioning_error: txRecord.provisioning_error
+        })
+      }).catch(() => {
+      });
+    }
+    return res.status(502).json({
+      error: "GATEWAY_ERROR",
+      order_code: orderCode,
+      message: zpErr?.message || "\u062E\u0637\u0627 \u062F\u0631 \u0627\u062A\u0635\u0627\u0644 \u0628\u0647 \u062F\u0631\u06AF\u0627\u0647 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644. \u0644\u0637\u0641\u0627\u064B \u0645\u062C\u062F\u062F\u0627\u064B \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F."
+    });
+  }
+});
+router16.get("/callback", async (req, res) => {
+  const authority = String(req.query.Authority || req.query.authority || "").trim();
+  const statusParam = String(req.query.Status || req.query.status || "").trim().toUpperCase();
+  const orderParam = String(req.query.order || "").trim();
+  let tx = null;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      if (authority) {
+        const byAuth = await directusFetch(
+          `/items/payment_transactions?filter[authority][_eq]=${encodeURIComponent(authority)}&limit=1`
+        ).catch(() => null);
+        if (byAuth?.data?.[0]) tx = { ...byAuth.data[0], id: String(byAuth.data[0].id) };
+      }
+      if (!tx && orderParam) {
+        const byOrder = await directusFetch(
+          `/items/payment_transactions?filter[order_code][_eq]=${encodeURIComponent(orderParam)}&limit=1`
+        ).catch(() => null);
+        if (byOrder?.data?.[0]) tx = { ...byOrder.data[0], id: String(byOrder.data[0].id) };
+      }
+    } catch {
+    }
+  }
+  if (!tx) {
+    tx = paymentTransactionsData.find(
+      (t) => authority && t.authority === authority || orderParam && t.order_code === orderParam
+    ) || null;
+  }
+  if (!tx) {
+    return res.redirect("/?billing_result=1&status=not_found");
+  }
+  const orderCodeEnc = encodeURIComponent(tx.order_code);
+  if (tx.status === "paid" && tx.provisioning_status === "completed") {
+    return res.redirect(`/?billing_result=1&order=${orderCodeEnc}&status=success`);
+  }
+  const updateTx = async (patch) => {
+    const idx = paymentTransactionsData.findIndex((t) => String(t.id) === String(tx.id));
+    if (idx !== -1) {
+      paymentTransactionsData[idx] = { ...paymentTransactionsData[idx], ...patch };
+    }
+    Object.assign(tx, patch);
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      await directusFetch(`/items/payment_transactions/${encodeURIComponent(tx.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch)
+      }).catch(() => {
+      });
+    }
+  };
+  if (statusParam !== "OK" || !authority) {
+    await updateTx({ status: "cancelled" });
+    return res.redirect(`/?billing_result=1&order=${orderCodeEnc}&status=cancelled`);
+  }
+  try {
+    const verifyRes = await verifyZarinpalPayment({
+      authority,
+      amountToman: Number(tx.final_amount || 0)
+    });
+    if (!verifyRes.verified) {
+      await updateTx({
+        status: "failed",
+        gateway_response: verifyRes.raw
+      });
+      return res.redirect(`/?billing_result=1&order=${orderCodeEnc}&status=failed`);
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    await updateTx({
+      status: "paid",
+      ref_id: verifyRes.refId,
+      card_pan: verifyRes.cardPan,
+      paid_at: nowIso,
+      verified_at: nowIso,
+      gateway_response: verifyRes.raw
+    });
+    try {
+      await provisionPaidTransaction(tx.id);
+      return res.redirect(`/?billing_result=1&order=${orderCodeEnc}&status=success`);
+    } catch (provErr) {
+      console.error("[Billing] Paid transaction provisioning error:", provErr?.message || provErr);
+      return res.redirect(`/?billing_result=1&order=${orderCodeEnc}&status=provision_pending`);
+    }
+  } catch (err) {
+    console.error("[Billing] Zarinpal verify error:", err?.message || err);
+    await updateTx({
+      status: "failed",
+      provisioning_error: err?.message || "\u062E\u0637\u0627 \u062F\u0631 \u062A\u0627\u06CC\u06CC\u062F \u067E\u0631\u062F\u0627\u062E\u062A \u0628\u0627 \u0632\u0631\u06CC\u0646\u200C\u067E\u0627\u0644"
+    });
+    return res.redirect(`/?billing_result=1&order=${orderCodeEnc}&status=failed`);
+  }
+});
+router16.get("/order-status", async (req, res) => {
+  const orderCode = String(req.query.order || "").trim();
+  if (!orderCode) {
+    return res.status(400).json({ error: "\u06A9\u062F \u0633\u0641\u0627\u0631\u0634 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  let tx = null;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    const dRes = await directusFetch(
+      `/items/payment_transactions?filter[order_code][_eq]=${encodeURIComponent(orderCode)}&limit=1`
+    ).catch(() => null);
+    if (dRes?.data?.[0]) tx = { ...dRes.data[0], id: String(dRes.data[0].id) };
+  }
+  if (!tx) {
+    tx = paymentTransactionsData.find((t) => t.order_code === orderCode) || null;
+  }
+  if (!tx) {
+    return res.status(404).json({ error: "\u0633\u0641\u0627\u0631\u0634\u06CC \u0628\u0627 \u0627\u06CC\u0646 \u06A9\u062F \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+  }
+  const tenant = tx.tenant_id ? findTenantRecord(String(tx.tenant_id)) : null;
+  const plan = tx.plan_id ? await findPlanByIdOrCode(String(tx.plan_id)) : null;
+  const payload = tx.checkout_payload || {};
+  return res.json({
+    order_code: tx.order_code,
+    transaction_type: tx.transaction_type,
+    status: tx.status,
+    provisioning_status: tx.provisioning_status,
+    ref_id: tx.ref_id || null,
+    subscription_amount: Number(tx.subscription_amount ?? tx.base_amount ?? 0),
+    setup_fee_amount: Number(tx.setup_fee_amount || 0),
+    discount_amount: Number(tx.discount_amount || 0),
+    final_amount: Number(tx.final_amount || 0),
+    plan_name: plan?.name || "",
+    billing_cycle: tx.billing_cycle,
+    tenant_name: tenant?.name || payload.company_name || "",
+    tenant_slug: tenant?.slug || payload.slug || "",
+    expires_at: tenant?.subscription_expires_at || null,
+    paid_at: tx.paid_at || null
+  });
+});
+router16.get("/my-subscription", async (req, res) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({ error: "UNAUTHORIZED", message: "\u0644\u0637\u0641\u0627\u064B \u0648\u0627\u0631\u062F \u062D\u0633\u0627\u0628 \u06A9\u0627\u0631\u0628\u0631\u06CC \u062E\u0648\u062F \u0634\u0648\u06CC\u062F." });
+  }
+  const requestedTid = typeof req.query.tenant_id === "string" && req.query.tenant_id.trim() || reqUser.tenantId;
+  let targetTid = requestedTid;
+  if (!reqUser.isSuperAdmin) {
+    const matched = reqUser.allowedTenantIds.find((aid) => matchesTenant(aid, requestedTid));
+    targetTid = matched || reqUser.tenantId;
+  } else if (targetTid === "all") {
+    targetTid = tenantsData[0]?.id || "1";
+  }
+  const tenant = findTenantRecord(targetTid);
+  if (!tenant) {
+    return res.status(404).json({ error: "\u0633\u0627\u0632\u0645\u0627\u0646 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
+  }
+  const effective = computeEffectiveSubscriptionStatus(tenant);
+  const plan = tenant.plan_id ? await findPlanByIdOrCode(String(tenant.plan_id)) : null;
+  const [personnelQuota, customerQuota] = await Promise.all([
+    checkPersonnelQuota(tenant.id),
+    checkCustomerQuota(tenant.id)
+  ]);
+  let subs = subscriptionsData.filter((s) => matchesTenant(s.tenant_id, tenant.id));
+  let txs = paymentTransactionsData.filter((t) => t.tenant_id && matchesTenant(t.tenant_id, tenant.id));
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    const resolvedNum = resolveDirectusTenantId(tenant.id) ?? tenant.id;
+    const [subsRes, txsRes] = await Promise.all([
+      directusFetch(
+        `/items/subscriptions?filter[tenant_id][_eq]=${encodeURIComponent(String(resolvedNum))}&sort=-date_created&limit=50`
+      ).catch(() => null),
+      directusFetch(
+        `/items/payment_transactions?filter[tenant_id][_eq]=${encodeURIComponent(String(resolvedNum))}&sort=-date_created&limit=50`
+      ).catch(() => null)
+    ]);
+    if (subsRes?.data && Array.isArray(subsRes.data)) subs = subsRes.data;
+    if (txsRes?.data && Array.isArray(txsRes.data)) txs = txsRes.data;
+  }
+  res.json({
+    tenant,
+    plan,
+    effective_status: effective.status,
+    days_remaining: effective.daysRemaining,
+    grace_days_remaining: effective.graceDaysRemaining,
+    is_write_allowed: effective.isWriteAllowed,
+    is_suspended: effective.isSuspended,
+    reason: effective.reason || null,
+    usage: {
+      personnel_current: personnelQuota.current,
+      personnel_max: personnelQuota.max,
+      customers_current: customerQuota.current,
+      customers_max: customerQuota.max
+    },
+    enabled_modules: tenant.enabled_modules || plan?.enabled_modules || [],
+    subscriptions: subs,
+    transactions: txs
+  });
+});
+function requireSuperAdmin(req, res) {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isSuperAdmin) {
+    res.status(403).json({
+      error: "FORBIDDEN",
+      message: "\u0627\u06CC\u0646 \u0628\u062E\u0634 \u0645\u0646\u062D\u0635\u0631\u0627\u064B \u062F\u0631 \u0627\u062E\u062A\u06CC\u0627\u0631 \u0633\u0648\u067E\u0631 \u0627\u062F\u0645\u06CC\u0646 \u0633\u0627\u0645\u0627\u0646\u0647 \u0627\u0633\u062A."
+    });
+    return false;
+  }
+  return true;
+}
+router16.get("/admin/plans", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await syncDirectusSubscriptionPlans();
+  }
+  res.json(
+    [...subscriptionPlansData].sort(
+      (a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0)
+    )
+  );
+});
+router16.post("/admin/plans", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const b = req.body || {};
+  if (!b.name || !b.code) {
+    return res.status(400).json({ error: "\u0646\u0627\u0645 \u0648 \u06A9\u062F \u0627\u0646\u06AF\u0644\u06CC\u0633\u06CC \u067E\u0644\u0646 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  const payload = {
+    code: normalizeSlug(b.code),
+    name: String(b.name).trim(),
+    description: String(b.description || "").trim(),
+    price_monthly: Number(b.price_monthly || 0),
+    price_quarterly: Number(b.price_quarterly ?? Number(b.price_monthly || 0) * 3),
+    price_yearly: Number(b.price_yearly ?? Number(b.price_monthly || 0) * 10),
+    setup_fee: Math.max(0, Number(b.setup_fee || 0)),
+    waive_setup_fee_on_yearly: Boolean(b.waive_setup_fee_on_yearly),
+    setup_fee_description: b.setup_fee_description ? String(b.setup_fee_description).trim() : null,
+    is_custom_pricing: Boolean(b.is_custom_pricing),
+    custom_price_label: b.custom_price_label ? String(b.custom_price_label).trim() : null,
+    cta_label: b.cta_label ? String(b.cta_label).trim() : null,
+    cta_link: sanitizeCtaLink(b.cta_link),
+    trial_days: Number(b.trial_days || 0),
+    max_personnel: b.max_personnel !== "" && b.max_personnel !== null && b.max_personnel !== void 0 ? Number(b.max_personnel) : null,
+    max_customers: b.max_customers !== "" && b.max_customers !== null && b.max_customers !== void 0 ? Number(b.max_customers) : null,
+    max_storage_mb: b.max_storage_mb !== "" && b.max_storage_mb !== null && b.max_storage_mb !== void 0 ? Number(b.max_storage_mb) : null,
+    enabled_modules: Array.isArray(b.enabled_modules) ? b.enabled_modules : [],
+    features_list: Array.isArray(b.features_list) ? b.features_list : [],
+    is_public: b.is_public !== false,
+    is_active: b.is_active !== false,
+    sort_order: Number(b.sort_order || 1)
+  };
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const created = await directusFetch("/items/subscription_plans", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      if (created?.data) {
+        const plan = { ...payload, ...created.data, id: String(created.data.id) };
+        subscriptionPlansData.push(plan);
+        return res.status(201).json(plan);
+      }
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  const localPlan = { id: `plan-${Date.now()}`, ...payload };
+  subscriptionPlansData.push(localPlan);
+  res.status(201).json(localPlan);
+});
+router16.patch("/admin/plans/:id", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const { id } = req.params;
+  const b = req.body || {};
+  const patch = {};
+  if (b.code !== void 0) patch.code = normalizeSlug(b.code);
+  if (b.name !== void 0) patch.name = String(b.name).trim();
+  if (b.description !== void 0) patch.description = String(b.description || "").trim();
+  if (b.price_monthly !== void 0) patch.price_monthly = Number(b.price_monthly || 0);
+  if (b.price_quarterly !== void 0) patch.price_quarterly = Number(b.price_quarterly || 0);
+  if (b.price_yearly !== void 0) patch.price_yearly = Number(b.price_yearly || 0);
+  if (b.setup_fee !== void 0) patch.setup_fee = Math.max(0, Number(b.setup_fee || 0));
+  if (b.waive_setup_fee_on_yearly !== void 0) patch.waive_setup_fee_on_yearly = Boolean(b.waive_setup_fee_on_yearly);
+  if (b.setup_fee_description !== void 0) {
+    patch.setup_fee_description = b.setup_fee_description ? String(b.setup_fee_description).trim() : null;
+  }
+  if (b.is_custom_pricing !== void 0) patch.is_custom_pricing = Boolean(b.is_custom_pricing);
+  if (b.custom_price_label !== void 0) {
+    patch.custom_price_label = b.custom_price_label ? String(b.custom_price_label).trim() : null;
+  }
+  if (b.cta_label !== void 0) {
+    patch.cta_label = b.cta_label ? String(b.cta_label).trim() : null;
+  }
+  if (b.cta_link !== void 0) {
+    patch.cta_link = sanitizeCtaLink(b.cta_link);
+  }
+  if (b.trial_days !== void 0) patch.trial_days = Number(b.trial_days || 0);
+  if (b.max_personnel !== void 0) patch.max_personnel = b.max_personnel === "" || b.max_personnel === null ? null : Number(b.max_personnel);
+  if (b.max_customers !== void 0) patch.max_customers = b.max_customers === "" || b.max_customers === null ? null : Number(b.max_customers);
+  if (b.max_storage_mb !== void 0) patch.max_storage_mb = b.max_storage_mb === "" || b.max_storage_mb === null ? null : Number(b.max_storage_mb);
+  if (b.enabled_modules !== void 0) patch.enabled_modules = Array.isArray(b.enabled_modules) ? b.enabled_modules : [];
+  if (b.features_list !== void 0) patch.features_list = Array.isArray(b.features_list) ? b.features_list : [];
+  if (b.is_public !== void 0) patch.is_public = Boolean(b.is_public);
+  if (b.is_active !== void 0) patch.is_active = Boolean(b.is_active);
+  if (b.sort_order !== void 0) patch.sort_order = Number(b.sort_order || 0);
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      await directusFetch(`/items/subscription_plans/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch)
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  const idx = subscriptionPlansData.findIndex((p) => String(p.id) === String(id));
+  if (idx !== -1) {
+    subscriptionPlansData[idx] = { ...subscriptionPlansData[idx], ...patch };
+    return res.json(subscriptionPlansData[idx]);
+  }
+  res.json({ id, ...patch });
+});
+router16.delete("/admin/plans/:id", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const { id } = req.params;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await directusFetch(`/items/subscription_plans/${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    }).catch(() => {
+    });
+  }
+  const idx = subscriptionPlansData.findIndex((p) => String(p.id) === String(id));
+  if (idx !== -1) subscriptionPlansData.splice(idx, 1);
+  res.json({ success: true });
+});
+router16.get("/admin/discounts", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await syncDirectusDiscountCodes();
+  }
+  res.json(discountCodesData);
+});
+router16.post("/admin/discounts", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const b = req.body || {};
+  const cleanCode = String(b.code || "").trim().toUpperCase();
+  if (!cleanCode) {
+    return res.status(400).json({ error: "\u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0627\u0644\u0632\u0627\u0645\u06CC \u0627\u0633\u062A." });
+  }
+  const rawAppliesTo = String(b.applies_to || "all").trim();
+  const normalizedAppliesTo = rawAppliesTo === "subscription_only" || rawAppliesTo === "setup_fee_only" ? rawAppliesTo : "all";
+  const payload = {
+    code: cleanCode,
+    discount_type: b.discount_type === "fixed" ? "fixed" : "percent",
+    value: Number(b.value || 0),
+    applies_to: normalizedAppliesTo,
+    max_discount_amount: b.max_discount_amount ? Number(b.max_discount_amount) : null,
+    usage_limit: b.usage_limit ? Number(b.usage_limit) : null,
+    used_count: 0,
+    valid_from: b.valid_from || null,
+    valid_until: b.valid_until || null,
+    applicable_plan_ids: Array.isArray(b.applicable_plan_ids) ? b.applicable_plan_ids : [],
+    is_active: b.is_active !== false
+  };
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const created = await directusFetch("/items/discount_codes", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      if (created?.data) {
+        const dc = { ...payload, ...created.data, id: String(created.data.id) };
+        discountCodesData.unshift(dc);
+        return res.status(201).json(dc);
+      }
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  const localDc = { id: `dc-${Date.now()}`, ...payload };
+  discountCodesData.unshift(localDc);
+  res.status(201).json(localDc);
+});
+router16.patch("/admin/discounts/:id", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const { id } = req.params;
+  const b = req.body || {};
+  const patch = {};
+  if (b.code !== void 0) patch.code = String(b.code).trim().toUpperCase();
+  if (b.discount_type !== void 0) patch.discount_type = b.discount_type === "fixed" ? "fixed" : "percent";
+  if (b.value !== void 0) patch.value = Number(b.value || 0);
+  if (b.applies_to !== void 0) {
+    const raw = String(b.applies_to || "all").trim();
+    patch.applies_to = raw === "subscription_only" || raw === "setup_fee_only" ? raw : "all";
+  }
+  if (b.max_discount_amount !== void 0) patch.max_discount_amount = b.max_discount_amount ? Number(b.max_discount_amount) : null;
+  if (b.usage_limit !== void 0) patch.usage_limit = b.usage_limit ? Number(b.usage_limit) : null;
+  if (b.valid_from !== void 0) patch.valid_from = b.valid_from || null;
+  if (b.valid_until !== void 0) patch.valid_until = b.valid_until || null;
+  if (b.applicable_plan_ids !== void 0) patch.applicable_plan_ids = Array.isArray(b.applicable_plan_ids) ? b.applicable_plan_ids : [];
+  if (b.is_active !== void 0) patch.is_active = Boolean(b.is_active);
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      await directusFetch(`/items/discount_codes/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch)
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  const idx = discountCodesData.findIndex((d) => String(d.id) === String(id));
+  if (idx !== -1) {
+    discountCodesData[idx] = { ...discountCodesData[idx], ...patch };
+    return res.json(discountCodesData[idx]);
+  }
+  res.json({ id, ...patch });
+});
+router16.delete("/admin/discounts/:id", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const { id } = req.params;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    await directusFetch(`/items/discount_codes/${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    }).catch(() => {
+    });
+  }
+  const idx = discountCodesData.findIndex((d) => String(d.id) === String(id));
+  if (idx !== -1) discountCodesData.splice(idx, 1);
+  res.json({ success: true });
+});
+router16.get("/admin/transactions", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+    try {
+      const resp = await directusFetch(
+        "/items/payment_transactions?sort=-date_created&limit=200"
+      ).catch(() => null);
+      if (resp?.data && Array.isArray(resp.data)) {
+        return res.json(resp.data.map((t) => ({ ...t, id: String(t.id) })));
+      }
+    } catch {
+    }
+  }
+  res.json(paymentTransactionsData);
+});
+router16.post("/admin/transactions/:id/retry-provision", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const { id } = req.params;
+  try {
+    const result = await provisionPaidTransaction(id);
+    return res.json({
+      success: true,
+      alreadyProvisioned: Boolean(result.alreadyProvisioned),
+      transaction: result.transaction,
+      tenant: result.tenant,
+      subscription: result.subscription
+    });
+  } catch (err) {
+    return res.status(400).json({
+      error: "PROVISION_RETRY_FAILED",
+      message: err?.message || "\u062E\u0637\u0627 \u062F\u0631 \u062A\u0644\u0627\u0634 \u0645\u062C\u062F\u062F \u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u0633\u0641\u0627\u0631\u0634."
+    });
+  }
+});
+router16.post("/admin/tenants/:tenantId/assign-subscription", async (req, res) => {
+  if (!requireSuperAdmin(req, res)) return;
+  const { tenantId } = req.params;
+  const b = req.body || {};
+  const reqUser = getRequestUser(req);
+  try {
+    const result = await assignManualSubscriptionBySuperAdmin({
+      tenantId,
+      planId: b.plan_id ?? null,
+      billingCycle: b.billing_cycle,
+      durationDays: b.duration_days ? Number(b.duration_days) : void 0,
+      statusOverride: b.status_override,
+      maxPersonnel: b.max_personnel !== void 0 ? b.max_personnel === "" || b.max_personnel === null ? null : Number(b.max_personnel) : void 0,
+      maxCustomers: b.max_customers !== void 0 ? b.max_customers === "" || b.max_customers === null ? null : Number(b.max_customers) : void 0,
+      enabledModules: b.enabled_modules !== void 0 ? b.enabled_modules : void 0,
+      suspendedReason: b.suspended_reason ?? null,
+      setupFeePaid: b.setup_fee_paid !== void 0 ? Boolean(b.setup_fee_paid) : void 0,
+      adminId: reqUser.userId || reqUser.personnelId
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return res.status(400).json({ error: err?.message || "\u062E\u0637\u0627 \u062F\u0631 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0627\u0634\u062A\u0631\u0627\u06A9 \u0633\u0627\u0632\u0645\u0627\u0646." });
+  }
+});
+var billing_routes_default = router16;
+
 // server/index.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname = path3.dirname(__filename);
@@ -11822,6 +17239,7 @@ app.use(express.json({ limit: "100mb" }));
 app.use(express.urlencoded({ extended: true, limit: "100mb" }));
 app.use(rateLimiter);
 app.use(checkInactivePersonnel);
+app.use(subscriptionGuard);
 var publicAvatarsDir = path3.resolve(process.cwd(), "public/assets/avatars");
 var publicUploadsDir = path3.resolve(process.cwd(), "public/uploads");
 if (fs3.existsSync(publicAvatarsDir)) {
@@ -11853,6 +17271,7 @@ app.use(payroll_routes_default);
 app.use("/api/payroll", payroll_routes_default);
 app.use("/payroll", payroll_routes_default);
 app.use(payrollAdjustments_routes_default);
+app.use("/api/billing", billing_routes_default);
 app.use("/api/search", search_routes_default);
 app.use("/search", search_routes_default);
 async function startServer() {
@@ -11936,7 +17355,7 @@ async function startServer() {
     probeDirectusConnection(2e3).then((isDirectusOnline) => {
       if (isDirectusOnline) {
         console.log("Directus database reachable. Initializing data sync in background...");
-        ensureDirectusTenants().then(() => syncDirectusTenantSettings()).then(() => ensureDirectusPersonnel()).then(() => repairMismatchedCustomerTenants()).then(async () => {
+        ensureDirectusTenants().then(() => syncDirectusTenantSettings()).then(() => ensureDirectusPersonnel()).then(() => syncDirectusTenantMemberships()).then(() => syncDirectusSubscriptionPlans()).then(() => syncDirectusDiscountCodes()).then(() => repairMismatchedCustomerTenants()).then(async () => {
           try {
             const resp = await directusFetch("/items/project_settings").catch(() => null);
             if (resp?.data) {
@@ -11953,6 +17372,7 @@ async function startServer() {
       }
     }).catch((err) => console.warn("Directus probe error:", err?.message || err));
   }
+  startAdminReportAutoSubmitScheduler();
   const handleShutdown = (signal) => {
     console.log(`${signal} received. Closing HTTP server gracefully...`);
     server.close(() => {

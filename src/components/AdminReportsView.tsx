@@ -43,6 +43,41 @@ interface AdminReportsViewProps {
   ) => Promise<AdministrativeReport | void>;
 }
 
+const DRAFT_SUMMARY_PLACEHOLDER = 'پیش‌نویس در حال تکمیل...';
+const LOCAL_DRAFT_STORAGE_PREFIX = 'alphadesk_admin_report_draft_v1:';
+
+interface LocalDraftBackup {
+  id?: string;
+  personnel_id: string;
+  personnel_name?: string;
+  report_date: string;
+  calls_count: number;
+  successful_contacts: number;
+  leads_converted: number;
+  tasks_summary: string;
+  challenges: string;
+  tomorrow_plan: string;
+  hourly_logs: { [slot: string]: string };
+  updated_at: string;
+}
+
+function getTodayTehranIsoDate(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Tehran',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().split('T')[0];
+  }
+}
+
+function normalizeIdKey(val?: string | null): string {
+  return String(val || '').trim().toLowerCase().replace(/^p-/, '');
+}
+
 const DEFAULT_HOURLY_SLOTS = [
   'ساعت ۹ الی ۱۰',
   'ساعت ۱۰ الی ۱۱',
@@ -71,7 +106,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
 
   const activePersonnelList = personnelList.filter((p) => isPersonnelActive(p));
   const [personnelId, setPersonnelId] = useState(currentPersonnel?.id || activePersonnelList[0]?.id || '');
-  const [reportDate, setReportDate] = useState(new Date().toISOString().split('T')[0]);
+  const [reportDate, setReportDate] = useState(() => getTodayTehranIsoDate());
   const [callsCount, setCallsCount] = useState<number>(15);
   const [successfulContacts, setSuccessfulContacts] = useState<number>(8);
   const [leadsConverted, setLeadsConverted] = useState<number>(1);
@@ -83,11 +118,35 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   // Auto-save draft state & concurrency refs
   const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>('idle');
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+  const [recoveredLocalDraft, setRecoveredLocalDraft] = useState<LocalDraftBackup | null>(null);
   const activeDraftIdRef = useRef<string | undefined>(undefined);
   const lastSavedSnapshotRef = useRef<string>('');
   const isAutoSavingRef = useRef<boolean>(false);
   const submittingRef = useRef<boolean>(false);
   const inFlightAutoSaveRef = useRef<Promise<AdministrativeReport | void> | null>(null);
+
+  const localDraftStorageKey = `${LOCAL_DRAFT_STORAGE_PREFIX}${normalizeIdKey(
+    currentPersonnel?.id || currentUser?.id || 'me'
+  )}`;
+
+  const readLocalDraftBackup = useCallback((): LocalDraftBackup | null => {
+    try {
+      const raw = localStorage.getItem(localDraftStorageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as LocalDraftBackup;
+      if (!parsed || typeof parsed !== 'object') return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }, [localDraftStorageKey]);
+
+  const clearLocalDraftBackup = useCallback(() => {
+    try {
+      localStorage.removeItem(localDraftStorageKey);
+    } catch {}
+    setRecoveredLocalDraft(null);
+  }, [localDraftStorageKey]);
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -98,34 +157,48 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   const [isLoadingPage, setIsLoadingPage] = useState<boolean>(false);
 
   // Load / Reload paginated admin reports
-  const reloadAdminReports = (page = currentPage) => {
-    setIsLoadingPage(true);
-    fetchAdminReportsPaginated({
-      page,
-      limit: pageSize,
-    })
-      .then((res) => {
-        setItems(res.data);
-        setTotalCount(res.meta.filter_count);
-        setTotalPages(res.meta.total_pages);
+  const reloadAdminReports = useCallback(
+    (page = currentPage) => {
+      setIsLoadingPage(true);
+      fetchAdminReportsPaginated({
+        page,
+        limit: pageSize,
       })
-      .catch((err) => console.warn('Failed to load paginated admin reports:', err))
-      .finally(() => {
-        setIsLoadingPage(false);
-      });
-  };
+        .then((res) => {
+          setItems(res.data);
+          setTotalCount(res.meta.filter_count);
+          setTotalPages(res.meta.total_pages);
+        })
+        .catch((err) => console.warn('Failed to load paginated admin reports:', err))
+        .finally(() => {
+          setIsLoadingPage(false);
+        });
+    },
+    [currentPage, pageSize]
+  );
 
   // Fetch paginated admin reports from Directus on page change
   useEffect(() => {
     reloadAdminReports(currentPage);
-  }, [currentPage, pageSize]);
+  }, [currentPage, pageSize, reloadAdminReports]);
 
-  // Also sync when adminReports prop changes
+  // Check if there is an unsynced local draft backup on mount
   useEffect(() => {
-    if (adminReports && adminReports.length > 0) {
-      reloadAdminReports(currentPage);
+    const backup = readLocalDraftBackup();
+    if (backup) {
+      const hasContent = Boolean(
+        (backup.tasks_summary || '').trim() ||
+          (backup.challenges || '').trim() ||
+          (backup.tomorrow_plan || '').trim() ||
+          Object.values(backup.hourly_logs || {}).some((v) => String(v || '').trim().length > 0)
+      );
+      if (hasContent) {
+        setRecoveredLocalDraft(backup);
+      } else {
+        clearLocalDraftBackup();
+      }
     }
-  }, [adminReports.length]);
+  }, [readLocalDraftBackup, clearLocalDraftBackup]);
 
   // Hourly logs state: keyed by slot
   const [hourlyLogs, setHourlyLogs] = useState<{ [slot: string]: string }>(() => {
@@ -180,22 +253,48 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   );
   const userIsAdmin = canViewAllAdminReports;
 
+  const isOwnReport = useCallback(
+    (r: AdministrativeReport) => {
+      const rKey = normalizeIdKey(r.personnel_id);
+      const pKey = normalizeIdKey(currentPersonnel?.id);
+      const uKey = normalizeIdKey(currentUser?.id);
+      return Boolean(
+        (rKey && pKey && rKey === pKey) ||
+          (rKey && uKey && rKey === uKey) ||
+          (r.personnel_name && currentPersonnel?.name && r.personnel_name.trim() === currentPersonnel.name.trim()) ||
+          (r.personnel_name && currentUser?.name && r.personnel_name.trim() === currentUser.name.trim())
+      );
+    },
+    [currentPersonnel, currentUser]
+  );
+
   const visibleReports = items.filter((r) => {
     if (canViewAllAdminReports) return true;
-    const isSelf =
-      r.personnel_id === currentPersonnel?.id ||
-      r.personnel_id === currentUser?.id ||
-      (r.personnel_name && currentPersonnel?.name && r.personnel_name === currentPersonnel.name) ||
-      (r.personnel_name && currentUser?.name && r.personnel_name === currentUser.name);
-    if (isSelf) return true;
+    if (isOwnReport(r)) return true;
 
     const scope = currentPersonnel?.permissions?.report_view_scope;
     if (scope === 'specific_personnel') {
-      const allowedIds = currentPersonnel?.permissions?.visible_report_personnel_ids || [];
-      return allowedIds.includes(r.personnel_id);
+      const allowedKeys = new Set(
+        (currentPersonnel?.permissions?.visible_report_personnel_ids || []).map((id) => normalizeIdKey(id))
+      );
+      return allowedKeys.has(normalizeIdKey(r.personnel_id));
     }
     return false;
   });
+
+  // Open drafts belonging to the current user (so they can immediately resume)
+  const myOpenDrafts = visibleReports.filter((r) => r.status === 'draft' && isOwnReport(r));
+
+  // If the server already has the synced submitted version of a locally-backed-up draft, clear local backup
+  useEffect(() => {
+    if (!recoveredLocalDraft) return;
+    if (recoveredLocalDraft.id) {
+      const serverMatch = items.find((r) => r.id === recoveredLocalDraft.id);
+      if (serverMatch && serverMatch.status === 'submitted') {
+        clearLocalDraftBackup();
+      }
+    }
+  }, [items, recoveredLocalDraft, clearLocalDraftBackup]);
 
   // Aggregated KPIs
   const totalCalls = visibleReports.reduce((acc, r) => acc + (r.calls_count || 0), 0);
@@ -314,6 +413,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
           activeDraftIdRef.current = saved.id;
           setEditingReport(saved);
         }
+        clearLocalDraftBackup();
         setLastAutoSavedAt(formatCurrentPersianTime());
         setAutoSaveStatus('saved');
         return saved;
@@ -328,12 +428,57 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
 
     inFlightAutoSaveRef.current = savePromise;
     await savePromise;
-  }, [showAddModal, editingReport, onSubmitReport]);
+  }, [showAddModal, editingReport, onSubmitReport, clearLocalDraftBackup]);
 
   const runAutoSaveRef = useRef(runAutoSave);
   runAutoSaveRef.current = runAutoSave;
 
-  // Debounced auto-save: triggers 3.5 seconds after user pauses editing
+  // Immediate localStorage backup whenever user types in the modal (zero-loss crash/offline safety net)
+  useEffect(() => {
+    if (!showAddModal) return;
+    if (editingReport && editingReport.status === 'submitted') return;
+
+    const { payload, hasMeaningfulContent } = buildDraftPayload();
+    if (!hasMeaningfulContent) return;
+
+    const localTimer = setTimeout(() => {
+      try {
+        const backup: LocalDraftBackup = {
+          id: activeDraftIdRef.current || editingReport?.id,
+          personnel_id: payload.personnel_id || currentPersonnel?.id || currentUser?.id || '',
+          personnel_name: payload.personnel_name,
+          report_date: payload.report_date || getTodayTehranIsoDate(),
+          calls_count: Number(callsCount) || 0,
+          successful_contacts: Number(successfulContacts) || 0,
+          leads_converted: Number(leadsConverted) || 0,
+          tasks_summary: tasksSummary,
+          challenges,
+          tomorrow_plan: tomorrowPlan,
+          hourly_logs: hourlyLogs,
+          updated_at: new Date().toISOString(),
+        };
+        localStorage.setItem(localDraftStorageKey, JSON.stringify(backup));
+      } catch {}
+    }, 300);
+
+    return () => clearTimeout(localTimer);
+  }, [
+    showAddModal,
+    editingReport,
+    buildDraftPayload,
+    localDraftStorageKey,
+    currentPersonnel,
+    currentUser,
+    callsCount,
+    successfulContacts,
+    leadsConverted,
+    tasksSummary,
+    challenges,
+    tomorrowPlan,
+    hourlyLogs,
+  ]);
+
+  // Debounced auto-save: triggers 3 seconds after user pauses editing
   useEffect(() => {
     if (!showAddModal) return;
     if (editingReport && editingReport.status === 'submitted') return;
@@ -347,28 +492,47 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
       }
       const timer = setTimeout(() => {
         runAutoSaveRef.current();
-      }, 3500);
+      }, 3000);
       return () => clearTimeout(timer);
     }
   }, [showAddModal, editingReport, buildDraftPayload]);
 
-  // Periodic safety-net auto-save every 20 seconds while typing continuously + retry on reconnect
+  // Periodic safety-net auto-save + immediate flush when switching tab, locking phone, or reconnecting
   useEffect(() => {
     if (!showAddModal) return;
     const interval = setInterval(() => {
       runAutoSaveRef.current();
-    }, 20000);
+    }, 15000);
     const handleOnline = () => {
       runAutoSaveRef.current();
     };
+    const handleVisibilityOrHide = () => {
+      if (document.visibilityState === 'hidden') {
+        runAutoSaveRef.current();
+      }
+    };
+    const handlePageHide = () => {
+      runAutoSaveRef.current();
+    };
     window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
       clearInterval(interval);
       window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', handlePageHide);
     };
   }, [showAddModal]);
 
   const handleCloseModal = () => {
+    // If there are unsaved edits when user closes modal, flush draft save in background so work isn't lost
+    if (!editingReport || editingReport.status !== 'submitted') {
+      const { hasMeaningfulContent, snapshotKey } = draftBuilderRef.current();
+      if (hasMeaningfulContent && snapshotKey !== lastSavedSnapshotRef.current) {
+        runAutoSaveRef.current();
+      }
+    }
     setShowAddModal(false);
     setEditingReport(null);
     setModalError(null);
@@ -378,7 +542,48 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     setLastAutoSavedAt(null);
   };
 
+  const openFromLocalBackup = (backup: LocalDraftBackup) => {
+    const existingServerDraft = backup.id ? items.find((r) => r.id === backup.id && r.status === 'draft') : null;
+    setEditingReport(existingServerDraft || null);
+    activeDraftIdRef.current = existingServerDraft?.id || backup.id;
+    lastSavedSnapshotRef.current = '';
+    setAutoSaveStatus('dirty');
+    setLastAutoSavedAt(null);
+    setModalError(null);
+    setPersonnelId(backup.personnel_id || currentPersonnel?.id || activePersonnelList[0]?.id || '');
+    setReportDate(backup.report_date || getTodayTehranIsoDate());
+    setCallsCount(Number(backup.calls_count) || 0);
+    setSuccessfulContacts(Number(backup.successful_contacts) || 0);
+    setLeadsConverted(Number(backup.leads_converted) || 0);
+    setTasksSummary(backup.tasks_summary === DRAFT_SUMMARY_PLACEHOLDER ? '' : backup.tasks_summary || '');
+    setChallenges(backup.challenges || '');
+    setTomorrowPlan(backup.tomorrow_plan || '');
+    const restoredLogs: { [slot: string]: string } = {};
+    DEFAULT_HOURLY_SLOTS.forEach((slot) => {
+      restoredLogs[slot] = backup.hourly_logs?.[slot] || '';
+    });
+    setHourlyLogs(restoredLogs);
+    setShowAddModal(true);
+  };
+
   const handleOpenAddModal = () => {
+    const todayIso = getTodayTehranIsoDate();
+    // Smart resume: if current user already has an open draft for today, open it instead of creating a blank duplicate
+    const existingTodayDraft = myOpenDrafts.find(
+      (r) => (r.report_date || '').slice(0, 10) === todayIso
+    );
+    if (existingTodayDraft) {
+      handleOpenEditModal(existingTodayDraft);
+      return;
+    }
+
+    // If there's a recovered local backup for today, restore it immediately
+    const localBackup = readLocalDraftBackup();
+    if (localBackup && (localBackup.report_date || '').slice(0, 10) === todayIso) {
+      openFromLocalBackup(localBackup);
+      return;
+    }
+
     setEditingReport(null);
     activeDraftIdRef.current = undefined;
     lastSavedSnapshotRef.current = '';
@@ -386,7 +591,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     setLastAutoSavedAt(null);
     setModalError(null);
     setPersonnelId(currentPersonnel?.id || activePersonnelList[0]?.id || '');
-    setReportDate(new Date().toISOString().split('T')[0]);
+    setReportDate(todayIso);
     setCallsCount(15);
     setSuccessfulContacts(8);
     setLeadsConverted(1);
@@ -409,13 +614,15 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     setEditingReport(report);
     activeDraftIdRef.current = report.id;
     setModalError(null);
-    const normalizedDate = report.report_date ? report.report_date.split('T')[0] : new Date().toISOString().split('T')[0];
+    const normalizedDate = report.report_date ? report.report_date.split('T')[0] : getTodayTehranIsoDate();
     setPersonnelId(report.personnel_id);
     setReportDate(normalizedDate);
     setCallsCount(report.calls_count || 0);
     setSuccessfulContacts(report.successful_contacts || 0);
     setLeadsConverted(report.leads_converted || 0);
-    setTasksSummary(report.tasks_summary || '');
+    const cleanSummary =
+      (report.tasks_summary || '').trim() === DRAFT_SUMMARY_PLACEHOLDER ? '' : (report.tasks_summary || '');
+    setTasksSummary(cleanSummary);
     setChallenges(report.challenges || '');
     setTomorrowPlan(report.tomorrow_plan || '');
 
@@ -441,7 +648,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
         activity: activity.trim(),
       }));
 
-    let initialSummary = (report.tasks_summary || '').trim();
+    let initialSummary = cleanSummary.trim();
     if (!initialSummary && activeHourlyList.length > 0) {
       initialSummary = activeHourlyList.map((h) => `• ${h.slot}: ${h.activity}`).join('\n');
     }
@@ -470,9 +677,14 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
       return;
     }
 
-    const { payload, activeHourlyList, finalSummary } = buildDraftPayload();
+    const { payload, activeHourlyList, finalSummary, hasMeaningfulContent } = buildDraftPayload();
 
-    if (!finalSummary && activeHourlyList.length === 0) {
+    if (targetStatus === 'draft') {
+      if (!hasMeaningfulContent) {
+        setModalError('برای ذخیره پیش‌نویس، حداقل یک فیلد از گزارش (لاگ ساعتی، شرح اقدامات، چالش‌ها یا برنامه فردا) را تکمیل کنید.');
+        return;
+      }
+    } else if (!finalSummary && activeHourlyList.length === 0) {
       setModalError('لطفاً شرح اقدامات روزانه یا حداقل یک گزارش ساعتی وارد کنید.');
       return;
     }
@@ -494,11 +706,20 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
         status: targetStatus,
       });
 
+      clearLocalDraftBackup();
+      // Mark snapshot as saved so closing modal doesn't trigger a second background save
+      lastSavedSnapshotRef.current = buildDraftPayload().snapshotKey;
+
       // Instantly reload paginated list to show the new/updated report
       reloadAdminReports(1);
       setCurrentPage(1);
 
-      handleCloseModal();
+      setShowAddModal(false);
+      setEditingReport(null);
+      setModalError(null);
+      activeDraftIdRef.current = undefined;
+      setAutoSaveStatus('idle');
+      setLastAutoSavedAt(null);
     } catch (err: any) {
       setModalError(err.message || 'خطا در ثبت یا بروزرسانی گزارش اداری');
     } finally {
@@ -544,7 +765,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
             </span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-[#A7A7A7] mt-1">
-            ثبت و رصد ساعت‌به‌ساعت (ساعت ۹ الی ۲۰)، آمار تماس‌ها، جذب مشتریان و اهداف روز کاری بعد
+            ثبت و رصد ساعت‌به‌ساعت (ساعت ۹ الی ۲۰) • پیش‌نویس‌های باز هر شب ساعت ۲۲:۰۰ به‌صورت خودکار بسته و ارسال نهایی می‌شوند.
           </p>
         </div>
 
@@ -553,9 +774,62 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
           className="h-10 px-5 rounded-full bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ED760] text-white dark:text-black font-bold text-xs transition-all hover:scale-105 shadow-md shadow-emerald-500/20 dark:shadow-[#1DB954]/20 flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
-          <span>ثبت گزارش عملکرد امروز</span>
+          <span>
+            {myOpenDrafts.some((r) => (r.report_date || '').slice(0, 10) === getTodayTehranIsoDate())
+              ? 'ادامه پیش‌نویس امروز'
+              : 'ثبت گزارش عملکرد امروز'}
+          </span>
         </button>
       </div>
+
+      {/* Unsynced Local Draft Recovery Banner */}
+      {recoveredLocalDraft && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+            <FileEdit className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              یک پیش‌نویس ذخیره‌شده محلی برای تاریخ{' '}
+              <strong className="font-mono">{formatPersianDate(recoveredLocalDraft.report_date)}</strong> در دستگاه شما موجود است که هنوز همگام‌سازی نشده است.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openFromLocalBackup(recoveredLocalDraft)}
+              className="h-8 px-3.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer transition-colors"
+            >
+              بازیابی و ادامه پیش‌نویس
+            </button>
+            <button
+              type="button"
+              onClick={clearLocalDraftBackup}
+              className="h-8 px-3 rounded-full border border-amber-400/50 text-amber-800 dark:text-amber-300 text-xs hover:bg-amber-500/15 cursor-pointer"
+            >
+              نادیده گرفتن
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Open Drafts Quick-Resume Banner */}
+      {myOpenDrafts.length > 0 && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50/70 dark:bg-[#181818] border border-amber-300/80 dark:border-amber-500/35 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-slate-800 dark:text-slate-200">
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              شما <strong className="font-mono">{toPersianDigits(myOpenDrafts.length)}</strong> پیش‌نویس باز دارید. پیش‌نویس‌ها سر ساعت ۲۲:۰۰ به وقت ایران به‌صورت خودکار بسته و ارسال می‌شوند.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleOpenEditModal(myOpenDrafts[0])}
+            className="h-8 px-3.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-800 dark:text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+            <span>ادامه و تکمیل پیش‌نویس ({formatPersianDate(myOpenDrafts[0].report_date)})</span>
+          </button>
+        </div>
+      )}
 
       {/* KPI Stats Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -598,22 +872,22 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
 
       {/* Reports Feed */}
       <div className={`space-y-3 ${isLoadingPage ? 'opacity-50 pointer-events-none transition-opacity' : ''}`}>
-        {isLoadingPage && items.length === 0 ? (
+        {isLoadingPage && visibleReports.length === 0 ? (
           <div className="p-16 text-center bg-white dark:bg-[#181818] rounded-2xl border border-slate-200 dark:border-[#282828] space-y-3">
             <Loader2 className="w-8 h-8 text-emerald-600 dark:text-[#1DB954] animate-spin mx-auto" />
             <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">در حال بارگذاری گزارش‌های اداری...</p>
           </div>
-        ) : items.length === 0 ? (
+        ) : visibleReports.length === 0 ? (
           <div className="p-12 text-center bg-white dark:bg-[#181818] rounded-2xl border border-slate-200 dark:border-[#282828] space-y-3">
             <ClipboardCheck className="w-10 h-10 text-slate-400 dark:text-[#535353] mx-auto" />
             <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">هنوز هیچ گزارش اداری ثبت نشده است.</p>
           </div>
         ) : (
-          items.map((report) => {
+          visibleReports.map((report) => {
             const hourlyItems = parseReportHourlyLogs(report);
             const isExpanded = expandedIds.has(report.id);
             const isDraft = report.status === 'draft';
-            const canEdit = isDraft;
+            const canEdit = isDraft && (userIsAdmin || isOwnReport(report));
 
             return (
               <div
@@ -818,7 +1092,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
         totalPages={totalPages}
         totalCount={totalCount}
         pageSize={pageSize}
-        displayedCount={items.length}
+        displayedCount={visibleReports.length}
         isLoading={isLoadingPage}
         onPageChange={(p) => setCurrentPage(p)}
         label="گزارش اداری"
@@ -839,7 +1113,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                   </h3>
                   <div className="flex items-center flex-wrap gap-2 mt-0.5">
                     <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">
-                      ثبت کارکرد ساعت به ساعت (۹ الی ۲۰)
+                      بستن و ارسال خودکار پیش‌نویس‌ها ساعت ۲۲:۰۰
                     </p>
                     <span className="text-slate-300 dark:text-[#444]">•</span>
                     {autoSaveStatus === 'saving' ? (
@@ -862,7 +1136,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     ) : autoSaveStatus === 'error' ? (
                       <span className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400">
                         <CloudOff className="w-3 h-3" />
-                        <span>خطا در ذخیره خودکار (تلاش مجدد...)</span>
+                        <span>خطا در ارسال به سرور (در دستگاه ذخیره شد - تلاش مجدد...)</span>
                       </span>
                     ) : (
                       <span className="text-[11px] text-slate-400 dark:text-[#777]">

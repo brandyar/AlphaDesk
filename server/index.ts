@@ -31,7 +31,7 @@ import coldLeadRoutes from './routes/coldLeads.routes.ts';
 import leaveRequestRoutes from './routes/leaveRequests.routes.ts';
 import advanceRequestRoutes from './routes/advanceRequests.routes.ts';
 import tenantRoutes from './routes/tenants.routes.ts';
-import adminReportRoutes from './routes/adminReports.routes.ts';
+import adminReportRoutes, { startAdminReportAutoSubmitScheduler } from './routes/adminReports.routes.ts';
 import analyticsRoutes from './routes/analytics.routes.ts';
 import contactRoutes from './routes/contacts.routes.ts';
 import systemRoutes from './routes/system.routes.ts';
@@ -150,7 +150,7 @@ export async function startServer() {
     const viteInitPromise = import('vite')
       .then(({ createServer: createViteServer }) =>
         createViteServer({
-          server: { middlewareMode: true, allowedHosts: true },
+          server: { middlewareMode: true, allowedHosts: true, hmr: false },
           appType: 'spa',
         })
       )
@@ -230,6 +230,9 @@ export async function startServer() {
       })
       .catch((err) => console.warn('Directus probe error:', err?.message || err));
   }
+
+  // 4. Start automatic 22:00 Asia/Tehran closing & final submission scheduler for daily report drafts
+  startAdminReportAutoSubmitScheduler();
 
   // Graceful termination for Docker / Coolify stop signals
   const handleShutdown = (signal: string) => {
