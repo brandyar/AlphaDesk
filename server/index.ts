@@ -39,6 +39,7 @@ import payrollRoutes from './routes/payroll.routes.ts';
 import payrollAdjustmentsRoutes from './routes/payrollAdjustments.routes.ts';
 import searchRoutes from './routes/search.routes.ts';
 import billingRoutes from './routes/billing.routes.ts';
+import businessTypesRoutes from './routes/businessTypes.routes.ts';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -101,6 +102,7 @@ app.use(payrollAdjustmentsRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/search', searchRoutes);
+app.use(businessTypesRoutes);
 
 
 export async function startServer() {

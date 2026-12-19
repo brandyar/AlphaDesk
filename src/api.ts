@@ -2156,3 +2156,35 @@ export async function assignTenantSubscriptionByAdmin(
   return handleResponse(res, 'خطا در بروزرسانی اشتراک سازمان');
 }
 
+export interface BusinessTypeItem {
+  id: string;
+  name: string;
+  category: string;
+  keywords?: string[];
+  is_custom?: boolean;
+  persisted_to_directus?: boolean;
+}
+
+export async function fetchBusinessTypes(search?: string): Promise<BusinessTypeItem[]> {
+  const params = new URLSearchParams();
+  if (search && search.trim()) {
+    params.append('search', search.trim());
+  }
+  const q = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(`${BASE_URL}/business-types${q}`, {
+    headers: getBffHeaders(),
+  });
+  return handleResponse<BusinessTypeItem[]>(res, 'خطا در دریافت لیست مشاغل و زمینه‌های فعالیت');
+}
+
+export async function createBusinessType(
+  name: string,
+  category?: string
+): Promise<BusinessTypeItem> {
+  const res = await fetch(`${BASE_URL}/business-types`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ name, category }),
+  });
+  return handleResponse<BusinessTypeItem>(res, 'خطا در افزودن شغل / زمینه فعالیت جدید');
+}

@@ -26,6 +26,7 @@ import { Customer, CustomerContact, Personnel, NegotiationStatus, ChannelType, D
 import { checkDuplicateContact } from '../api';
 import { PersianDatePicker } from './PersianDatePicker';
 import { FreePoolDuplicateAlert } from './FreePoolDuplicateAlert';
+import { BusinessTypeSelector } from './BusinessTypeSelector';
 import { IRAN_PROVINCES } from '../data/iranProvincesCities';
 import { toPersianDigits, isPersonnelActive, isPersonnelNeverExpiring } from '../utils';
 
@@ -717,15 +718,13 @@ const CustomerModalContent: React.FC<CustomerModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-[#B3B3B3] mb-1.5">
-                    شغل / زمینه فعالیت
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-[#B3B3B3] mb-1.5 flex items-center justify-between">
+                    <span>شغل / زمینه فعالیت</span>
+                    <span className="text-[10px] text-slate-500 dark:text-[#777]">جستجو و انتخاب یا افزودن</span>
                   </label>
-                  <input
-                    type="text"
+                  <BusinessTypeSelector
                     value={businessType}
-                    onChange={(e) => setBusinessType(e.target.value)}
-                    placeholder="مثال: تجهیزات صنعتی، پوشاک و اکسسوری..."
-                    className="w-full h-10 px-3 bg-white dark:bg-[#282828] rounded-md text-xs text-slate-900 dark:text-white border border-slate-300 dark:border-transparent focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none transition-colors"
+                    onChange={setBusinessType}
                   />
                 </div>
               </div>
