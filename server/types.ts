@@ -115,9 +115,9 @@ export interface AdministrativeReport {
   personnel_id: string;
   personnel_name: string;
   report_date: string;
-  calls_count: number;
-  successful_contacts: number;
-  leads_converted: number;
+  calls_count: number | null;
+  successful_contacts: number | null;
+  leads_converted: number | null;
   tasks_summary: string;
   challenges: string;
   tomorrow_plan: string;

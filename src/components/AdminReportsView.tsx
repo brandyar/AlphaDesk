@@ -22,11 +22,12 @@ import {
   Lock,
   CloudCheck,
   CloudOff,
+  Trash2,
 } from 'lucide-react';
 import { AdministrativeReport, Personnel, AuthUser, HourlyWorkLog } from '../types';
 import { formatPersianDate, formatPersianDateTime, toPersianDigits, isPersonnelActive } from '../utils';
 import { PersianDatePicker } from './PersianDatePicker';
-import { fetchAdminReportsPaginated } from '../api';
+import { fetchAdminReportsPaginated, deleteAdminReport } from '../api';
 import { PaginationControl } from './PaginationControl';
 
 type AutoSaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -37,6 +38,7 @@ interface AdminReportsViewProps {
   currentPersonnel: Personnel | null;
   currentUser?: AuthUser | null;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   onSubmitReport: (
     report: Partial<AdministrativeReport>,
     options?: { silent?: boolean }
@@ -51,9 +53,9 @@ interface LocalDraftBackup {
   personnel_id: string;
   personnel_name?: string;
   report_date: string;
-  calls_count: number;
-  successful_contacts: number;
-  leads_converted: number;
+  calls_count: number | null;
+  successful_contacts: number | null;
+  leads_converted: number | null;
   tasks_summary: string;
   challenges: string;
   tomorrow_plan: string;
@@ -98,18 +100,22 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   currentPersonnel,
   currentUser,
   isAdmin,
+  isSuperAdmin = false,
   onSubmitReport,
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingReport, setEditingReport] = useState<AdministrativeReport | null>(null);
+  const [deletingReport, setDeletingReport] = useState<AdministrativeReport | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
 
   const activePersonnelList = personnelList.filter((p) => isPersonnelActive(p));
   const [personnelId, setPersonnelId] = useState(currentPersonnel?.id || activePersonnelList[0]?.id || '');
   const [reportDate, setReportDate] = useState(() => getTodayTehranIsoDate());
-  const [callsCount, setCallsCount] = useState<number>(15);
-  const [successfulContacts, setSuccessfulContacts] = useState<number>(8);
-  const [leadsConverted, setLeadsConverted] = useState<number>(1);
+  const [callsCount, setCallsCount] = useState<string>('');
+  const [successfulContacts, setSuccessfulContacts] = useState<string>('');
+  const [leadsConverted, setLeadsConverted] = useState<string>('');
   const [tasksSummary, setTasksSummary] = useState('');
   const [challenges, setChallenges] = useState('');
   const [tomorrowPlan, setTomorrowPlan] = useState('');
@@ -242,8 +248,18 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
         setTotalCount((prev) => prev + 1);
       }
     };
+    const handleDeleted = (e: any) => {
+      const deletedId = e.detail?.id;
+      if (!deletedId) return;
+      setItems((prev) => prev.filter((r) => String(r.id) !== String(deletedId)));
+      setTotalCount((prev) => Math.max(0, prev - 1));
+    };
     window.addEventListener('crm_admin_report_saved', handleSaved);
-    return () => window.removeEventListener('crm_admin_report_saved', handleSaved);
+    window.addEventListener('crm_admin_report_deleted', handleDeleted);
+    return () => {
+      window.removeEventListener('crm_admin_report_saved', handleSaved);
+      window.removeEventListener('crm_admin_report_deleted', handleDeleted);
+    };
   }, []);
 
   const canViewAllAdminReports = Boolean(
@@ -333,13 +349,20 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
       finalSummary || activeHourlyList.length > 0 || trimmedChallenges || trimmedTomorrow
     );
 
+    const parseCounterInput = (val: string): number | null => {
+      const cleaned = String(val ?? '').trim();
+      if (!cleaned) return null;
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? Math.max(0, Math.round(num)) : null;
+    };
+
     const payload: Partial<AdministrativeReport> = {
       personnel_id: targetPId,
       personnel_name: targetPName,
       report_date: reportDate,
-      calls_count: Number(callsCount) || 0,
-      successful_contacts: Number(successfulContacts) || 0,
-      leads_converted: Number(leadsConverted) || 0,
+      calls_count: parseCounterInput(callsCount),
+      successful_contacts: parseCounterInput(successfulContacts),
+      leads_converted: parseCounterInput(leadsConverted),
       tasks_summary: finalSummary,
       challenges: trimmedChallenges,
       tomorrow_plan: trimmedTomorrow,
@@ -448,9 +471,10 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
           personnel_id: payload.personnel_id || currentPersonnel?.id || currentUser?.id || '',
           personnel_name: payload.personnel_name,
           report_date: payload.report_date || getTodayTehranIsoDate(),
-          calls_count: Number(callsCount) || 0,
-          successful_contacts: Number(successfulContacts) || 0,
-          leads_converted: Number(leadsConverted) || 0,
+          calls_count: callsCount.trim() === '' ? null : Math.max(0, Number(callsCount) || 0),
+          successful_contacts:
+            successfulContacts.trim() === '' ? null : Math.max(0, Number(successfulContacts) || 0),
+          leads_converted: leadsConverted.trim() === '' ? null : Math.max(0, Number(leadsConverted) || 0),
           tasks_summary: tasksSummary,
           challenges,
           tomorrow_plan: tomorrowPlan,
@@ -552,9 +576,17 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     setModalError(null);
     setPersonnelId(backup.personnel_id || currentPersonnel?.id || activePersonnelList[0]?.id || '');
     setReportDate(backup.report_date || getTodayTehranIsoDate());
-    setCallsCount(Number(backup.calls_count) || 0);
-    setSuccessfulContacts(Number(backup.successful_contacts) || 0);
-    setLeadsConverted(Number(backup.leads_converted) || 0);
+    setCallsCount(
+      backup.calls_count === null || backup.calls_count === undefined ? '' : String(backup.calls_count)
+    );
+    setSuccessfulContacts(
+      backup.successful_contacts === null || backup.successful_contacts === undefined
+        ? ''
+        : String(backup.successful_contacts)
+    );
+    setLeadsConverted(
+      backup.leads_converted === null || backup.leads_converted === undefined ? '' : String(backup.leads_converted)
+    );
     setTasksSummary(backup.tasks_summary === DRAFT_SUMMARY_PLACEHOLDER ? '' : backup.tasks_summary || '');
     setChallenges(backup.challenges || '');
     setTomorrowPlan(backup.tomorrow_plan || '');
@@ -592,9 +624,9 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     setModalError(null);
     setPersonnelId(currentPersonnel?.id || activePersonnelList[0]?.id || '');
     setReportDate(todayIso);
-    setCallsCount(15);
-    setSuccessfulContacts(8);
-    setLeadsConverted(1);
+    setCallsCount('');
+    setSuccessfulContacts('');
+    setLeadsConverted('');
     setTasksSummary('');
     setChallenges('');
     setTomorrowPlan('');
@@ -607,8 +639,8 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   };
 
   const handleOpenEditModal = (report: AdministrativeReport) => {
-    // Only draft reports can be edited
-    if (report.status === 'submitted') {
+    // Only draft reports can be edited by regular users; Super Admin can edit submitted reports too
+    if (report.status === 'submitted' && !isSuperAdmin) {
       return;
     }
     setEditingReport(report);
@@ -617,9 +649,17 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     const normalizedDate = report.report_date ? report.report_date.split('T')[0] : getTodayTehranIsoDate();
     setPersonnelId(report.personnel_id);
     setReportDate(normalizedDate);
-    setCallsCount(report.calls_count || 0);
-    setSuccessfulContacts(report.successful_contacts || 0);
-    setLeadsConverted(report.leads_converted || 0);
+    setCallsCount(
+      report.calls_count === null || report.calls_count === undefined ? '' : String(report.calls_count)
+    );
+    setSuccessfulContacts(
+      report.successful_contacts === null || report.successful_contacts === undefined
+        ? ''
+        : String(report.successful_contacts)
+    );
+    setLeadsConverted(
+      report.leads_converted === null || report.leads_converted === undefined ? '' : String(report.leads_converted)
+    );
     const cleanSummary =
       (report.tasks_summary || '').trim() === DRAFT_SUMMARY_PLACEHOLDER ? '' : (report.tasks_summary || '');
     setTasksSummary(cleanSummary);
@@ -656,9 +696,9 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
     lastSavedSnapshotRef.current = JSON.stringify({
       personnel_id: report.personnel_id,
       report_date: normalizedDate,
-      calls_count: Number(report.calls_count) || 0,
-      successful_contacts: Number(report.successful_contacts) || 0,
-      leads_converted: Number(report.leads_converted) || 0,
+      calls_count: report.calls_count ?? null,
+      successful_contacts: report.successful_contacts ?? null,
+      leads_converted: report.leads_converted ?? null,
       tasks_summary: initialSummary,
       challenges: (report.challenges || '').trim(),
       tomorrow_plan: (report.tomorrow_plan || '').trim(),
@@ -671,9 +711,9 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
   };
 
   const handleSubmit = async (targetStatus: 'draft' | 'submitted') => {
-    // Prevent editing if the report being edited is already submitted
-    if (editingReport && editingReport.status === 'submitted') {
-      setModalError('این گزارش ثبت نهایی شده است و امکان ویرایش آن وجود ندارد.');
+    // Prevent non-super-admins from editing submitted reports
+    if (editingReport && editingReport.status === 'submitted' && !isSuperAdmin) {
+      setModalError('فقط سوپر ادمین مجاز به ویرایش گزارش ثبت نهایی شده است.');
       return;
     }
 
@@ -887,7 +927,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
             const hourlyItems = parseReportHourlyLogs(report);
             const isExpanded = expandedIds.has(report.id);
             const isDraft = report.status === 'draft';
-            const canEdit = isDraft && (userIsAdmin || isOwnReport(report));
+            const canEdit = isSuperAdmin || (isDraft && (userIsAdmin || isOwnReport(report)));
 
             return (
               <div
@@ -945,17 +985,30 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     {/* KPI Badges */}
                     <div className="hidden sm:flex items-center gap-2 text-xs">
                       <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#222222] text-slate-900 dark:text-white font-mono border border-slate-200 dark:border-transparent">
-                        تماس‌ها: <strong className="text-emerald-600 dark:text-[#1DB954]">{toPersianDigits(report.calls_count)}</strong>
+                        تماس‌ها:{' '}
+                        <strong className="text-emerald-600 dark:text-[#1DB954]">
+                          {report.calls_count === null || report.calls_count === undefined
+                            ? '—'
+                            : toPersianDigits(report.calls_count)}
+                        </strong>
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#222222] text-slate-900 dark:text-white font-mono border border-slate-200 dark:border-transparent">
-                        موفق: <strong className="text-emerald-600 dark:text-[#1ED760]">{toPersianDigits(report.successful_contacts)}</strong>
+                        موفق:{' '}
+                        <strong className="text-emerald-600 dark:text-[#1ED760]">
+                          {report.successful_contacts === null || report.successful_contacts === undefined
+                            ? '—'
+                            : toPersianDigits(report.successful_contacts)}
+                        </strong>
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-[#1DB954] font-mono font-bold border border-emerald-500/30">
-                        جذب: {toPersianDigits(report.leads_converted)}
+                        جذب:{' '}
+                        {report.leads_converted === null || report.leads_converted === undefined
+                          ? '—'
+                          : toPersianDigits(report.leads_converted)}
                       </span>
                     </div>
 
-                    {/* Edit Button (strictly allowed only if draft) */}
+                    {/* Edit Button (draft owner/admin OR super admin on any report) */}
                     {canEdit ? (
                       <button
                         type="button"
@@ -964,7 +1017,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                           handleOpenEditModal(report);
                         }}
                         className="h-8 px-3 rounded-full text-xs font-bold bg-slate-100 dark:bg-[#242424] text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 flex items-center gap-1 transition-colors cursor-pointer"
-                        title="ویرایش پیش‌نویس گزارش"
+                        title={isDraft ? 'ویرایش پیش‌نویس گزارش' : 'ویرایش گزارش (ویژه سوپر ادمین)'}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                         <span>ویرایش</span>
@@ -977,6 +1030,23 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                         <Lock className="w-3 h-3 text-slate-400 dark:text-[#777]" />
                         <span className="hidden sm:inline">ثبت نهایی</span>
                       </div>
+                    )}
+
+                    {/* Delete Button (STRICTLY Super Admin ONLY) */}
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteError(null);
+                          setDeletingReport(report);
+                        }}
+                        className="h-8 px-2.5 rounded-full text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1 transition-colors cursor-pointer"
+                        title="حذف گزارش (ویژه سوپر ادمین)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">حذف</span>
+                      </button>
                     )}
 
                     {/* Expand/Collapse Trigger */}
@@ -1005,13 +1075,26 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                 {/* Mobile Metrics Bar (if screen is small and not expanded) */}
                 <div className="sm:hidden px-4 pb-3 flex items-center gap-2 text-[11px] border-t border-slate-200 dark:border-[#222] pt-2">
                   <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#222] text-slate-900 dark:text-white font-mono">
-                    تماس: <strong className="text-emerald-600 dark:text-[#1DB954]">{toPersianDigits(report.calls_count)}</strong>
+                    تماس:{' '}
+                    <strong className="text-emerald-600 dark:text-[#1DB954]">
+                      {report.calls_count === null || report.calls_count === undefined
+                        ? '—'
+                        : toPersianDigits(report.calls_count)}
+                    </strong>
                   </span>
                   <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#222] text-slate-900 dark:text-white font-mono">
-                    موفق: <strong className="text-emerald-600 dark:text-[#1ED760]">{toPersianDigits(report.successful_contacts)}</strong>
+                    موفق:{' '}
+                    <strong className="text-emerald-600 dark:text-[#1ED760]">
+                      {report.successful_contacts === null || report.successful_contacts === undefined
+                        ? '—'
+                        : toPersianDigits(report.successful_contacts)}
+                    </strong>
                   </span>
                   <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-[#1DB954] font-mono font-bold">
-                    جذب: {toPersianDigits(report.leads_converted)}
+                    جذب:{' '}
+                    {report.leads_converted === null || report.leads_converted === undefined
+                      ? '—'
+                      : toPersianDigits(report.leads_converted)}
                   </span>
                 </div>
 
@@ -1147,20 +1230,22 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleSubmit('draft')}
-                  className="h-8 px-3 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  {submitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Save className="w-3.5 h-3.5" />
-                  )}
-                  <span className="hidden sm:inline">ذخیره پیش‌نویس</span>
-                  <span className="sm:hidden">پیش‌نویس</span>
-                </button>
+                {(!editingReport || editingReport.status !== 'submitted') && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleSubmit('draft')}
+                    className="h-8 px-3 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden sm:inline">ذخیره پیش‌نویس</span>
+                    <span className="sm:hidden">پیش‌نویس</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={submitting}
@@ -1229,7 +1314,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                 </div>
               </div>
 
-              {/* Counters */}
+              {/* Counters (optional, default empty) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828]">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-[#B3B3B3] mb-1">
@@ -1239,8 +1324,9 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     type="number"
                     min={0}
                     value={callsCount}
-                    onChange={(e) => setCallsCount(Number(e.target.value))}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
+                    placeholder="خالی"
+                    onChange={(e) => setCallsCount(e.target.value)}
+                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
                   />
                 </div>
                 <div>
@@ -1251,8 +1337,9 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     type="number"
                     min={0}
                     value={successfulContacts}
-                    onChange={(e) => setSuccessfulContacts(Number(e.target.value))}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
+                    placeholder="خالی"
+                    onChange={(e) => setSuccessfulContacts(e.target.value)}
+                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
                   />
                 </div>
                 <div>
@@ -1263,8 +1350,9 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     type="number"
                     min={0}
                     value={leadsConverted}
-                    onChange={(e) => setLeadsConverted(Number(e.target.value))}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-emerald-600 dark:text-[#1DB954] font-bold focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
+                    placeholder="خالی"
+                    onChange={(e) => setLeadsConverted(e.target.value)}
+                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-emerald-600 dark:text-[#1DB954] placeholder:text-slate-400 dark:placeholder:text-[#666] font-bold focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
                   />
                 </div>
               </div>
@@ -1362,19 +1450,21 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
 
                 <div className="flex items-center gap-2">
                   {/* Button 1: Save as Draft */}
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleSubmit('draft')}
-                    className="h-9 px-4 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    {submitting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5" />
-                    )}
-                    <span>ذخیره به عنوان پیش‌نویس</span>
-                  </button>
+                  {(!editingReport || editingReport.status !== 'submitted') && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleSubmit('draft')}
+                      className="h-9 px-4 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      {submitting ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>ذخیره به عنوان پیش‌نویس</span>
+                    </button>
+                  )}
 
                   {/* Button 2: Final Submit */}
                   <button
@@ -1392,6 +1482,71 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Super Admin Delete Admin Report Confirm Modal */}
+      {isSuperAdmin && deletingReport && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center px-3 bg-black/75 backdrop-blur-sm"
+          onClick={() => !isDeleting && setDeletingReport(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl text-slate-900 dark:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-500/15 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold">حذف گزارش عملکرد روزانه</h3>
+                <p className="text-xs text-slate-600 dark:text-[#A7A7A7] leading-relaxed">
+                  آیا از حذف گزارش روزانه «{deletingReport.personnel_name}» مورخ{' '}
+                  {formatPersianDate(deletingReport.report_date)} مطمئن هستید؟ این عملیات غیرقابل بازگشت است.
+                </p>
+              </div>
+            </div>
+            {deleteError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-xs text-rose-700 dark:text-rose-300">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeletingReport(null)}
+                className="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333] text-xs font-semibold cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={async () => {
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    const deletedId = deletingReport.id;
+                    await deleteAdminReport(deletedId);
+                    setDeletingReport(null);
+                    setItems((prev) => prev.filter((r) => String(r.id) !== String(deletedId)));
+                    setTotalCount((prev) => Math.max(0, prev - 1));
+                    window.dispatchEvent(new CustomEvent('crm_admin_report_deleted', { detail: { id: deletedId } }));
+                  } catch (err: any) {
+                    setDeleteError(err?.message || 'خطا در حذف گزارش عملکرد');
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>تایید و حذف</span>
+              </button>
             </div>
           </div>
         </div>

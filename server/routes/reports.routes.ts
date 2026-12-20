@@ -1075,31 +1075,185 @@ router.post('/', async (req: Request, res: Response) => {
   res.status(201).json(normalizeReportRecord(newReport));
 });
 
+function isValidCustomerReportId(id: string): boolean {
+  return typeof id === 'string' && id.trim().length > 0 && id.trim().length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id.trim());
+}
+
+router.patch('/:id', async (req: Request, res: Response) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({ error: 'لطفاً ابتدا وارد حساب کاربری خود شوید.' });
+  }
+  if (!reqUser.isSuperAdmin) {
+    return res.status(403).json({ error: 'فقط سوپر ادمین مجاز به ویرایش گزارش مذاکره است.' });
+  }
+
+  const { id } = req.params;
+  if (!isValidCustomerReportId(id)) {
+    return res.status(400).json({ error: 'شناسه گزارش مذاکره نامعتبر است.' });
+  }
+
+  const payload = req.body || {};
+  const allowedUpdate: Record<string, any> = {};
+
+  if (payload.report_text !== undefined) {
+    const cleanText = String(payload.report_text ?? '').trim();
+    if (!cleanText) {
+      return res.status(400).json({ error: 'متن گزارش مذاکره نمی‌تواند خالی باشد.' });
+    }
+    allowedUpdate.report_text = cleanText;
+  }
+  if (payload.customer_negotiator_name !== undefined) {
+    allowedUpdate.customer_negotiator_name = String(payload.customer_negotiator_name ?? '').trim();
+  }
+  if (payload.negotiation_phone !== undefined) {
+    allowedUpdate.negotiation_phone = String(payload.negotiation_phone ?? '').trim();
+  }
+  if (payload.negotiation_status !== undefined) {
+    const st = String(payload.negotiation_status ?? '').trim();
+    allowedUpdate.negotiation_status =
+      st === 'قرارداد / فاکتور' || st === 'قرارداد/فاکتور' ? 'قرارداد' : st;
+  }
+  if (payload.negotiation_score !== undefined) {
+    const sc = Number(payload.negotiation_score);
+    if (Number.isFinite(sc)) {
+      allowedUpdate.negotiation_score = Math.min(10, Math.max(1, Math.round(sc)));
+    }
+  }
+  if (payload.next_followup_date !== undefined) {
+    allowedUpdate.next_followup_date = payload.next_followup_date
+      ? normalizeToIsoDateTime(payload.next_followup_date)
+      : null;
+  }
+  if (payload.contract_number !== undefined) {
+    allowedUpdate.contract_number = String(payload.contract_number ?? '').trim() || null;
+  }
+  if (payload.contract_date !== undefined) {
+    allowedUpdate.contract_date = payload.contract_date
+      ? normalizeToIsoDateTime(payload.contract_date)
+      : null;
+  }
+  if (payload.contract_items !== undefined) {
+    allowedUpdate.contract_items = String(payload.contract_items ?? '').trim() || null;
+  }
+  if (payload.contract_amount !== undefined) {
+    if (payload.contract_amount === null || payload.contract_amount === '') {
+      allowedUpdate.contract_amount = null;
+    } else {
+      const amt = Number(payload.contract_amount);
+      allowedUpdate.contract_amount = Number.isFinite(amt) && amt >= 0 ? Math.round(amt) : null;
+    }
+  }
+
+  if (Object.keys(allowedUpdate).length === 0) {
+    return res.status(400).json({ error: 'هیچ فیلد معتبری برای ویرایش ارسال نشده است.' });
+  }
+
+  let affectedCustomerId: string | null = null;
+  const localIdx = reportsData.findIndex((r) => String(r.id) === String(id));
+  if (localIdx >= 0 && reportsData[localIdx].customer_id) {
+    affectedCustomerId = String(reportsData[localIdx].customer_id);
+  }
+
+  let updatedRecord: any = null;
+
+  if (directusUrl && directusAdminToken) {
+    try {
+      const existingRes = await directusFetch(
+        `/items/customer_reports/${encodeURIComponent(id)}?fields=id,customer_id`
+      ).catch(() => null);
+      if (existingRes?.data?.customer_id) {
+        affectedCustomerId =
+          typeof existingRes.data.customer_id === 'object'
+            ? String(existingRes.data.customer_id.id)
+            : String(existingRes.data.customer_id);
+      }
+
+      const patched = await directusFetch(`/items/customer_reports/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(allowedUpdate),
+      });
+      updatedRecord = patched?.data || { ...(localIdx >= 0 ? reportsData[localIdx] : { id }), ...allowedUpdate };
+    } catch (err: any) {
+      return res.status(500).json({
+        error: 'REPORT_UPDATE_FAILED',
+        message: `خطا در ویرایش گزارش مذاکره: ${err.message}`,
+      });
+    }
+  }
+
+  if (localIdx >= 0) {
+    reportsData[localIdx] = { ...reportsData[localIdx], ...allowedUpdate };
+    if (!updatedRecord) updatedRecord = reportsData[localIdx];
+  } else if (!updatedRecord) {
+    return res.status(404).json({ error: 'گزارش مورد نظر یافت نشد.' });
+  }
+
+  if (affectedCustomerId) {
+    await syncCustomerFollowupFromLatestReport(affectedCustomerId);
+    if (allowedUpdate.negotiation_status) {
+      const cIdx = customersData.findIndex((c) => String(c.id) === String(affectedCustomerId));
+      if (cIdx >= 0) {
+        const custReports = reportsData
+          .filter((r) => String(r.customer_id) === String(affectedCustomerId))
+          .sort((a, b) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime());
+        if (custReports[0] && String(custReports[0].id) === String(id)) {
+          customersData[cIdx].status = allowedUpdate.negotiation_status;
+        }
+      }
+    }
+  }
+
+  invalidateCustomersCache();
+  invalidateReportsCache();
+  invalidateDashboardSummaryCache();
+  invalidateAnalyticsCache();
+
+  return res.json(normalizeReportRecord(updatedRecord));
+});
+
 router.delete('/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { isAdmin, isPersonnelAdmin } = getRequestUser(req);
+  const reqUser = getRequestUser(req);
 
-  if (!isAdmin && !isPersonnelAdmin) {
-    return res.status(403).json({ error: 'فقط مدیر سیستم اجازه حذف گزارش مذاکره را دارد.' });
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({ error: 'لطفاً ابتدا وارد حساب کاربری خود شوید.' });
+  }
+  if (!reqUser.isSuperAdmin) {
+    return res.status(403).json({ error: 'فقط سوپر ادمین اجازه حذف گزارش مذاکره را دارد.' });
+  }
+  if (!isValidCustomerReportId(id)) {
+    return res.status(400).json({ error: 'شناسه گزارش مذاکره نامعتبر است.' });
   }
 
   let deletedCustId: string | null = null;
-  const foundReport = reportsData.find((r) => r.id === id);
+  const foundReport = reportsData.find((r) => String(r.id) === String(id));
   if (foundReport) deletedCustId = String(foundReport.customer_id);
 
   if (directusUrl && directusAdminToken) {
     try {
-      const repRes = await directusFetch(`/items/customer_reports/${id}?fields=customer_id`).catch(() => null);
+      const repRes = await directusFetch(
+        `/items/customer_reports/${encodeURIComponent(id)}?fields=customer_id`
+      ).catch(() => null);
       if (repRes?.data?.customer_id) {
-        deletedCustId = typeof repRes.data.customer_id === 'object' ? repRes.data.customer_id.id : repRes.data.customer_id;
+        deletedCustId =
+          typeof repRes.data.customer_id === 'object'
+            ? String(repRes.data.customer_id.id)
+            : String(repRes.data.customer_id);
       }
 
-      await directusFetch(`/items/customer_reports/${id}`, { method: 'DELETE' });
-      
+      await directusFetch(`/items/customer_reports/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+      const localIdx = reportsData.findIndex((r) => String(r.id) === String(id));
+      if (localIdx >= 0) {
+        reportsData.splice(localIdx, 1);
+      }
+
       if (deletedCustId) {
         await syncCustomerFollowupFromLatestReport(deletedCustId);
       }
 
+      invalidateCustomersCache();
       invalidateReportsCache();
       invalidateDashboardSummaryCache();
       invalidateAnalyticsCache();
@@ -1112,13 +1266,14 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
   }
 
-  const idx = reportsData.findIndex((r) => r.id === id);
+  const idx = reportsData.findIndex((r) => String(r.id) === String(id));
   if (idx >= 0) {
     reportsData.splice(idx, 1);
   }
   if (deletedCustId) {
     await syncCustomerFollowupFromLatestReport(deletedCustId);
   }
+  invalidateCustomersCache();
   invalidateReportsCache();
   invalidateDashboardSummaryCache();
   invalidateAnalyticsCache();

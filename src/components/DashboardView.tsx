@@ -22,10 +22,23 @@ import {
   CalendarDays,
   Wallet,
   Sparkles,
+  X,
+  Eye,
 } from 'lucide-react';
 import { Customer, CustomerReport, AdministrativeReport, Personnel, BffStatus } from '../types';
 import { formatTimeRemaining, formatPersianDate, formatFollowupDateTime, formatToman, getStatusTheme, toPersianDigits, isPersonnelActive, isPersonnelNeverExpiring, isCustomerNeverExpiring } from '../utils';
-import { DashboardSummary, fetchDashboardSummary } from '../api';
+import { DashboardSummary, fetchDashboardSummary, fetchOnlineUsers, OnlineUserEntry } from '../api';
+
+const ONLINE_ROLE_LABELS: Record<string, string> = {
+  super_admin: 'سوپر ادمین',
+  admin: 'مدیر',
+  sales_manager: 'مدیر فروش',
+  marketer: 'بازاریاب',
+  operator: 'اپراتور',
+  office_staff: 'اداری',
+  remote_task: 'دورکار',
+  accountant: 'حسابدار',
+};
 
 interface DashboardViewProps {
   customers: Customer[];
@@ -61,6 +74,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   activeTenantId,
 }) => {
   const [summary, setSummary] = React.useState<DashboardSummary | null>(dashboardSummary || null);
+  const [onlineUsers, setOnlineUsers] = React.useState<OnlineUserEntry[]>([]);
+  const [isOnlineModalOpen, setIsOnlineModalOpen] = React.useState(false);
+  const [isLoadingOnline, setIsLoadingOnline] = React.useState(false);
+
+  const refreshOnlineUsers = React.useCallback(async (showSpinner = false) => {
+    if (showSpinner) setIsLoadingOnline(true);
+    try {
+      const res = await fetchOnlineUsers();
+      setOnlineUsers(Array.isArray(res?.users) ? res.users : []);
+    } catch {
+      // Keep previous list on transient failures
+    } finally {
+      if (showSpinner) setIsLoadingOnline(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    refreshOnlineUsers(false);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshOnlineUsers(false);
+      }
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [activeTenantId, refreshOnlineUsers]);
+
+  React.useEffect(() => {
+    if (isOnlineModalOpen) {
+      refreshOnlineUsers(true);
+    }
+  }, [isOnlineModalOpen, refreshOnlineUsers]);
 
   React.useEffect(() => {
     if (dashboardSummary) {
@@ -619,8 +663,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] text-[11px] text-slate-500 dark:text-[#888] space-y-1">
-              <div className="flex justify-between">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] text-[11px] text-slate-500 dark:text-[#888] space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setIsOnlineModalOpen(true)}
+                className="w-full flex items-center justify-between py-1.5 px-2 -mx-2 rounded-lg hover:bg-emerald-500/10 transition-colors cursor-pointer group"
+                title="برای مشاهده کاربران آنلاین و فعالیت فعلی آن‌ها کلیک کنید"
+              >
+                <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold group-hover:text-emerald-600 dark:group-hover:text-[#1DB954]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#1DB954] animate-pulse" />
+                  <span>افراد آنلاین الان:</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-[#1DB954] font-bold">
+                  <span>{toPersianDigits(onlineUsers.length)} نفر</span>
+                  <Eye className="w-3.5 h-3.5 opacity-80" />
+                </span>
+              </button>
+              <div className="flex justify-between pt-1 border-t border-slate-200/70 dark:border-[#222]">
                 <span>تعداد کارشناسان فعال:</span>
                 <span className="text-slate-900 dark:text-white font-bold">{toPersianDigits(activePersonnelCount)} نفر</span>
               </div>
@@ -636,6 +695,118 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Online Users Activity Modal */}
+      {isOnlineModalOpen && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center px-3 sm:px-4 pt-[calc(var(--safe-area-top)+0.5rem)] pb-[calc(var(--safe-area-bottom)+0.5rem)] bg-black/70 backdrop-blur-sm"
+          onClick={() => setIsOnlineModalOpen(false)}
+        >
+          <div
+            className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[80dvh] flex flex-col text-slate-900 dark:text-white animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 bg-slate-50 dark:bg-[#121212] border-b border-slate-200 dark:border-[#282828] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 dark:bg-[#1DB954] animate-pulse" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">
+                    افراد آنلاین و فعالیت فعلی ({toPersianDigits(onlineUsers.length)} نفر)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">
+                    وضعیت زنده همکارانی که هم‌اکنون در سامانه فعال هستند
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => refreshOnlineUsers(true)}
+                  disabled={isLoadingOnline}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333] flex items-center justify-center text-slate-600 dark:text-[#B3B3B3] cursor-pointer"
+                  title="بروزرسانی لیست"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOnline ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsOnlineModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333] flex items-center justify-center text-slate-600 dark:text-[#B3B3B3] cursor-pointer"
+                  aria-label="بستن"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
+              {isLoadingOnline && onlineUsers.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500 dark:text-[#A7A7A7]">
+                  در حال دریافت وضعیت کاربران آنلاین...
+                </div>
+              ) : onlineUsers.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500 dark:text-[#A7A7A7]">
+                  هم‌اکنون کاربر آنلاینی ثبت نشده است.
+                </div>
+              ) : (
+                onlineUsers.map((u) => {
+                  const roleLabel = ONLINE_ROLE_LABELS[u.role] || u.role || 'کاربر';
+                  const lastSeenText =
+                    u.seconds_ago <= 10
+                      ? 'همین الان'
+                      : `${toPersianDigits(u.seconds_ago)} ثانیه پیش`;
+                  return (
+                    <div
+                      key={`${u.tenant_id}_${u.personnel_id || u.user_id || u.name}`}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] flex items-start gap-3"
+                    >
+                      <div className="relative shrink-0">
+                        {u.avatar ? (
+                          <img
+                            src={u.avatar}
+                            alt={u.name}
+                            className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-[#333]"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-[#1DB954] font-bold text-sm">
+                            {(u.name || 'ک').charAt(0)}
+                          </div>
+                        )}
+                        <span className="absolute -bottom-0.5 -left-0.5 w-3 h-3 rounded-full bg-emerald-500 dark:bg-[#1DB954] border-2 border-white dark:border-[#121212]" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {u.name}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-[#242424] text-slate-600 dark:text-[#A7A7A7] shrink-0">
+                              {roleLabel}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-emerald-600 dark:text-[#1DB954] font-mono shrink-0">
+                            {lastSeenText}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                          {u.activity}
+                        </div>
+                        {u.detail && (
+                          <div className="text-[10px] text-slate-500 dark:text-[#888] mt-0.5 truncate">
+                            {u.detail}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

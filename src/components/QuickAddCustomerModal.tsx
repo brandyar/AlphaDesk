@@ -27,6 +27,7 @@ import {
 import { checkDuplicateContact } from '../api';
 import { PersianDatePicker } from './PersianDatePicker';
 import { FreePoolDuplicateAlert } from './FreePoolDuplicateAlert';
+import { BusinessTypeSelector } from './BusinessTypeSelector';
 import { toPersianDigits, isPersonnelActive } from '../utils';
 
 interface QuickPhoneRow {
@@ -93,6 +94,7 @@ export const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({
 
   const [personName, setPersonName] = useState('');
   const [businessName, setBusinessName] = useState('');
+  const [businessType, setBusinessType] = useState('');
   const [phones, setPhones] = useState<QuickPhoneRow[]>([
     { channel_type: 'mobile', value: '', is_primary: true },
   ]);
@@ -111,6 +113,7 @@ export const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({
       const normalizedInitPhone = initialPhone ? normalizeInputDigits(initialPhone).trim() : '';
       setPersonName('');
       setBusinessName('');
+      setBusinessType('');
       setPhones([{ channel_type: 'mobile', value: normalizedInitPhone, is_primary: true }]);
       setNextFollowupDate(getTomorrowDefaultIso());
       setNotes('');
@@ -302,6 +305,12 @@ export const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({
       return;
     }
 
+    const cleanBusinessType = businessType.trim();
+    if (!cleanBusinessType) {
+      setSubmitError('لطفاً شغل / زمینه فعالیت مشتری را انتخاب کنید.');
+      return;
+    }
+
     const filledPhones = phones
       .map((p) => ({
         ...p,
@@ -419,6 +428,7 @@ export const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({
       await onQuickAdd({
         customerPayload: {
           company_name: companyTitle,
+          business_type: cleanBusinessType,
           manager_name: cleanPerson,
           negotiator_name: cleanPerson,
           manager_phones: mobiles.slice(0, 2),
@@ -555,6 +565,21 @@ export const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({
                   className="w-full h-10 px-3 bg-white dark:bg-[#242424] border border-slate-300 dark:border-[#333] rounded-lg text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#777] focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-[#1DB954]"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-[#B3B3B3] mb-1.5 flex items-center gap-1">
+                <span>شغل / زمینه فعالیت</span>
+                <span className="text-red-500 dark:text-[#E22134]">*</span>
+              </label>
+              <BusinessTypeSelector
+                value={businessType}
+                onChange={(val) => {
+                  setBusinessType(val);
+                  setSubmitError(null);
+                }}
+                placeholder="جستجو و انتخاب شغل / زمینه فعالیت..."
+              />
             </div>
           </div>
 

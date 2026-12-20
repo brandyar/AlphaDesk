@@ -34,7 +34,8 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { Customer, CustomerReport, Personnel, NegotiationStatus, ChannelType, CustomerContact, AuthUser, CustomerPhoneOption, DuplicateCheckResult, ReportCommissionType } from '../types';
-import { checkDuplicateContact } from '../api';
+import { checkDuplicateContact, deleteCustomerReport } from '../api';
+import { EditCustomerReportModal } from './EditCustomerReportModal';
 import {
   formatTimeRemaining,
   formatPersianDate,
@@ -76,6 +77,7 @@ interface CustomerDetailModalProps {
   currentPersonnel: Personnel | null;
   currentUser?: AuthUser | null;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   isMinimized?: boolean;
   onToggleMinimize?: () => void;
   isPopup?: boolean;
@@ -99,6 +101,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   currentPersonnel,
   currentUser,
   isAdmin,
+  isSuperAdmin = false,
   isMinimized = false,
   onToggleMinimize,
   isPopup = true,
@@ -130,6 +133,10 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
 
   // New report form state
   const [showAddReport, setShowAddReport] = useState(false);
+  const [editingReportItem, setEditingReportItem] = useState<CustomerReport | null>(null);
+  const [deletingReportItem, setDeletingReportItem] = useState<CustomerReport | null>(null);
+  const [isDeletingReport, setIsDeletingReport] = useState(false);
+  const [deleteReportError, setDeleteReportError] = useState<string | null>(null);
   const customerPhoneOptions = React.useMemo(() => getCustomerPhoneOptions(customer), [customer]);
   const [customerNegotiatorName, setCustomerNegotiatorName] = useState(''); // EMPTY by default as requested
   const [staffNegotiatorName, setStaffNegotiatorName] = useState(
@@ -1634,10 +1641,35 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                             {formatStatusLabel(rep.negotiation_status)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-[#A7A7A7]">
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#A7A7A7] flex-wrap">
                           <span className="font-mono">امتیاز: {rep.negotiation_score}/10</span>
                           <span>·</span>
                           <span>{formatPersianDateTime(rep.date_created)}</span>
+                          {isSuperAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setEditingReportItem(rep)}
+                                className="h-6 px-2 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                                title="ویرایش گزارش (ویژه سوپر ادمین)"
+                              >
+                                <Edit2 className="w-2.5 h-2.5" />
+                                <span>ویرایش</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteReportError(null);
+                                  setDeletingReportItem(rep);
+                                }}
+                                className="h-6 px-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                                title="حذف گزارش (ویژه سوپر ادمین)"
+                              >
+                                <Trash2 className="w-2.5 h-2.5" />
+                                <span>حذف</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -1764,6 +1796,79 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
             </div>
           </div>
         </div>
+
+      {/* Super Admin Edit Report Modal */}
+      {isSuperAdmin && (
+        <EditCustomerReportModal
+          report={editingReportItem}
+          isOpen={Boolean(editingReportItem)}
+          onClose={() => setEditingReportItem(null)}
+          onUpdated={(updated) => {
+            window.dispatchEvent(new CustomEvent('crm_report_saved', { detail: updated }));
+          }}
+        />
+      )}
+
+      {/* Super Admin Delete Report Confirm Modal */}
+      {isSuperAdmin && deletingReportItem && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center px-3 bg-black/75 backdrop-blur-sm"
+          onClick={() => !isDeletingReport && setDeletingReportItem(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl text-slate-900 dark:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-500/15 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold">حذف گزارش مذاکره</h3>
+                <p className="text-xs text-slate-600 dark:text-[#A7A7A7] leading-relaxed">
+                  آیا از حذف این گزارش مذاکره مطمئن هستید؟ این عملیات غیرقابل بازگشت است.
+                </p>
+              </div>
+            </div>
+            {deleteReportError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-xs text-rose-700 dark:text-rose-300">
+                {deleteReportError}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingReport}
+                onClick={() => setDeletingReportItem(null)}
+                className="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333] text-xs font-semibold cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingReport}
+                onClick={async () => {
+                  setIsDeletingReport(true);
+                  setDeleteReportError(null);
+                  try {
+                    const deletedId = deletingReportItem.id;
+                    await deleteCustomerReport(deletedId);
+                    setDeletingReportItem(null);
+                    window.dispatchEvent(new CustomEvent('crm_report_deleted', { detail: { id: deletedId } }));
+                  } catch (err: any) {
+                    setDeleteReportError(err?.message || 'خطا در حذف گزارش');
+                  } finally {
+                    setIsDeletingReport(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              >
+                {isDeletingReport ? 'در حال حذف...' : 'تایید و حذف'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 

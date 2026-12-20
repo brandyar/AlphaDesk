@@ -20,6 +20,8 @@ import {
   Loader2,
   ArrowUpDown,
   Sparkles,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import { CustomerReport, Customer, Personnel, NegotiationStatus, AuthUser } from '../types';
 import {
@@ -36,7 +38,8 @@ import {
   isCustomerNeverExpiring,
 } from '../utils';
 import { PaginationControl } from './PaginationControl';
-import { fetchCustomerReportsPaginated } from '../api';
+import { fetchCustomerReportsPaginated, deleteCustomerReport } from '../api';
+import { EditCustomerReportModal } from './EditCustomerReportModal';
 
 interface ReportsViewProps {
   reports: CustomerReport[];
@@ -45,6 +48,7 @@ interface ReportsViewProps {
   currentPersonnel?: Personnel | null;
   currentUser?: AuthUser | null;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   onOpenAddReportModal: (preselectedCustomerId?: string) => void;
   onSelectCustomer: (customer: Customer) => void;
   activeTenantId?: string;
@@ -80,10 +84,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   currentPersonnel,
   currentUser,
   isAdmin,
+  isSuperAdmin = false,
   onOpenAddReportModal,
   onSelectCustomer,
   activeTenantId,
 }) => {
+  const [editingReport, setEditingReport] = useState<CustomerReport | null>(null);
+  const [deletingReport, setDeletingReport] = useState<CustomerReport | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const userIsAdmin = Boolean(
     currentPersonnel
       ? currentPersonnel.role === 'admin' || currentPersonnel.role === 'sales_manager'
@@ -1057,16 +1066,43 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </div>
                   )}
 
-                  {customer && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectCustomer(customer)}
-                      className="text-xs text-emerald-600 dark:text-[#1DB954] hover:underline font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>مشاهده پرونده کامل</span>
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {isSuperAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditingReport(rep)}
+                          className="h-7 px-2.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                          title="ویرایش گزارش (ویژه سوپر ادمین)"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          <span>ویرایش</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeletingReport(rep);
+                          }}
+                          className="h-7 px-2.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                          title="حذف گزارش (ویژه سوپر ادمین)"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>حذف</span>
+                        </button>
+                      </>
+                    )}
+                    {customer && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectCustomer(customer)}
+                        className="text-xs text-emerald-600 dark:text-[#1DB954] hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>مشاهده پرونده کامل</span>
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -1089,6 +1125,83 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         }}
         label="گزارش مذاکره"
       />
+
+      {/* Super Admin Edit Report Modal */}
+      {isSuperAdmin && (
+        <EditCustomerReportModal
+          report={editingReport}
+          isOpen={Boolean(editingReport)}
+          onClose={() => setEditingReport(null)}
+          onUpdated={(updated) => {
+            setReportList((prev) => prev.map((r) => (String(r.id) === String(updated.id) ? updated : r)));
+            window.dispatchEvent(new CustomEvent('crm_report_saved', { detail: updated }));
+          }}
+        />
+      )}
+
+      {/* Super Admin Delete Report Confirm Modal */}
+      {isSuperAdmin && deletingReport && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center px-3 bg-black/75 backdrop-blur-sm"
+          onClick={() => !isDeleting && setDeletingReport(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl text-slate-900 dark:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-500/15 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold">حذف گزارش مذاکره</h3>
+                <p className="text-xs text-slate-600 dark:text-[#A7A7A7] leading-relaxed">
+                  آیا از حذف این گزارش مذاکره مطمئن هستید؟ این عملیات غیرقابل بازگشت است.
+                </p>
+              </div>
+            </div>
+            {deleteError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-xs text-rose-700 dark:text-rose-300">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeletingReport(null)}
+                className="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333] text-xs font-semibold cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={async () => {
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    await deleteCustomerReport(deletingReport.id);
+                    const deletedId = deletingReport.id;
+                    setDeletingReport(null);
+                    setReportList((prev) => prev.filter((r) => String(r.id) !== String(deletedId)));
+                    setTotalCount((prev) => Math.max(0, prev - 1));
+                    window.dispatchEvent(new CustomEvent('crm_report_deleted', { detail: { id: deletedId } }));
+                  } catch (err: any) {
+                    setDeleteError(err?.message || 'خطا در حذف گزارش');
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>تایید و حذف</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

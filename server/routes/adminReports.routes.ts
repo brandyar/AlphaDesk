@@ -205,6 +205,13 @@ function buildSafeTasksSummary(
   return status === 'draft' ? DRAFT_SUMMARY_PLACEHOLDER : 'ثبت گزارش عملکرد روزانه';
 }
 
+function parseOptionalCount(raw: any): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, Math.round(num));
+}
+
 function normalizeReport(r: any): AdministrativeReport {
   let hourly = r.hourly_logs;
   if (typeof hourly === 'string' && (hourly.startsWith('[') || hourly.startsWith('{'))) {
@@ -246,9 +253,9 @@ function normalizeReport(r: any): AdministrativeReport {
     personnel_id: normalizedPersonnelId,
     personnel_name: normalizedPersonnelName,
     report_date: extractReportDateYmd(r.report_date, r.date_created),
-    calls_count: Number(r.calls_count) || 0,
-    successful_contacts: Number(r.successful_contacts) || 0,
-    leads_converted: Number(r.leads_converted) || 0,
+    calls_count: parseOptionalCount(r.calls_count),
+    successful_contacts: parseOptionalCount(r.successful_contacts),
+    leads_converted: parseOptionalCount(r.leads_converted),
     tasks_summary: typeof r.tasks_summary === 'string' ? r.tasks_summary : '',
     challenges: typeof r.challenges === 'string' ? r.challenges : '',
     tomorrow_plan: typeof r.tomorrow_plan === 'string' ? r.tomorrow_plan : '',
@@ -603,9 +610,9 @@ const postHandler = async (req: Request, res: Response) => {
     personnel_id: resolved.personnelId || personnelId || userId || 'p-1',
     personnel_name: resolved.personnelName || rawPName || 'پرسنل شرکت',
     report_date: reportDateYmd,
-    calls_count: Math.max(0, Number(payload.calls_count) || 0),
-    successful_contacts: Math.max(0, Number(payload.successful_contacts) || 0),
-    leads_converted: Math.max(0, Number(payload.leads_converted) || 0),
+    calls_count: parseOptionalCount(payload.calls_count),
+    successful_contacts: parseOptionalCount(payload.successful_contacts),
+    leads_converted: parseOptionalCount(payload.leads_converted),
     tasks_summary: safeTasksSummary,
     challenges: typeof payload.challenges === 'string' ? payload.challenges : '',
     tomorrow_plan: typeof payload.tomorrow_plan === 'string' ? payload.tomorrow_plan : '',
@@ -811,8 +818,8 @@ const patchHandler = async (req: Request, res: Response) => {
           return res.status(403).json({ error: 'شما فقط مجاز به ویرایش پیش‌نویس گزارش‌های خود هستید.' });
         }
 
-        if (existingNormalized.status === 'submitted') {
-          return res.status(403).json({ error: 'این گزارش ثبت نهایی شده است و امکان ویرایش آن وجود ندارد.' });
+        if (existingNormalized.status === 'submitted' && !isSuperAdmin) {
+          return res.status(403).json({ error: 'فقط سوپر ادمین مجاز به ویرایش گزارش ثبت نهایی شده است.' });
         }
       }
 
@@ -823,11 +830,11 @@ const patchHandler = async (req: Request, res: Response) => {
       // Only send columns that actually exist in Directus administrative_reports schema (no date_updated!)
       const updateData: Record<string, any> = {
         report_date: payload.report_date ? extractReportDateYmd(payload.report_date) : undefined,
-        calls_count: payload.calls_count !== undefined ? Math.max(0, Number(payload.calls_count) || 0) : undefined,
+        calls_count: payload.calls_count !== undefined ? parseOptionalCount(payload.calls_count) : undefined,
         successful_contacts:
-          payload.successful_contacts !== undefined ? Math.max(0, Number(payload.successful_contacts) || 0) : undefined,
+          payload.successful_contacts !== undefined ? parseOptionalCount(payload.successful_contacts) : undefined,
         leads_converted:
-          payload.leads_converted !== undefined ? Math.max(0, Number(payload.leads_converted) || 0) : undefined,
+          payload.leads_converted !== undefined ? parseOptionalCount(payload.leads_converted) : undefined,
         tasks_summary:
           payload.tasks_summary !== undefined || formattedHourlyLogs !== undefined
             ? buildSafeTasksSummary(
@@ -878,9 +885,9 @@ const patchHandler = async (req: Request, res: Response) => {
             personnel_id: resolved.personnelId || personnelId || userId || 'p-1',
             personnel_name: resolved.personnelName || payload.personnel_name || userName || 'پرسنل شرکت',
             report_date: extractReportDateYmd(payload.report_date),
-            calls_count: Math.max(0, Number(payload.calls_count) || 0),
-            successful_contacts: Math.max(0, Number(payload.successful_contacts) || 0),
-            leads_converted: Math.max(0, Number(payload.leads_converted) || 0),
+            calls_count: parseOptionalCount(payload.calls_count),
+            successful_contacts: parseOptionalCount(payload.successful_contacts),
+            leads_converted: parseOptionalCount(payload.leads_converted),
             tasks_summary: buildSafeTasksSummary(payload.tasks_summary, insertHourly, insertStatus),
             challenges: typeof payload.challenges === 'string' ? payload.challenges : '',
             tomorrow_plan: typeof payload.tomorrow_plan === 'string' ? payload.tomorrow_plan : '',
@@ -936,13 +943,20 @@ const patchHandler = async (req: Request, res: Response) => {
     ) {
       return res.status(403).json({ error: 'شما فقط مجاز به ویرایش پیش‌نویس گزارش‌های خود هستید.' });
     }
-    if (existing.status === 'submitted') {
-      return res.status(403).json({ error: 'این گزارش ثبت نهایی شده است و امکان ویرایش آن وجود ندارد.' });
+    if (existing.status === 'submitted' && !isSuperAdmin) {
+      return res.status(403).json({ error: 'فقط سوپر ادمین مجاز به ویرایش گزارش ثبت نهایی شده است.' });
     }
     const merged = normalizeReport({
       ...existing,
       ...payload,
       id: existing.id,
+      calls_count: payload.calls_count !== undefined ? parseOptionalCount(payload.calls_count) : existing.calls_count,
+      successful_contacts:
+        payload.successful_contacts !== undefined
+          ? parseOptionalCount(payload.successful_contacts)
+          : existing.successful_contacts,
+      leads_converted:
+        payload.leads_converted !== undefined ? parseOptionalCount(payload.leads_converted) : existing.leads_converted,
       status: nextStatus || existing.status,
       tasks_summary: buildSafeTasksSummary(
         payload.tasks_summary !== undefined ? payload.tasks_summary : existing.tasks_summary,
@@ -969,5 +983,40 @@ const patchHandler = async (req: Request, res: Response) => {
 
 router.patch('/api/administrative-reports/:id', patchHandler);
 router.patch('/api/admin-reports/:id', patchHandler);
+
+// DELETE /api/administrative-reports/:id and alias /api/admin-reports/:id (STRICTLY Super Admin ONLY)
+const deleteHandler = async (req: Request, res: Response) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({ error: 'لطفاً ابتدا وارد حساب کاربری خود شوید.' });
+  }
+  if (!reqUser.isSuperAdmin) {
+    return res.status(403).json({ error: 'فقط سوپر ادمین مجاز به حذف گزارش عملکرد روزانه است.' });
+  }
+
+  const { id } = req.params;
+  if (!isValidReportId(id)) {
+    return res.status(400).json({ error: 'شناسه گزارش اداری نامعتبر است.' });
+  }
+
+  if (hasDirectusAccess()) {
+    try {
+      await directusFetch(`/items/administrative_reports/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (!msg.includes('404') && !msg.includes('not found')) {
+        return res.status(500).json({ error: `خطا در حذف گزارش اداری: ${err.message}` });
+      }
+    }
+  }
+
+  setAdminReportsData(adminReportsData.filter((r) => String(r.id) !== String(id)));
+  return res.status(204).send();
+};
+
+router.delete('/api/administrative-reports/:id', deleteHandler);
+router.delete('/api/admin-reports/:id', deleteHandler);
 
 export default router;

@@ -1186,6 +1186,33 @@ export async function createCustomerReport(payload: Partial<CustomerReport>): Pr
   return handleResponse<CustomerReport>(res, 'خطا در ثبت گزارش مذاکره در پایگاه داده');
 }
 
+export async function updateCustomerReport(
+  id: string,
+  payload: Partial<CustomerReport>
+): Promise<CustomerReport> {
+  const res = await fetch(`${BASE_URL}/customer-reports/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CustomerReport>(res, 'خطا در ویرایش گزارش مذاکره');
+}
+
+export async function deleteCustomerReport(id: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/customer-reports/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: getBffHeaders(),
+  });
+  if (!res.ok) {
+    let errorMsg = 'خطا در حذف گزارش مذاکره';
+    try {
+      const data = await res.json();
+      errorMsg = data.message || data.error || errorMsg;
+    } catch {}
+    throw new Error(errorMsg);
+  }
+}
+
 export async function fetchColdLeads(options?: { page?: number; limit?: number }): Promise<ColdLead[]> {
   const params = new URLSearchParams();
   if (options?.page) params.append('page', String(options.page));
@@ -1281,6 +1308,21 @@ export async function updateAdminReport(id: string, payload: Partial<Administrat
     body: JSON.stringify(payload),
   });
   return handleResponse<AdministrativeReport>(res, 'خطا در ویرایش گزارش عملکرد اداری');
+}
+
+export async function deleteAdminReport(id: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/administrative-reports/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: getBffHeaders(),
+  });
+  if (!res.ok) {
+    let errorMsg = 'خطا در حذف گزارش عملکرد روزانه';
+    try {
+      const data = await res.json();
+      errorMsg = data.message || data.error || errorMsg;
+    } catch {}
+    throw new Error(errorMsg);
+  }
 }
 
 // -------------------------------------------------------------
@@ -2187,4 +2229,48 @@ export async function createBusinessType(
     body: JSON.stringify({ name, category }),
   });
   return handleResponse<BusinessTypeItem>(res, 'خطا در افزودن شغل / زمینه فعالیت جدید');
+}
+
+export interface OnlineUserEntry {
+  user_id: string;
+  personnel_id: string;
+  name: string;
+  role: string;
+  avatar: string;
+  tenant_id: string;
+  tab: string;
+  activity: string;
+  detail?: string;
+  last_seen_at: string;
+  seconds_ago: number;
+}
+
+export interface OnlineUsersResponse {
+  count: number;
+  window_seconds: number;
+  users: OnlineUserEntry[];
+}
+
+export async function sendPresenceHeartbeat(payload: {
+  tab: string;
+  activity: string;
+  detail?: string;
+}): Promise<void> {
+  if (!currentAuthToken && !currentAuthUser && !currentPersonnelContext) return;
+  try {
+    await fetch(`${BASE_URL}/presence/heartbeat`, {
+      method: 'POST',
+      headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Heartbeat failures are non-fatal
+  }
+}
+
+export async function fetchOnlineUsers(): Promise<OnlineUsersResponse> {
+  const res = await fetch(`${BASE_URL}/presence/online`, {
+    headers: getBffHeaders(),
+  });
+  return handleResponse<OnlineUsersResponse>(res, 'خطا در دریافت لیست کاربران آنلاین');
 }
