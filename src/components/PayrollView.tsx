@@ -71,6 +71,11 @@ interface PayrollViewProps {
   currentPersonnel: Personnel | null;
   isAdmin: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  onOpenCustomerReport?: (
+    customerId: string,
+    reportId?: string | null,
+    fallbackInfo?: { company_name?: string; manager_name?: string }
+  ) => void;
 }
 
 const JALALI_MONTH_NAMES = [
@@ -93,6 +98,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
   currentPersonnel,
   isAdmin,
   showToast,
+  onOpenCustomerReport,
 }) => {
   // SubTabs: 'calculations' (محاسبه ماهانه), 'adjustments' (پاداش و کسری), 'configs' (قرارداد پرسنل), 'slips' (آرشیو فیش‌ها)
   const [activeSubTab, setActiveSubTab] = useState<'calculations' | 'adjustments' | 'configs' | 'slips'>('calculations');
@@ -1861,6 +1867,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
             await handleCalculateSingle(selectedBreakdownItem.personnel_id, true);
           }}
           showToast={showToast}
+          onOpenCustomerReport={onOpenCustomerReport}
         />
       )}
 

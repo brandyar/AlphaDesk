@@ -1551,6 +1551,71 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Super Admin Delete Admin Report Confirm Modal */}
+      {isSuperAdmin && deletingReport && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center px-3 bg-black/75 backdrop-blur-sm"
+          onClick={() => !isDeleting && setDeletingReport(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl text-slate-900 dark:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-500/15 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold">حذف گزارش عملکرد روزانه</h3>
+                <p className="text-xs text-slate-600 dark:text-[#A7A7A7] leading-relaxed">
+                  آیا از حذف گزارش روزانه «{deletingReport.personnel_name}» مورخ{' '}
+                  {formatPersianDate(deletingReport.report_date)} مطمئن هستید؟ این عملیات غیرقابل بازگشت است.
+                </p>
+              </div>
+            </div>
+            {deleteError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-xs text-rose-700 dark:text-rose-300">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeletingReport(null)}
+                className="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#282828] dark:hover:bg-[#333] text-xs font-semibold cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={async () => {
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    const deletedId = deletingReport.id;
+                    await deleteAdminReport(deletedId);
+                    setDeletingReport(null);
+                    setItems((prev) => prev.filter((r) => String(r.id) !== String(deletedId)));
+                    setTotalCount((prev) => Math.max(0, prev - 1));
+                    window.dispatchEvent(new CustomEvent('crm_admin_report_deleted', { detail: { id: deletedId } }));
+                  } catch (err: any) {
+                    setDeleteError(err?.message || 'خطا در حذف گزارش عملکرد');
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>تایید و حذف</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

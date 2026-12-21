@@ -719,6 +719,9 @@ export interface PayrollContractItem {
   contract_amount?: number | null;
   contract_items?: string | null;
   customer_id?: string;
+  customer_name?: string | null;
+  customer_company_name?: string | null;
+  customer_manager_name?: string | null;
   commission_type?: ReportCommissionType;
   unit_commission_items?: UnitCommissionItem[];
   manual_commission_amount?: number;

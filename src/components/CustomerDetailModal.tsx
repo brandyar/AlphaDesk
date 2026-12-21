@@ -83,6 +83,7 @@ interface CustomerDetailModalProps {
   isPopup?: boolean;
   enableUnitSalesCommission?: boolean;
   tenantUnitSalesMap?: Record<string, boolean>;
+  highlightReportTarget?: { reportId: string; nonce: number } | null;
 }
 
 export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
@@ -107,6 +108,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   isPopup = true,
   enableUnitSalesCommission = false,
   tenantUnitSalesMap,
+  highlightReportTarget = null,
 }) => {
   const userIsAdmin = Boolean(
     isAdmin ||
@@ -209,6 +211,53 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   const [transferringCustomerId, setTransferringCustomerId] = useState<string | null>(null);
   const quickContactDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportsSectionRef = React.useRef<HTMLDivElement | null>(null);
+  const reportElementRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+  const lastHighlightedNonceRef = React.useRef<number | null>(null);
+  const highlightTimersRef = React.useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const [flashingReportId, setFlashingReportId] = useState<string | null>(null);
+
+  // Clean up highlight timers on unmount
+  React.useEffect(() => {
+    return () => {
+      highlightTimersRef.current.forEach((t) => clearTimeout(t));
+      highlightTimersRef.current = [];
+    };
+  }, []);
+
+  // Scroll to target report & trigger Telegram-style background highlight flash
+  React.useEffect(() => {
+    if (!isOpen || isMinimized || !highlightReportTarget?.reportId) return;
+    if (lastHighlightedNonceRef.current === highlightReportTarget.nonce) return;
+
+    const targetId = String(highlightReportTarget.reportId);
+    const reportsArr = Array.isArray(customer?.reports) ? customer.reports : [];
+    const hasTarget = reportsArr.some((r) => String(r.id) === targetId);
+    if (!hasTarget) return;
+
+    lastHighlightedNonceRef.current = highlightReportTarget.nonce;
+
+    // Clear any previous flash timers
+    highlightTimersRef.current.forEach((t) => clearTimeout(t));
+    highlightTimersRef.current = [];
+    setFlashingReportId(null);
+
+    const scrollTimer = setTimeout(() => {
+      const el = reportElementRefs.current[targetId];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      const flashStartTimer = setTimeout(() => {
+        setFlashingReportId(targetId);
+        const flashEndTimer = setTimeout(() => {
+          setFlashingReportId((curr) => (curr === targetId ? null : curr));
+        }, 2500);
+        highlightTimersRef.current.push(flashEndTimer);
+      }, 220);
+      highlightTimersRef.current.push(flashStartTimer);
+    }, 120);
+
+    highlightTimersRef.current.push(scrollTimer);
+  }, [highlightReportTarget, isOpen, isMinimized, customer?.id, customer?.reports]);
 
   React.useEffect(() => {
     if (justClaimedFromDuplicate && isOpen && !isMinimized) {
@@ -1614,10 +1663,16 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
               {safeReports.length > 0 ? (
                 safeReports.map((rep) => {
                   const repTheme = getStatusTheme(rep.negotiation_status);
+                  const isFlashingTarget = flashingReportId === String(rep.id);
                   return (
                     <div
                       key={rep.id}
-                      className="p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] space-y-2 hover:border-slate-300 dark:hover:border-[#3e3e3e] transition-colors shadow-sm"
+                      ref={(el) => {
+                        reportElementRefs.current[String(rep.id)] = el;
+                      }}
+                      className={`p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] space-y-2 hover:border-slate-300 dark:hover:border-[#3e3e3e] transition-colors shadow-sm scroll-mt-28 ${
+                        isFlashingTarget ? 'report-jump-highlight' : ''
+                      }`}
                     >
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div className="flex items-center gap-2.5 flex-wrap">

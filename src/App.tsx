@@ -206,6 +206,10 @@ export default function App() {
 
   // Modals State
   const [activeCustomerModalId, setActiveCustomerModalId] = useState<string | null>(null);
+  const [highlightedReportTarget, setHighlightedReportTarget] = useState<{
+    reportId: string;
+    nonce: number;
+  } | null>(null);
   const [justClaimedCustomerId, setJustClaimedCustomerId] = useState<string | null>(null);
   const [minimizedCustomerIds, setMinimizedCustomerIds] = useState<string[]>([]);
   const [customerModalCache, setCustomerModalCache] = useState<Record<string, Customer>>({});
@@ -299,6 +303,169 @@ export default function App() {
   const canAccessSaasAdminTab = isSuperAdmin;
 
   const [isTabPending, startTabTransition] = React.useTransition();
+
+  // Keep global state synchronized when a Super Admin edits/deletes a negotiation or daily report
+  useEffect(() => {
+    const onReportSaved = (e: any) => {
+      const saved: CustomerReport | undefined = e?.detail;
+      if (!saved || !saved.id) return;
+      const savedId = String(saved.id);
+      const custId =
+        typeof saved.customer_id === 'object' && saved.customer_id !== null
+          ? String((saved.customer_id as any).id || '')
+          : String(saved.customer_id || '');
+      setReports((prev) =>
+        prev.some((r) => String(r.id) === savedId)
+          ? prev.map((r) => (String(r.id) === savedId ? { ...r, ...saved } : r))
+          : prev
+      );
+      if (custId) {
+        setCustomerModalCache((prev) => {
+          const cached = prev[custId];
+          if (!cached || !Array.isArray(cached.reports)) return prev;
+          return {
+            ...prev,
+            [custId]: {
+              ...cached,
+              reports: cached.reports.map((r) =>
+                String(r.id) === savedId ? { ...r, ...saved } : r
+              ),
+            },
+          };
+        });
+      }
+    };
+
+    const onReportDeleted = (e: any) => {
+      const deletedId = String(e?.detail?.id || '');
+      if (!deletedId) return;
+      setReports((prev) => prev.filter((r) => String(r.id) !== deletedId));
+      setCustomerModalCache((prev) => {
+        let changed = false;
+        const next: Record<string, Customer> = {};
+        for (const [cid, cust] of Object.entries(prev)) {
+          if (Array.isArray(cust.reports) && cust.reports.some((r) => String(r.id) === deletedId)) {
+            changed = true;
+            next[cid] = {
+              ...cust,
+              reports: cust.reports.filter((r) => String(r.id) !== deletedId),
+            };
+          } else {
+            next[cid] = cust;
+          }
+        }
+        return changed ? next : prev;
+      });
+      fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
+    };
+
+    const onAdminReportDeleted = (e: any) => {
+      const deletedId = String(e?.detail?.id || '');
+      if (!deletedId) return;
+      setAdminReports((prev) => prev.filter((r) => String(r.id) !== deletedId));
+    };
+
+    window.addEventListener('crm_report_saved', onReportSaved);
+    window.addEventListener('crm_report_deleted', onReportDeleted);
+    window.addEventListener('crm_admin_report_deleted', onAdminReportDeleted);
+    return () => {
+      window.removeEventListener('crm_report_saved', onReportSaved);
+      window.removeEventListener('crm_report_deleted', onReportDeleted);
+      window.removeEventListener('crm_admin_report_deleted', onAdminReportDeleted);
+    };
+  }, []);
+
+  // Broadcast live presence heartbeat (who is online & what they are doing)
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const TAB_ACTIVITY: Record<string, string> = {
+      dashboard: 'در حال مشاهده داشبورد',
+      customers: 'در حال مشاهده لیست مشتریان',
+      customer_detail: 'در حال مشاهده پرونده مشتری',
+      free_customers: 'در حال بررسی حوضچه مشتریان آزاد',
+      reports: 'در حال بررسی گزارش‌های مذاکره',
+      analytics: 'در حال مشاهده گزارشات نموداری',
+      cold_leads: 'در حال بررسی بانک شماره‌های اولیه',
+      admin_reports: 'در حال مشاهده گزارش عملکرد پرسنل',
+      team: 'در حال مدیریت تیم و کاربران',
+      personal_portal: 'در حال کار با پنل شخصی',
+      payroll: 'در حال کار با بخش حقوق و پورسانت',
+      tenants: 'در حال مدیریت سازمان‌ها',
+      subscription: 'در حال مشاهده اشتراک و صورتحساب',
+      saas_admin: 'در حال کار با پنل مدیریت پلتفرم',
+    };
+
+    const getActivityPayload = () => {
+      let activity = TAB_ACTIVITY[activeTab] || 'فعال در سامانه';
+      let detail = '';
+
+      if (isQuickAddModalOpen) {
+        activity = 'در حال افزودن سریع شماره جدید';
+      } else if (isAddReportModalOpen) {
+        activity = 'در حال ثبت گزارش مذاکره';
+        const c =
+          reportPreselectedCustomer ||
+          (reportPreselectedCustomerId
+            ? customerModalCache[reportPreselectedCustomerId] ||
+              customers.find((x) => String(x.id) === String(reportPreselectedCustomerId))
+            : undefined);
+        if (c?.company_name || c?.manager_name) {
+          detail = `مشتری: ${c.company_name || c.manager_name}`;
+        }
+      } else if (isCustomerModalOpen) {
+        activity = editingCustomer ? 'در حال ویرایش پرونده مشتری' : 'در حال ثبت مشتری جدید';
+        if (editingCustomer?.company_name || editingCustomer?.manager_name) {
+          detail = `مشتری: ${editingCustomer.company_name || editingCustomer.manager_name}`;
+        }
+      } else if (isMergeModalOpen) {
+        activity = 'در حال ادغام پرونده‌های مشتریان';
+      } else if (activeCustomerModalId || activeTab === ('customer_detail' as NavTab)) {
+        activity = 'در حال مشاهده پرونده مشتری';
+        const c = activeCustomerModalId
+          ? customerModalCache[activeCustomerModalId] ||
+            customers.find((x) => String(x.id) === String(activeCustomerModalId))
+          : undefined;
+        if (c?.company_name || c?.manager_name) {
+          detail = `مشتری: ${c.company_name || c.manager_name}`;
+        }
+      }
+
+      return { tab: activeTab, activity, detail };
+    };
+
+    const sendNow = () => {
+      if (document.visibilityState === 'visible') {
+        sendPresenceHeartbeat(getActivityPayload());
+      }
+    };
+
+    sendNow();
+    const interval = setInterval(sendNow, 25000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') sendNow();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [
+    currentUser,
+    activeTab,
+    activeTenantId,
+    isQuickAddModalOpen,
+    isAddReportModalOpen,
+    isCustomerModalOpen,
+    isMergeModalOpen,
+    editingCustomer,
+    activeCustomerModalId,
+    reportPreselectedCustomerId,
+    reportPreselectedCustomer,
+    customerModalCache,
+    customers,
+  ]);
 
   // Keep global state synchronized when a Super Admin edits/deletes a negotiation or daily report
   useEffect(() => {
@@ -1595,9 +1762,37 @@ export default function App() {
       .catch(() => {});
   };
 
+  const openCustomerWithReport = (
+    customerId: string,
+    reportId?: string | null,
+    fallbackInfo?: { company_name?: string; manager_name?: string }
+  ) => {
+    if (!customerId) return;
+    const cid = String(customerId);
+    const existing =
+      customerModalCache[cid] || customers.find((c) => String(c.id) === cid);
+
+    if (reportId) {
+      setHighlightedReportTarget({ reportId: String(reportId), nonce: Date.now() });
+    } else {
+      setHighlightedReportTarget(null);
+    }
+
+    if (existing) {
+      openCustomerDetail(existing);
+    } else {
+      openCustomerDetail({
+        id: cid,
+        company_name: fallbackInfo?.company_name || 'پرونده مشتری',
+        manager_name: fallbackInfo?.manager_name || '',
+      } as Customer);
+    }
+  };
+
   const handleMinimizeCustomer = (customerId: string) => {
     setMinimizedCustomerIds((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]));
     setActiveCustomerModalId((curr) => (curr === customerId ? null : curr));
+    setHighlightedReportTarget(null);
   };
 
   const handleRestoreCustomer = (customerId: string) => {
@@ -1608,6 +1803,7 @@ export default function App() {
   const handleCloseCustomerModal = (customerId: string) => {
     setActiveCustomerModalId((curr) => (curr === customerId ? null : curr));
     setJustClaimedCustomerId((curr) => (curr === customerId ? null : curr));
+    setHighlightedReportTarget(null);
     setMinimizedCustomerIds((prev) => prev.filter((id) => id !== customerId));
   };
 
@@ -2067,6 +2263,7 @@ export default function App() {
                     currentPersonnel={currentPersonnel}
                     isAdmin={isCurrentUserAdmin}
                     showToast={showToast}
+                    onOpenCustomerReport={openCustomerWithReport}
                   />
                 )}
 
@@ -2111,6 +2308,7 @@ export default function App() {
                         isSuperAdmin={isSuperAdmin}
                         enableUnitSalesCommission={activeTenantUnitSalesEnabled}
                         tenantUnitSalesMap={tenantUnitSalesMap}
+                        highlightReportTarget={highlightedReportTarget}
                       />
                     ) : (
                       <div className="flex flex-col items-center justify-center h-64 space-y-3">
@@ -2262,6 +2460,7 @@ export default function App() {
               isSuperAdmin={isSuperAdmin}
               enableUnitSalesCommission={activeTenantUnitSalesEnabled}
               tenantUnitSalesMap={tenantUnitSalesMap}
+              highlightReportTarget={highlightedReportTarget}
             />
           </ErrorBoundary>
         );

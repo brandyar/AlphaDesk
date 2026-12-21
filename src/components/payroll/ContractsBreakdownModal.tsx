@@ -19,6 +19,8 @@ import {
   Plus,
   Trash2,
   Loader2,
+  Building2,
+  ExternalLink,
 } from 'lucide-react';
 import {
   PayrollCalculateItem,
@@ -36,6 +38,11 @@ interface ContractsBreakdownModalProps {
   item: PayrollCalculateItem | null;
   onReviewed?: () => Promise<void>;
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  onOpenCustomerReport?: (
+    customerId: string,
+    reportId?: string | null,
+    fallbackInfo?: { company_name?: string; manager_name?: string }
+  ) => void;
 }
 
 interface EditableUnitItemDraft {
@@ -87,6 +94,7 @@ export const ContractsBreakdownModal: React.FC<ContractsBreakdownModalProps> = (
   item,
   onReviewed,
   showToast,
+  onOpenCustomerReport,
 }) => {
   const [expandedContracts, setExpandedContracts] = useState<Record<string, boolean>>({});
   const [draftItemsByContract, setDraftItemsByContract] = useState<Record<string, EditableUnitItemDraft[]>>({});
@@ -584,6 +592,25 @@ export const ContractsBreakdownModal: React.FC<ContractsBreakdownModalProps> = (
                     return sum + q * u;
                   }, 0);
 
+                  const managerLabel = (c.customer_manager_name || '').trim();
+                  const companyLabel = (c.customer_company_name || '').trim();
+                  const primaryCustomerName = managerLabel || companyLabel || (c.customer_name || '').trim();
+                  const secondaryCompanyName =
+                    managerLabel && companyLabel && managerLabel !== companyLabel ? companyLabel : '';
+                  const canOpenCustomer = Boolean(c.customer_id && onOpenCustomerReport);
+
+                  const handleOpenContractCustomer = () => {
+                    if (!onOpenCustomerReport) return;
+                    if (!c.customer_id) {
+                      showToast?.('شناسه پرونده مشتری برای این قرارداد ثبت نشده است', 'info');
+                      return;
+                    }
+                    onOpenCustomerReport(String(c.customer_id), c.id ? String(c.id) : null, {
+                      company_name: companyLabel || primaryCustomerName || undefined,
+                      manager_name: managerLabel || undefined,
+                    });
+                  };
+
                   return (
                     <div
                       key={c.id || cIdx}
@@ -594,38 +621,85 @@ export const ContractsBreakdownModal: React.FC<ContractsBreakdownModalProps> = (
                       }`}
                     >
                       {/* Contract Summary Row */}
-                      <div className="p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
-                            {c.contract_number ? toPersianDigits(c.contract_number) : `قرارداد #${toPersianDigits(cIdx + 1)}`}
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            {formatPersianDate(c.contract_date)}
-                          </span>
-
-                          {/* Commission Type Badge */}
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                              isUnit
-                                ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-500/30'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#1DB954]/15 dark:text-[#1DB954] dark:border-[#1DB954]/30'
-                            }`}
-                          >
-                            {isUnit ? <Package className="w-3 h-3" /> : <Percent className="w-3 h-3" />}
-                            <span>{isUnit ? 'فروش تعدادی' : 'فروش درصدی'}</span>
-                          </span>
-
-                          {statusBadge && (
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${statusBadge.cls}`}>
-                              {statusBadge.label}
+                      <div
+                        role={canOpenCustomer ? 'button' : undefined}
+                        tabIndex={canOpenCustomer ? 0 : undefined}
+                        onClick={canOpenCustomer ? handleOpenContractCustomer : undefined}
+                        onKeyDown={
+                          canOpenCustomer
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleOpenContractCustomer();
+                                }
+                              }
+                            : undefined
+                        }
+                        title={canOpenCustomer ? 'مشاهده پرونده مشتری و پرش به این گزارش' : undefined}
+                        className={`p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                          canOpenCustomer
+                            ? 'cursor-pointer group hover:bg-slate-50 dark:hover:bg-[#1e1e1e]'
+                            : ''
+                        }`}
+                      >
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          {/* Customer Name Line */}
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span
+                              className={`inline-flex items-center gap-1.5 text-xs font-extrabold min-w-0 ${
+                                canOpenCustomer
+                                  ? 'text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] transition-colors'
+                                  : 'text-slate-900 dark:text-white'
+                              }`}
+                            >
+                              <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954] shrink-0" />
+                              <span className="truncate">
+                                {primaryCustomerName || 'مشتری نامشخص'}
+                              </span>
                             </span>
-                          )}
+                            {secondaryCompanyName && (
+                              <span className="text-[11px] text-slate-500 dark:text-[#999] truncate">
+                                ({secondaryCompanyName})
+                              </span>
+                            )}
+                            {canOpenCustomer && (
+                              <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] transition-colors shrink-0" />
+                            )}
+                          </div>
 
-                          {c.contract_items && (
-                            <span className="text-[11px] text-slate-500 dark:text-[#999] truncate max-w-[220px]">
-                              — {c.contract_items}
+                          {/* Contract Meta Line */}
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="font-mono font-bold text-[11px] text-slate-600 dark:text-[#CCC]">
+                              {c.contract_number ? toPersianDigits(c.contract_number) : `قرارداد #${toPersianDigits(cIdx + 1)}`}
                             </span>
-                          )}
+                            <span className="text-[11px] text-slate-400">
+                              {formatPersianDate(c.contract_date)}
+                            </span>
+
+                            {/* Commission Type Badge */}
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                isUnit
+                                  ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-500/30'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#1DB954]/15 dark:text-[#1DB954] dark:border-[#1DB954]/30'
+                              }`}
+                            >
+                              {isUnit ? <Package className="w-3 h-3" /> : <Percent className="w-3 h-3" />}
+                              <span>{isUnit ? 'فروش تعدادی' : 'فروش درصدی'}</span>
+                            </span>
+
+                            {statusBadge && (
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${statusBadge.cls}`}>
+                                {statusBadge.label}
+                              </span>
+                            )}
+
+                            {c.contract_items && (
+                              <span className="text-[11px] text-slate-500 dark:text-[#999] truncate max-w-[220px]">
+                                — {c.contract_items}
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex items-center gap-2.5 shrink-0">
@@ -643,7 +717,10 @@ export const ContractsBreakdownModal: React.FC<ContractsBreakdownModalProps> = (
                           {isUnit ? (
                             <button
                               type="button"
-                              onClick={() => toggleExpand(c.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleExpand(c.id);
+                              }}
                               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-slate-700 dark:text-white text-[11px] font-bold cursor-pointer transition-colors"
                             >
                               <span>{isExpanded ? 'بستن بررسی' : 'بررسی و تایید'}</span>
@@ -653,11 +730,14 @@ export const ContractsBreakdownModal: React.FC<ContractsBreakdownModalProps> = (
                             <button
                               type="button"
                               disabled={isSavingThis}
-                              onClick={() =>
-                                convertingContractId === c.id
-                                  ? setConvertingContractId(null)
-                                  : openConvertToUnitForm(c)
-                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (convertingContractId === c.id) {
+                                  setConvertingContractId(null);
+                                } else {
+                                  openConvertToUnitForm(c);
+                                }
+                              }}
                               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 dark:bg-[#202020] dark:hover:bg-blue-500/15 text-slate-500 hover:text-blue-700 dark:text-[#999] dark:hover:text-blue-400 text-[10px] font-bold cursor-pointer transition-colors"
                               title="تغییر نوع این قرارداد از درصدی به تعدادی"
                             >

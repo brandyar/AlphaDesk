@@ -3,6 +3,7 @@ import {
   directusUrl,
   directusAdminToken,
   personnelData,
+  customersData,
   reportsData,
   advanceRequestsData,
   salaryConfigsData,
@@ -37,7 +38,7 @@ import {
   parseUnitCommissionItems,
   normalizeReportRecord,
 } from './reports.routes.ts';
-import { invalidateReportsCache } from '../directus/cache.ts';
+import { invalidateReportsCache, ensureCustomersCache } from '../directus/cache.ts';
 
 const VALID_BASE_SALARY_BASES: BaseSalaryMinSalesBasis[] = [
   'percentage_sales_amount',
@@ -584,6 +585,20 @@ router.post(['/api/payroll/calculate', '/payroll/calculate'], async (req: Reques
     allReports = [...reportsData];
   }
 
+  // 1.5 Load customers lookup map for enriching contract items with customer names
+  const allCustomers = await ensureCustomersCache().catch(() => customersData);
+  const customerById = new Map<string, any>();
+  for (const cust of Array.isArray(allCustomers) ? allCustomers : []) {
+    if (cust && cust.id !== undefined && cust.id !== null) {
+      customerById.set(String(cust.id), cust);
+    }
+  }
+  for (const cust of Array.isArray(customersData) ? customersData : []) {
+    if (cust && cust.id !== undefined && cust.id !== null && !customerById.has(String(cust.id))) {
+      customerById.set(String(cust.id), cust);
+    }
+  }
+
   // 2. Fetch approved advances
   let allAdvances: SalaryAdvanceRequest[] = [];
   if (directusUrl && directusAdminToken) {
@@ -725,13 +740,35 @@ router.post(['/api/payroll/calculate', '/payroll/calculate'], async (req: Reques
         percentageSalesAmount += contractAmt;
       }
 
+      const rawCustomerObj =
+        typeof c.customer_id === 'object' && c.customer_id !== null ? (c.customer_id as any) : null;
+      const normalizedCustomerId = rawCustomerObj
+        ? String(rawCustomerObj.id || '')
+        : String(c.customer_id || '');
+      const matchedCustomer = normalizedCustomerId ? customerById.get(normalizedCustomerId) : null;
+      const customerCompanyName = String(
+        matchedCustomer?.company_name || rawCustomerObj?.company_name || ''
+      ).trim();
+      const customerManagerName = String(
+        matchedCustomer?.manager_name ||
+          matchedCustomer?.negotiator_name ||
+          rawCustomerObj?.manager_name ||
+          rawCustomerObj?.negotiator_name ||
+          ''
+      ).trim();
+      const customerDisplayName =
+        customerManagerName || customerCompanyName || (c as any).customer_name || '';
+
       return {
         id: c.id,
         contract_number: c.contract_number,
         contract_date: c.contract_date || c.date_created,
         contract_amount: contractAmt,
         contract_items: c.contract_items,
-        customer_id: c.customer_id,
+        customer_id: normalizedCustomerId || undefined,
+        customer_name: customerDisplayName || null,
+        customer_company_name: customerCompanyName || null,
+        customer_manager_name: customerManagerName || null,
         commission_type: commType,
         unit_commission_items: unitItems,
         manual_commission_amount: manualAmt,
