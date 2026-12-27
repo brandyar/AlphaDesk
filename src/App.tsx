@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -162,6 +162,62 @@ export default function App() {
     return storedActive || 'all';
   });
   const [isTenantsModalOpen, setIsTenantsModalOpen] = useState(false);
+
+  // Dedicated public pricing page route (/pricing, /plans, /subscribe, /store, /buy)
+  const isPricingRoute = (): boolean => {
+    if (typeof window === 'undefined') return false;
+    const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    if (['/pricing', '/plans', '/subscribe', '/store', '/buy'].includes(normalizedPath)) {
+      return true;
+    }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const page = (params.get('page') || '').toLowerCase();
+      return page === 'pricing' || page === 'plans' || params.get('pricing') === '1';
+    } catch {
+      return false;
+    }
+  };
+  const getCycleFromUrl = (): 'monthly' | 'quarterly' | 'yearly' => {
+    if (typeof window === 'undefined') return 'monthly';
+    try {
+      const c = (new URLSearchParams(window.location.search).get('cycle') || '').toLowerCase();
+      if (c === 'quarterly' || c === 'yearly') return c;
+    } catch {}
+    return 'monthly';
+  };
+  const [isPricingPage, setIsPricingPage] = useState<boolean>(() => isPricingRoute());
+  const [pricingInitialCycle, setPricingInitialCycle] = useState<'monthly' | 'quarterly' | 'yearly'>(() =>
+    getCycleFromUrl()
+  );
+
+  const openPricingPage = useCallback(() => {
+    setIsPricingPage(true);
+    setPricingInitialCycle('monthly');
+    try {
+      if (!isPricingRoute()) {
+        window.history.pushState({ page: 'pricing' }, '', '/pricing');
+      }
+    } catch {}
+  }, []);
+
+  const closePricingPage = useCallback(() => {
+    setIsPricingPage(false);
+    try {
+      if (isPricingRoute()) {
+        window.history.pushState({}, '', '/');
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setIsPricingPage(isPricingRoute());
+      setPricingInitialCycle(getCycleFromUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // SaaS Service Store & Payment Callback Receipt Modals
   const [serviceStoreModal, setServiceStoreModal] = useState<{
@@ -998,11 +1054,27 @@ export default function App() {
     return reports.filter((r) => matchPersonnelToReport(r, currentPersonnel, currentUser));
   }, [reports, canViewAllCustomers, currentPersonnel, currentUser]);
 
+  const isCustomerEffectivelyExpired = React.useCallback(
+    (c: Customer | null | undefined): boolean => {
+      if (!c) return false;
+      if (c.status === 'لیست سیاه') return false;
+      if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
+      if (c.assignment_deadline) {
+        const deadlineMs = new Date(c.assignment_deadline).getTime();
+        if (!isNaN(deadlineMs)) {
+          return Date.now() > deadlineMs;
+        }
+      }
+      return Boolean(c.is_expired);
+    },
+    [personnelList, currentPersonnel]
+  );
+
   // Filter customers for current view
   const filteredCustomers = React.useMemo(() => {
     return userScopedCustomers.filter((c) => {
       if (!c) return false;
-      if (showExpiredOnly && (!c.is_expired || isCustomerNeverExpiring(c, personnelList, currentPersonnel))) return false;
+      if (showExpiredOnly && !isCustomerEffectivelyExpired(c)) return false;
       if (isCurrentUserAdmin && selectedMarketerId !== 'همه' && c.assigned_marketer_id !== selectedMarketerId) return false;
       if (statusFilter !== 'همه') {
         if (statusFilter === 'قرارداد' || statusFilter === 'قرارداد / فاکتور') {
@@ -1030,24 +1102,19 @@ export default function App() {
       }
       return true;
     });
-  }, [userScopedCustomers, showExpiredOnly, isCurrentUserAdmin, selectedMarketerId, statusFilter, searchQuery, personnelList, currentPersonnel]);
+  }, [userScopedCustomers, showExpiredOnly, isCurrentUserAdmin, selectedMarketerId, statusFilter, searchQuery, isCustomerEffectivelyExpired]);
 
   const hideExpiryForCurrentUser = !isCurrentUserAdmin && isPersonnelNeverExpiring(currentPersonnel);
 
   const expiredCount = hideExpiryForCurrentUser
     ? 0
-    : userScopedCustomers.filter(
-        (c) => c.is_expired && !isCustomerNeverExpiring(c, personnelList, currentPersonnel)
-      ).length;
+    : userScopedCustomers.filter((c) => isCustomerEffectivelyExpired(c)).length;
 
   const freeCustomersCount = customers.filter((c) => {
-    if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
+    if (!c || c.status === 'لیست سیاه') return false;
     if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
     const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
-    const isDeadlinePassed = Boolean(
-      c.assignment_deadline && new Date().getTime() > new Date(c.assignment_deadline).getTime()
-    );
-    return Boolean(c.is_expired || isDeadlinePassed || isUnassigned);
+    return Boolean(isCustomerEffectivelyExpired(c) || isUnassigned);
   }).length;
 
   // Handlers for Customer Operations
@@ -1371,11 +1438,33 @@ export default function App() {
           : rawStatus
       ) as Customer['status'];
 
+      const isContractReport = statusToSet === 'قرارداد';
+      const computeOptimisticExtendedDeadline = (existingDeadline?: string | null): string => {
+        if (created.updated_customer_deadline) return created.updated_customer_deadline;
+        const nowMs = Date.now();
+        const existingMs = existingDeadline ? new Date(existingDeadline).getTime() : NaN;
+        const baseMs = !isNaN(existingMs) && existingMs > nowMs ? existingMs : nowMs;
+        return new Date(baseMs + 20 * 24 * 60 * 60 * 1000).toISOString();
+      };
+
+      const existingTargetCust = custId
+        ? customerModalCache[custId] || customers.find((c) => String(c.id) === custId)
+        : null;
+      const extendedDeadlineIso = isContractReport
+        ? computeOptimisticExtendedDeadline(existingTargetCust?.assignment_deadline)
+        : created.updated_customer_deadline || null;
+
       const normalizedCreated: CustomerReport = {
         ...created,
         next_followup_date: nextDate,
         negotiation_status: statusToSet,
         date_created: created.date_created || new Date().toISOString(),
+        ...(extendedDeadlineIso
+          ? {
+              updated_customer_deadline: extendedDeadlineIso,
+              updated_customer_is_expired: false,
+            }
+          : {}),
       };
 
       setReports((prev) => [
@@ -1383,7 +1472,7 @@ export default function App() {
         ...prev.filter((r) => String(r.id) !== String(normalizedCreated.id)),
       ]);
 
-      // Optimistically update customer status and next followup date immediately in local state
+      // Optimistically update customer status, next followup date, and (+20d) contract deadline immediately in local state
       if (custId) {
         setCustomers((prev) =>
           prev.map((c) =>
@@ -1392,6 +1481,9 @@ export default function App() {
                   ...c,
                   status: statusToSet,
                   next_followup_date: nextDate,
+                  ...(extendedDeadlineIso
+                    ? { assignment_deadline: extendedDeadlineIso, is_expired: false }
+                    : {}),
                   reports: [
                     normalizedCreated,
                     ...(c.reports?.filter((r) => String(r.id) !== String(normalizedCreated.id)) || []),
@@ -1409,6 +1501,9 @@ export default function App() {
               ...cached,
               status: statusToSet,
               next_followup_date: nextDate,
+              ...(extendedDeadlineIso
+                ? { assignment_deadline: extendedDeadlineIso, is_expired: false }
+                : {}),
               reports: [
                 normalizedCreated,
                 ...(cached.reports?.filter((r) => String(r.id) !== String(normalizedCreated.id)) || []),
@@ -1441,7 +1536,12 @@ export default function App() {
 
       fetchDashboardSummary().then(setDashboardSummary).catch(() => {});
       fetchBffStatus().then(setBffStatus).catch(() => {});
-      showToast('گزارش پیگیری با موفقیت در سامانه ثبت شد.', 'success');
+      showToast(
+        isContractReport
+          ? 'قرارداد / فاکتور ثبت شد و مهلت پیگیری مشتری ۲۰ روز تمدید گردید.'
+          : 'گزارش پیگیری با موفقیت در سامانه ثبت شد.',
+        'success'
+      );
     } catch (err: any) {
       showToast('خطا در ثبت گزارش مذاکره: ' + (err.message || 'خطای نامشخص'), 'error');
     }
@@ -1831,6 +1931,69 @@ export default function App() {
     }
   }, [customers]);
 
+  // Dedicated full-page pricing & new-tenant checkout route (/pricing)
+  if (isPricingPage) {
+    return (
+      <>
+        <ServiceStoreModal
+          isOpen={true}
+          variant="page"
+          initialCycle={pricingInitialCycle}
+          onClose={closePricingPage}
+          mode="new_tenant"
+          targetTenant={null}
+          currentUser={currentUser}
+          currentPersonnel={currentPersonnel}
+          onProvisionSuccess={({ orderCode }) => {
+            closePricingPage();
+            setPaymentResult({ orderCode, statusHint: 'success' });
+            if (currentUser) {
+              loadTenants();
+              loadAllData(currentPersonnel, currentUser, { forceRefresh: true });
+            }
+          }}
+        />
+        <PaymentResultModal
+          orderCode={paymentResult.orderCode}
+          statusHint={paymentResult.statusHint}
+          onClose={() => {
+            setPaymentResult({ orderCode: null, statusHint: null });
+            if (currentUser) {
+              loadTenants();
+              loadAllData(currentPersonnel, currentUser, { forceRefresh: true });
+            }
+          }}
+        />
+        {toast && (
+          <div className="fixed top-[calc(var(--safe-area-top)+1rem)] left-1/2 -translate-x-1/2 z-[100] max-w-lg w-full px-4 animate-in slide-in-from-top-4 duration-200">
+            <div
+              className={`p-3.5 rounded-2xl shadow-2xl flex items-start justify-between gap-3 border ${
+                toast.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-500/40 text-emerald-950 dark:bg-[#141414]/95 dark:border-[#1DB954]/50 dark:text-white shadow-emerald-500/10 dark:shadow-[#1DB954]/10'
+                  : toast.type === 'error'
+                  ? 'bg-rose-50 border-rose-500/40 text-rose-950 dark:bg-red-950/95 dark:border-red-500/50 dark:text-white shadow-rose-500/20 dark:shadow-red-500/20'
+                  : 'bg-white border-slate-200 text-slate-900 dark:bg-[#222222]/95 dark:border-[#444] dark:text-white shadow-slate-900/10 dark:shadow-black/40'
+              } backdrop-blur-md`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                {toast.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-[#1DB954] flex-shrink-0 mt-0.5" />}
+                {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-red-400 flex-shrink-0 mt-0.5" />}
+                {toast.type === 'info' && <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />}
+                <span className="text-xs font-semibold leading-relaxed break-words whitespace-pre-wrap">{toast.message}</span>
+              </div>
+              <button
+                onClick={() => setToast(null)}
+                className="text-slate-400 hover:text-slate-700 dark:text-[#888] dark:hover:text-white p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors flex-shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   // If not authenticated, block dashboard and show full-screen login/register
   if (!currentUser) {
     return (
@@ -1840,21 +2003,7 @@ export default function App() {
           isFullScreen={true}
           canClose={false}
           onAuthSuccess={handleAuthSuccess}
-          onOpenServiceStore={() =>
-            setServiceStoreModal({ isOpen: true, mode: 'new_tenant', tenant: null })
-          }
-        />
-        <ServiceStoreModal
-          isOpen={serviceStoreModal.isOpen}
-          onClose={() => setServiceStoreModal((prev) => ({ ...prev, isOpen: false }))}
-          mode={serviceStoreModal.mode}
-          targetTenant={serviceStoreModal.tenant}
-          currentUser={null}
-          currentPersonnel={null}
-          onProvisionSuccess={({ orderCode }) => {
-            setServiceStoreModal((prev) => ({ ...prev, isOpen: false }));
-            setPaymentResult({ orderCode, statusHint: 'success' });
-          }}
+          onOpenServiceStore={openPricingPage}
         />
         <PaymentResultModal
           orderCode={paymentResult.orderCode}
@@ -2614,7 +2763,7 @@ export default function App() {
         onAuthSuccess={handleAuthSuccess}
         onOpenServiceStore={() => {
           setIsAuthModalOpen(false);
-          setServiceStoreModal({ isOpen: true, mode: 'new_tenant', tenant: null });
+          openPricingPage();
         }}
       />
 

@@ -15,7 +15,17 @@ export default defineConfig(() => {
           enabled: true,
           type: 'module',
         },
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'favicon.ico',
+          'favicon-32x32.png',
+          'favicon-64x64.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+          'assets/aistudio/alphadesk-logo_a17e2544.png',
+        ],
         manifest: {
           id: '/',
           name: 'سامانه مدیریت مشتریان آلفادسک',

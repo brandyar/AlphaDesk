@@ -120,17 +120,21 @@ function normalizePhoneSearchDigits(digits: string): string {
 
 function isFreePoolCustomer(c: Customer, personnelList?: Personnel[], currentPersonnel?: Personnel | null): boolean {
   if (!c) return false;
-  if (c.status === 'قرارداد' || c.status === 'قرارداد / فاکتور' || c.status === 'لیست سیاه') {
+  if (c.status === 'لیست سیاه') {
     return false;
   }
   if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) {
     return false;
   }
   const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
-  const isDeadlinePassed = Boolean(
-    c.assignment_deadline && new Date().getTime() > new Date(c.assignment_deadline).getTime()
-  );
-  return Boolean(c.is_expired || isDeadlinePassed || isUnassigned);
+  if (isUnassigned) return true;
+  if (c.assignment_deadline) {
+    const deadlineMs = new Date(c.assignment_deadline).getTime();
+    if (!isNaN(deadlineMs)) {
+      return Date.now() > deadlineMs;
+    }
+  }
+  return Boolean(c.is_expired);
 }
 
 function scoreCustomerRelevance(c: Customer, rawQuery: string, normQuery: string, phoneDigits: string): number {

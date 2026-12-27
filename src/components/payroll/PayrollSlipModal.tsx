@@ -16,6 +16,7 @@ import {
 import { PayrollAdjustment, PayrollSlip, Personnel } from '../../types';
 import { toPersianDigits, formatPersianDate } from '../../utils';
 import { ADJUSTMENT_CATEGORY_LABELS } from './PayrollAdjustmentsModal';
+import { BrandLogo } from '../BrandLogo';
 
 interface PayrollSlipModalProps {
   isOpen: boolean;
@@ -103,9 +104,7 @@ export const PayrollSlipModal: React.FC<PayrollSlipModalProps> = ({
           {/* Header */}
           <div className="border-b-2 border-slate-900 dark:border-white/20 pb-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[#1DB954] flex items-center justify-center text-black font-black text-xl shadow-md">
-                <Building2 className="w-6 h-6 text-black" />
-              </div>
+              <BrandLogo size="lg" />
               <div>
                 <h1 className="text-lg font-black tracking-tight">سامانه مدیریت و فروش آلفادسک</h1>
                 <p className="text-xs text-slate-500 dark:text-[#888]">برگ تسویه حساب و فیش حقوق و دستمزد پرسنل</p>

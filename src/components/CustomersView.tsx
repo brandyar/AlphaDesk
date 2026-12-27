@@ -381,6 +381,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               ? 'قرارداد'
               : saved.negotiation_status;
         }
+        if (saved.updated_customer_deadline) {
+          patch.assignment_deadline = saved.updated_customer_deadline;
+          patch.is_expired = false;
+        }
         applyOptimisticCustomerPatch(custId, patch);
       }
       loadDataRef.current(filterStateRef.current.currentPage, { silent: true });
@@ -846,6 +850,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                               <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
                                 بدون انقضا
                               </span>
+                            ) : c.status === 'لیست سیاه' ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500 dark:bg-[#282828] dark:text-[#888]">
+                                غیرفعال
+                              </span>
                             ) : (
                               <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono ${timer.badgeClass}`}>
                                 {timer.text}
@@ -995,6 +1003,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                       {isCustomerNeverExpiring(c, personnelList, currentPersonnel) ? (
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
                           بدون انقضا
+                        </span>
+                      ) : c.status === 'لیست سیاه' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500 dark:bg-[#282828] dark:text-[#888]">
+                          غیرفعال
                         </span>
                       ) : (
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${timer.badgeClass}`}>

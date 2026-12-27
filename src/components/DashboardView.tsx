@@ -197,11 +197,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ? activeSummary.urgent_expiring_customers.filter((c) => !isCustomerNeverExpiring(c, personnelList, currentPersonnel))
       : customers
           .filter((c) => {
-            if (!c.assignment_deadline || c.is_expired || c.status === 'قرارداد') return false;
+            if (!c.assignment_deadline || c.status === 'لیست سیاه') return false;
             if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
-            const days = Math.ceil(
-              (new Date(c.assignment_deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-            );
+            const diffMs = new Date(c.assignment_deadline).getTime() - Date.now();
+            if (diffMs <= 0) return false;
+            const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
             return days >= 0 && days <= 3;
           })
           .slice(0, 5);

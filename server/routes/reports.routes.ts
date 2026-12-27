@@ -252,6 +252,18 @@ export async function syncCustomerFollowupFromLatestReport(customerId: string): 
   return latestFollowupDate;
 }
 
+const CONTRACT_EXTENSION_DAYS = 20;
+
+function computeContractExtendedDeadline(
+  existingDeadline?: string | null,
+  extensionDays = CONTRACT_EXTENSION_DAYS
+): string {
+  const nowMs = Date.now();
+  const existingMs = existingDeadline ? new Date(existingDeadline).getTime() : NaN;
+  const baseMs = !isNaN(existingMs) && existingMs > nowMs ? existingMs : nowMs;
+  return new Date(baseMs + extensionDays * 24 * 60 * 60 * 1000).toISOString();
+}
+
 const router = Router();
 
 
@@ -947,6 +959,7 @@ router.post('/', async (req: Request, res: Response) => {
     statusStr === 'قرارداد' ||
     statusStr === 'قرارداد / فاکتور' ||
     statusStr === 'قرارداد/فاکتور';
+  const normalizedStatusStr = isContractStatus ? 'قرارداد' : statusStr;
 
   const effectiveCommissionType: ReportCommissionType | null = isContractStatus
     ? normalizeCommissionType(payload.commission_type)
@@ -979,7 +992,7 @@ router.post('/', async (req: Request, res: Response) => {
     report_text: (payload.report_text || '').trim(),
     negotiation_score: Number(payload.negotiation_score) || 5,
     next_followup_date: nextFollowupIso,
-    negotiation_status: statusStr,
+    negotiation_status: normalizedStatusStr,
     created_by: safeCreatedByFk || undefined,
     date_created: (payload.date_created ? normalizeToIsoDateTime(payload.date_created) : null) || nowIso,
     contract_number: payload.contract_number ? String(payload.contract_number).trim() : null,
@@ -996,6 +1009,8 @@ router.post('/', async (req: Request, res: Response) => {
     commission_reviewed_at: null,
   };
 
+  let updatedCustomerDeadline: string | null = null;
+  let updatedCustomerIsExpired: boolean | undefined = undefined;
 
   if (directusUrl && directusAdminToken) {
     try {
@@ -1023,21 +1038,44 @@ router.post('/', async (req: Request, res: Response) => {
       );
       if (custRes?.data) {
         const custPatch: Record<string, any> = {
-          status: payload.negotiation_status || custRes.data.status,
+          status: normalizedStatusStr || custRes.data.status,
           next_followup_date: nextFollowupIso,
           date_updated: nowIso,
         };
+
+        if (isContractStatus) {
+          updatedCustomerDeadline = computeContractExtendedDeadline(custRes.data.assignment_deadline);
+          updatedCustomerIsExpired = false;
+          custPatch.assignment_deadline = updatedCustomerDeadline;
+          custPatch.is_expired = false;
+        }
 
         const cleanCustPatch = cleanCustomerPayloadForDirectus(
           { ...custRes.data, ...custPatch },
           payload.customer_id
         );
         delete cleanCustPatch.date_created;
+        if (isContractStatus && updatedCustomerDeadline) {
+          cleanCustPatch.assignment_deadline = updatedCustomerDeadline;
+          cleanCustPatch.is_expired = false;
+        }
 
         await directusFetch(`/items/customers/${payload.customer_id}`, {
           method: 'PATCH',
           body: JSON.stringify(cleanCustPatch),
         }).catch(() => {});
+
+        // Keep in-memory mirror aligned too
+        const memCustIdx = customersData.findIndex((c) => String(c.id) === String(payload.customer_id));
+        if (memCustIdx >= 0) {
+          customersData[memCustIdx].status = normalizedStatusStr || customersData[memCustIdx].status;
+          customersData[memCustIdx].next_followup_date = nextFollowupIso;
+          customersData[memCustIdx].date_updated = nowIso;
+          if (isContractStatus && updatedCustomerDeadline) {
+            customersData[memCustIdx].assignment_deadline = updatedCustomerDeadline;
+            customersData[memCustIdx].is_expired = false;
+          }
+        }
       }
 
       if (payload.customer_id) {
@@ -1049,7 +1087,12 @@ router.post('/', async (req: Request, res: Response) => {
       invalidateDashboardSummaryCache();
       invalidateAnalyticsCache();
 
-      return res.status(201).json(normalizeReportRecord(created.data || newReport));
+      const respBody: any = normalizeReportRecord(created.data || newReport);
+      if (updatedCustomerDeadline) {
+        respBody.updated_customer_deadline = updatedCustomerDeadline;
+        respBody.updated_customer_is_expired = false;
+      }
+      return res.status(201).json(respBody);
     } catch (err: any) {
       if (err.message !== 'DIRECTUS_UNREACHABLE_FALLBACK' && err.message !== 'DIRECTUS_URL_NOT_CONFIGURED') {
         console.warn('Customer report create Directus notice, falling back to local store:', err.message);
@@ -1061,10 +1104,18 @@ router.post('/', async (req: Request, res: Response) => {
 
   const custIdx = customersData.findIndex((c) => String(c.id) === String(payload.customer_id));
   if (custIdx >= 0) {
-    customersData[custIdx].status =
-      payload.negotiation_status || customersData[custIdx].status;
+    customersData[custIdx].status = normalizedStatusStr || customersData[custIdx].status;
     customersData[custIdx].next_followup_date = nextFollowupIso;
     customersData[custIdx].date_updated = nowIso;
+    if (isContractStatus) {
+      updatedCustomerDeadline = computeContractExtendedDeadline(customersData[custIdx].assignment_deadline);
+      updatedCustomerIsExpired = false;
+      customersData[custIdx].assignment_deadline = updatedCustomerDeadline;
+      customersData[custIdx].is_expired = false;
+    }
+  } else if (isContractStatus) {
+    updatedCustomerDeadline = computeContractExtendedDeadline(null);
+    updatedCustomerIsExpired = false;
   }
 
   invalidateCustomersCache();
@@ -1072,7 +1123,12 @@ router.post('/', async (req: Request, res: Response) => {
   invalidateDashboardSummaryCache();
   invalidateAnalyticsCache();
 
-  res.status(201).json(normalizeReportRecord(newReport));
+  const fallbackRespBody: any = normalizeReportRecord(newReport);
+  if (updatedCustomerDeadline) {
+    fallbackRespBody.updated_customer_deadline = updatedCustomerDeadline;
+    fallbackRespBody.updated_customer_is_expired = updatedCustomerIsExpired ?? false;
+  }
+  res.status(201).json(fallbackRespBody);
 });
 
 function isValidCustomerReportId(id: string): boolean {
@@ -1157,16 +1213,22 @@ router.patch('/:id', async (req: Request, res: Response) => {
 
   let updatedRecord: any = null;
 
+  let previousReportStatus: string | null =
+    localIdx >= 0 ? String(reportsData[localIdx]?.negotiation_status || '').trim() : null;
+
   if (directusUrl && directusAdminToken) {
     try {
       const existingRes = await directusFetch(
-        `/items/customer_reports/${encodeURIComponent(id)}?fields=id,customer_id`
+        `/items/customer_reports/${encodeURIComponent(id)}?fields=id,customer_id,negotiation_status`
       ).catch(() => null);
       if (existingRes?.data?.customer_id) {
         affectedCustomerId =
           typeof existingRes.data.customer_id === 'object'
             ? String(existingRes.data.customer_id.id)
             : String(existingRes.data.customer_id);
+      }
+      if (existingRes?.data?.negotiation_status !== undefined) {
+        previousReportStatus = String(existingRes.data.negotiation_status || '').trim();
       }
 
       const patched = await directusFetch(`/items/customer_reports/${encodeURIComponent(id)}`, {
@@ -1189,9 +1251,44 @@ router.patch('/:id', async (req: Request, res: Response) => {
     return res.status(404).json({ error: 'گزارش مورد نظر یافت نشد.' });
   }
 
+  const transitionedToContract =
+    allowedUpdate.negotiation_status === 'قرارداد' &&
+    previousReportStatus !== 'قرارداد' &&
+    previousReportStatus !== 'قرارداد / فاکتور' &&
+    previousReportStatus !== 'قرارداد/فاکتور';
+
+  let patchExtendedDeadline: string | null = null;
+
   if (affectedCustomerId) {
     await syncCustomerFollowupFromLatestReport(affectedCustomerId);
-    if (allowedUpdate.negotiation_status) {
+
+    if (transitionedToContract) {
+      if (directusUrl && directusAdminToken) {
+        const custRes = await directusFetch(`/items/customers/${encodeURIComponent(affectedCustomerId)}`).catch(
+          () => null
+        );
+        if (custRes?.data) {
+          patchExtendedDeadline = computeContractExtendedDeadline(custRes.data.assignment_deadline);
+          await directusFetch(`/items/customers/${encodeURIComponent(affectedCustomerId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: 'قرارداد',
+              assignment_deadline: patchExtendedDeadline,
+              is_expired: false,
+              date_updated: new Date().toISOString(),
+            }),
+          }).catch(() => {});
+        }
+      }
+      const cIdx = customersData.findIndex((c) => String(c.id) === String(affectedCustomerId));
+      if (cIdx >= 0) {
+        patchExtendedDeadline =
+          patchExtendedDeadline || computeContractExtendedDeadline(customersData[cIdx].assignment_deadline);
+        customersData[cIdx].status = 'قرارداد';
+        customersData[cIdx].assignment_deadline = patchExtendedDeadline;
+        customersData[cIdx].is_expired = false;
+      }
+    } else if (allowedUpdate.negotiation_status) {
       const cIdx = customersData.findIndex((c) => String(c.id) === String(affectedCustomerId));
       if (cIdx >= 0) {
         const custReports = reportsData
@@ -1209,7 +1306,12 @@ router.patch('/:id', async (req: Request, res: Response) => {
   invalidateDashboardSummaryCache();
   invalidateAnalyticsCache();
 
-  return res.json(normalizeReportRecord(updatedRecord));
+  const normalizedPatchResp: any = normalizeReportRecord(updatedRecord);
+  if (patchExtendedDeadline) {
+    normalizedPatchResp.updated_customer_deadline = patchExtendedDeadline;
+    normalizedPatchResp.updated_customer_is_expired = false;
+  }
+  return res.json(normalizedPatchResp);
 });
 
 router.delete('/:id', async (req: Request, res: Response) => {

@@ -20,6 +20,8 @@ import {
   Phone,
   User,
   Wrench,
+  LogIn,
+  LayoutDashboard,
 } from 'lucide-react';
 import { SubscriptionPlan, BillingCycle, DiscountAppliesTo, AuthUser, Personnel, Tenant } from '../types';
 import {
@@ -31,10 +33,16 @@ import {
   BillingOrderStatusResponse,
 } from '../api';
 import { formatToman, formatPersianDate, toPersianDigits } from '../utils';
+import { BrandLogo } from './BrandLogo';
+import { ThemeToggle } from './ThemeToggle';
+
+type PaidBillingCycle = 'monthly' | 'quarterly' | 'yearly';
 
 interface ServiceStoreModalProps {
   isOpen: boolean;
   onClose: () => void;
+  variant?: 'modal' | 'page';
+  initialCycle?: PaidBillingCycle;
   mode?: 'new_tenant' | 'renewal' | 'upgrade';
   targetTenant?: Tenant | null;
   currentUser?: AuthUser | null;
@@ -71,6 +79,8 @@ function getSafeCtaHref(raw?: string | null): string | null {
 export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
   isOpen,
   onClose,
+  variant = 'modal',
+  initialCycle = 'monthly',
   mode = 'new_tenant',
   targetTenant = null,
   currentUser = null,
@@ -82,7 +92,9 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
   const [step, setStep] = useState<'plan' | 'checkout' | 'redirect'>('plan');
 
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [selectedCycle, setSelectedCycle] = useState<PaidBillingCycle>(initialCycle);
+  const [isTrialCheckout, setIsTrialCheckout] = useState(false);
+  const checkoutCycle: BillingCycle = isTrialCheckout ? 'trial' : selectedCycle;
 
   // New organization fields
   const [companyName, setCompanyName] = useState('');
@@ -122,6 +134,8 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setStep('plan');
+    setSelectedCycle(initialCycle);
+    setIsTrialCheckout(false);
     setErrorMsg('');
     setDiscountError('');
     setAppliedDiscount(null);
@@ -153,7 +167,7 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
       })
       .catch((e) => setErrorMsg(e?.message || 'خطا در بارگذاری پلن‌ها'))
       .finally(() => setLoadingPlans(false));
-  }, [isOpen, currentUser, currentPersonnel, targetTenant]);
+  }, [isOpen, initialCycle, currentUser, currentPersonnel, targetTenant]);
 
   // Debounced slug check
   useEffect(() => {
@@ -182,7 +196,7 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
   useEffect(() => {
     setAppliedDiscount(null);
     setDiscountError('');
-  }, [selectedPlanId, billingCycle]);
+  }, [selectedPlanId, checkoutCycle]);
 
   const selectedPlan = useMemo(
     () => plans.find((p) => String(p.id) === String(selectedPlanId)) || plans[0] || null,
@@ -210,9 +224,9 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
     return { amount, rawSetupFee, alreadyPaid, waivedOnTrial, waivedOnYearly };
   };
 
-  const subscriptionPrice = selectedPlan ? getCyclePrice(selectedPlan, billingCycle) : 0;
+  const subscriptionPrice = selectedPlan ? getCyclePrice(selectedPlan, checkoutCycle) : 0;
   const setupFeeInfo = selectedPlan
-    ? getSetupFeeInfo(selectedPlan, billingCycle)
+    ? getSetupFeeInfo(selectedPlan, checkoutCycle)
     : { amount: 0, rawSetupFee: 0, alreadyPaid: false, waivedOnTrial: false, waivedOnYearly: false };
   const basePrice = subscriptionPrice + setupFeeInfo.amount;
   const discountAmount = appliedDiscount ? appliedDiscount.discountAmount : 0;
@@ -226,7 +240,7 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
       const res = await validateBillingDiscountCode({
         code: discountInput.trim(),
         plan_id: selectedPlan.id,
-        billing_cycle: billingCycle,
+        billing_cycle: checkoutCycle,
         transaction_type: mode,
         tenant_id: targetTenant?.id,
       });
@@ -279,7 +293,7 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
       const res = await initiateBillingCheckout({
         transaction_type: mode,
         plan_id: selectedPlan.id,
-        billing_cycle: billingCycle,
+        billing_cycle: checkoutCycle,
         discount_code: appliedDiscount?.code || undefined,
         tenant_id: targetTenant?.id,
         company_name: mode === 'new_tenant' ? companyName.trim() : undefined,
@@ -328,89 +342,66 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
       ? `ارتقای پلن اشتراک ${targetTenant?.name || ''}`
       : `تمدید اشتراک ${targetTenant?.name || ''}`;
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-5xl rounded-2xl bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#2A2A2A] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-[#282828] bg-slate-50/70 dark:bg-[#141414]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center text-[#1DB954]">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                {modalTitle}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">
-                پرداخت امن آنلاین با درگاه زرین‌پال و فعال‌سازی آنی پنل اختصاصی سازمان
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#282828] transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+  const bodyContent = (
+    <>
+      {errorMsg && (
+        <div className="mb-4 flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-[#E22134]/10 border border-rose-200 dark:border-[#E22134]/30 text-rose-700 dark:text-[#ff6b7a] text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{errorMsg}</span>
         </div>
+      )}
 
-        {/* Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto flex-1">
-          {errorMsg && (
-            <div className="mb-4 flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-[#E22134]/10 border border-rose-200 dark:border-[#E22134]/30 text-rose-700 dark:text-[#ff6b7a] text-sm">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {step === 'plan' && (
-            <div className="space-y-6">
-              {/* Billing Cycle Selector */}
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {(['monthly', 'quarterly', 'yearly'] as BillingCycle[]).map((cycle) => (
-                  <button
-                    key={cycle}
-                    type="button"
-                    onClick={() => setBillingCycle(cycle)}
-                    className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 border ${
-                      billingCycle === cycle
-                        ? 'bg-[#1DB954] text-black border-[#1DB954] shadow-md shadow-[#1DB954]/20'
-                        : 'bg-slate-100 dark:bg-[#222222] text-slate-700 dark:text-[#D1D1D1] border-slate-200 dark:border-[#333] hover:border-[#1DB954]/50'
+      {step === 'plan' && (
+        <div className="space-y-6">
+          {/* Billing Cycle Selector */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(['monthly', 'quarterly', 'yearly'] as PaidBillingCycle[]).map((cycle) => (
+              <button
+                key={cycle}
+                type="button"
+                onClick={() => {
+                  setIsTrialCheckout(false);
+                  setSelectedCycle(cycle);
+                }}
+                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 border cursor-pointer ${
+                  selectedCycle === cycle
+                    ? 'bg-[#1DB954] text-black border-[#1DB954] shadow-md shadow-[#1DB954]/20'
+                    : 'bg-slate-100 dark:bg-[#222222] text-slate-700 dark:text-[#D1D1D1] border-slate-200 dark:border-[#333] hover:border-[#1DB954]/50'
+                }`}
+              >
+                <span>{CYCLE_LABELS[cycle].title}</span>
+                {CYCLE_LABELS[cycle].badge && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-md font-extrabold ${
+                      selectedCycle === cycle
+                        ? 'bg-black/15 text-black'
+                        : 'bg-[#1DB954]/15 text-[#1DB954]'
                     }`}
                   >
-                    <span>{CYCLE_LABELS[cycle].title}</span>
-                    {CYCLE_LABELS[cycle].badge && (
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded-md font-extrabold ${
-                          billingCycle === cycle
-                            ? 'bg-black/15 text-black'
-                            : 'bg-[#1DB954]/15 text-[#1DB954]'
-                        }`}
-                      >
-                        {CYCLE_LABELS[cycle].badge}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
+                    {CYCLE_LABELS[cycle].badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
 
-              {loadingPlans ? (
-                <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500 dark:text-[#A7A7A7]">
-                  <Loader2 className="w-8 h-8 animate-spin text-[#1DB954]" />
-                  <span className="text-sm">در حال دریافت تعرفه‌ها و پلن‌های اشتراک...</span>
-                </div>
-              ) : plans.length === 0 ? (
-                <div className="text-center py-12 text-slate-500 dark:text-[#A7A7A7] text-sm">
-                  در حال حاضر پلن فعالی برای فروش تعریف نشده است.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {plans.map((plan) => {
-                    const isCustom = Boolean(plan.is_custom_pricing);
-                    const safeCtaHref = getSafeCtaHref(plan.cta_link);
-                    const isSelected = !isCustom && String(selectedPlan?.id) === String(plan.id);
-                    const price = getCyclePrice(plan, billingCycle);
-                    const planSetup = getSetupFeeInfo(plan, billingCycle);
+          {loadingPlans ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500 dark:text-[#A7A7A7]">
+              <Loader2 className="w-8 h-8 animate-spin text-[#1DB954]" />
+              <span className="text-sm">در حال دریافت تعرفه‌ها و پلن‌های اشتراک...</span>
+            </div>
+          ) : plans.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 dark:text-[#A7A7A7] text-sm">
+              در حال حاضر پلن فعالی برای فروش تعریف نشده است.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {plans.map((plan) => {
+                const isCustom = Boolean(plan.is_custom_pricing);
+                const safeCtaHref = getSafeCtaHref(plan.cta_link);
+                const isSelected = !isCustom && String(selectedPlan?.id) === String(plan.id);
+                const price = getCyclePrice(plan, selectedCycle);
+                const planSetup = getSetupFeeInfo(plan, selectedCycle);
                     const canTrial =
                       !isCustom &&
                       Number(plan.trial_days || 0) > 0 &&
@@ -475,7 +466,7 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
                                   {price === 0 ? 'رایگان' : formatToman(price)}
                                 </div>
                                 <div className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">
-                                  حق اشتراک — بازه {CYCLE_LABELS[billingCycle].title}
+                                  حق اشتراک — بازه {CYCLE_LABELS[selectedCycle].title}
                                 </div>
                                 {planSetup.rawSetupFee > 0 && (
                                   <div className="pt-1.5 mt-1 border-t border-slate-200/70 dark:border-[#262626] text-[11px] flex items-center justify-between gap-1.5 flex-wrap">
@@ -566,9 +557,10 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSelectedPlanId(plan.id);
+                                  setIsTrialCheckout(false);
                                   setStep('checkout');
                                 }}
-                                className={`w-full py-2.5 rounded-xl text-sm font-extrabold transition-colors ${
+                                className={`w-full py-2.5 rounded-xl text-sm font-extrabold transition-colors cursor-pointer ${
                                   isSelected
                                     ? 'bg-[#1DB954] hover:bg-[#1ed760] text-black'
                                     : 'bg-slate-900 dark:bg-[#2C2C2C] hover:bg-slate-800 dark:hover:bg-[#383838] text-white'
@@ -582,10 +574,10 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setSelectedPlanId(plan.id);
-                                    setBillingCycle('trial');
+                                    setIsTrialCheckout(true);
                                     setStep('checkout');
                                   }}
-                                  className="w-full py-2 rounded-xl text-xs font-bold text-[#1DB954] bg-[#1DB954]/10 hover:bg-[#1DB954]/20 transition-colors flex items-center justify-center gap-1.5"
+                                  className="w-full py-2 rounded-xl text-xs font-bold text-[#1DB954] bg-[#1DB954]/10 hover:bg-[#1DB954]/20 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                   <Clock className="w-3.5 h-3.5" />
                                   <span>شروع {toPersianDigits(plan.trial_days || 14)} روز آزمایشی رایگان</span>
@@ -608,8 +600,11 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
               <div className="lg:col-span-7 space-y-5">
                 <button
                   type="button"
-                  onClick={() => setStep('plan')}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-[#A7A7A7] hover:text-[#1DB954]"
+                  onClick={() => {
+                    setIsTrialCheckout(false);
+                    setStep('plan');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-[#A7A7A7] hover:text-[#1DB954] cursor-pointer"
                 >
                   <ArrowRight className="w-4 h-4" />
                   <span>بازگشت به انتخاب پلن</span>
@@ -817,9 +812,9 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500 dark:text-[#A7A7A7]">دوره اشتراک:</span>
                       <span className="font-bold text-slate-900 dark:text-white">
-                        {billingCycle === 'trial'
+                        {checkoutCycle === 'trial'
                           ? `${toPersianDigits(selectedPlan.trial_days || 14)} روز آزمایشی رایگان`
-                          : CYCLE_LABELS[billingCycle].title}
+                          : CYCLE_LABELS[checkoutCycle].title}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -981,6 +976,109 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
               )}
             </div>
           )}
+    </>
+  );
+
+  if (variant === 'page') {
+    return (
+      <div className="h-full w-full overflow-y-auto bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white relative">
+        {/* Ambient background accents */}
+        <div className="pointer-events-none fixed inset-0 overflow-hidden">
+          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[540px] h-[360px] bg-[#1DB954]/10 rounded-full blur-3xl" />
+          <div className="absolute bottom-0 right-0 w-72 h-72 bg-emerald-500/5 rounded-full blur-3xl" />
+        </div>
+
+        {/* Top Page Navigation Bar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-[#242424] bg-white/85 dark:bg-[#121212]/85 backdrop-blur-md pt-[var(--safe-area-top)]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandLogo size="sm" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white tracking-tight">
+                    AlphaDesk
+                  </span>
+                  <span className="text-emerald-700 bg-emerald-100 dark:text-[#1DB954] dark:bg-[#1DB954]/15 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded">
+                    CRM
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7] truncate">
+                  تعرفه‌ها و خرید اشتراک سامانه آلفادسک
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#1E1E1E] dark:hover:bg-[#2A2A2A] border border-slate-200 dark:border-[#303030] text-xs font-bold text-slate-800 dark:text-white transition-colors cursor-pointer"
+              >
+                {currentUser ? (
+                  <>
+                    <LayoutDashboard className="w-3.5 h-3.5 text-[#1DB954]" />
+                    <span>بازگشت به پنل</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="w-3.5 h-3.5 text-[#1DB954]" />
+                    <span>ورود به حساب کاربری</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-[calc(var(--safe-area-bottom)+2.5rem)]">
+          <div className="text-center max-w-2xl mx-auto mb-8 space-y-2.5">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+              {modalTitle}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-[#A7A7A7] leading-relaxed">
+              پلن متناسب با تیم فروش خود را انتخاب کنید؛ بلافاصله پس از ثبت‌نام یا پرداخت امن از طریق زرین‌پال، پنل اختصاصی سازمان شما فعال می‌شود.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#2A2A2A] shadow-xl shadow-slate-900/5 dark:shadow-black/30 p-5 sm:p-8">
+            {bodyContent}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto">
+      <div className="w-full max-w-5xl rounded-2xl bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#2A2A2A] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-[#282828] bg-slate-50/70 dark:bg-[#141414]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center text-[#1DB954]">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                {modalTitle}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">
+                پرداخت امن آنلاین با درگاه زرین‌پال و فعال‌سازی آنی پنل اختصاصی سازمان
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#282828] transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 sm:p-6 overflow-y-auto flex-1">
+          {bodyContent}
         </div>
       </div>
     </div>

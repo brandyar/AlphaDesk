@@ -169,14 +169,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Helper to check if customer is expired
   const isExpired = (c?: Partial<Customer> | null): boolean => {
     if (!c) return false;
+    if (c.status === 'لیست سیاه') return false;
     if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
-    if (c.is_expired) return true;
-    if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
     if (c.assignment_deadline) {
-      const days = getDaysUntil(c.assignment_deadline);
-      if (days !== null && days < 0) return true;
+      const deadlineMs = new Date(c.assignment_deadline).getTime();
+      if (!isNaN(deadlineMs)) {
+        return Date.now() > deadlineMs;
+      }
     }
-    return false;
+    return Boolean(c.is_expired);
   };
 
   // Unfollowed referrals (customers assigned to user with 0 reports)

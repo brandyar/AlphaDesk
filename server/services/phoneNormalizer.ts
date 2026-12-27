@@ -350,18 +350,19 @@ function buildDuplicateResult(expCust: any, matchedContact: any, reportsCount = 
   const isUnassigned =
     !expCust.assigned_marketer_id || expCust.assigned_marketer_name === 'تخصیص نیافته';
   const neverExpires = Boolean(expCust.never_expires);
+  const deadlineMs = expCust.assignment_deadline ? new Date(expCust.assignment_deadline).getTime() : NaN;
+  const isDeadlineActive = !isNaN(deadlineMs) && Date.now() <= deadlineMs;
   const isDeadlinePassed = neverExpires
     ? false
-    : Boolean(
-        expCust.is_expired ||
-          (expCust.assignment_deadline && Date.now() > new Date(expCust.assignment_deadline).getTime())
-      );
-  const isFreePool = !isContract && !isBlacklisted && !neverExpires && (isDeadlinePassed || isUnassigned);
+    : isDeadlineActive
+    ? false
+    : Boolean(expCust.is_expired || (!isNaN(deadlineMs) && Date.now() > deadlineMs));
+  const isFreePool = !isBlacklisted && !neverExpires && (isDeadlinePassed || isUnassigned);
 
-  const conflictType: 'active_marketer' | 'expired' | 'contract' = isContract
-    ? 'contract'
-    : isFreePool
+  const conflictType: 'active_marketer' | 'expired' | 'contract' = isFreePool
     ? 'expired'
+    : isContract
+    ? 'contract'
     : 'active_marketer';
 
   let message = '';

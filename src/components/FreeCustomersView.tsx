@@ -138,11 +138,25 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
       setDedicatedFreeCustomers((prev) => prev.filter((c) => c.id !== id));
       setTotalCount((prev) => Math.max(0, prev - 1));
     };
+    const handleCustomerOrReportSaved = (e: any) => {
+      const detail = e?.detail;
+      if (!detail) return;
+      const cid = String(detail.customer_id?.id || detail.customer_id || detail.id || '');
+      const nextDeadline = detail.updated_customer_deadline || detail.assignment_deadline;
+      if (cid && nextDeadline && new Date(nextDeadline).getTime() > Date.now()) {
+        setDedicatedFreeCustomers((prev) => prev.filter((c) => String(c.id) !== cid));
+        setTotalCount((prev) => Math.max(0, prev - 1));
+      }
+    };
     window.addEventListener('crm_customer_claimed', handleClaimed);
     window.addEventListener('crm_customer_deleted', handleDeleted);
+    window.addEventListener('crm_customer_saved', handleCustomerOrReportSaved);
+    window.addEventListener('crm_report_saved', handleCustomerOrReportSaved);
     return () => {
       window.removeEventListener('crm_customer_claimed', handleClaimed);
       window.removeEventListener('crm_customer_deleted', handleDeleted);
+      window.removeEventListener('crm_customer_saved', handleCustomerOrReportSaved);
+      window.removeEventListener('crm_report_saved', handleCustomerOrReportSaved);
     };
   }, []);
 
@@ -167,29 +181,29 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
       if (c && c.id) poolMap.set(c.id, c);
     }
 
+    const isCustomerFreeEligible = (c: Customer): boolean => {
+      if (!c || !c.id) return false;
+      if (c.status === 'لیست سیاه') return false;
+      if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
+      const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
+      if (isUnassigned) return true;
+      if (c.assignment_deadline) {
+        const deadlineMs = new Date(c.assignment_deadline).getTime();
+        if (!isNaN(deadlineMs)) {
+          return now > deadlineMs;
+        }
+      }
+      return Boolean(c.is_expired);
+    };
+
     // 2. Add any free customer from props
     for (const c of customers) {
-      if (!c || !c.id) continue;
-      if (c.status === 'قرارداد' || c.status === 'لیست سیاه') continue;
-      if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) continue;
-      const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
-      const isDeadlinePassed = Boolean(
-        c.assignment_deadline && now > new Date(c.assignment_deadline).getTime()
-      );
-      if (c.is_expired || isDeadlinePassed || isUnassigned) {
+      if (isCustomerFreeEligible(c)) {
         poolMap.set(c.id, c);
       }
     }
 
-    return Array.from(poolMap.values()).filter((c) => {
-      if (c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
-      if (isCustomerNeverExpiring(c, personnelList, currentPersonnel)) return false;
-      const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
-      const isDeadlinePassed = Boolean(
-        c.assignment_deadline && now > new Date(c.assignment_deadline).getTime()
-      );
-      return Boolean(c.is_expired || isDeadlinePassed || isUnassigned);
-    });
+    return Array.from(poolMap.values()).filter((c) => isCustomerFreeEligible(c));
   }, [dedicatedFreeCustomers, customers, personnelList, currentPersonnel, now]);
 
   // Map of reports grouped by customer_id

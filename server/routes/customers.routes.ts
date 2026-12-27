@@ -411,10 +411,12 @@ router.get('/', async (req: Request, res: Response) => {
       list = list.filter((c) => c.assigned_marketer_id === marketer_id);
     }
     if (expired_only === 'true') {
-      list = list.filter((c) => c.is_expired);
+      list = list.filter((c) => Boolean(c.is_expired) && !c.never_expires && c.status !== 'لیست سیاه');
     }
     if (isFreeOnly) {
-      list = list.filter((c) => !c.assigned_marketer_id || c.is_expired);
+      list = list.filter(
+        (c) => !c.never_expires && c.status !== 'لیست سیاه' && (!c.assigned_marketer_id || c.is_expired)
+      );
     }
     if (followup_filter && followup_filter !== 'همه' && followup_filter !== 'all') {
       const ff = String(followup_filter);
@@ -531,11 +533,16 @@ router.get('/', async (req: Request, res: Response) => {
           }
 
           if (expired_only === 'true') {
-            list = list.filter((c: any) => Boolean(c.is_expired));
+            list = list.filter((c: any) => Boolean(c.is_expired) && !c.never_expires && c.status !== 'لیست سیاه');
           }
 
           if (isFreeOnly) {
-            list = list.filter((c: any) => !c.assigned_marketer_id || c.is_expired);
+            list = list.filter(
+              (c: any) =>
+                !c.never_expires &&
+                c.status !== 'لیست سیاه' &&
+                (!c.assigned_marketer_id || c.is_expired)
+            );
           }
 
           list = list.filter(
@@ -656,15 +663,28 @@ router.get('/', async (req: Request, res: Response) => {
         filterQuery += `&filter[_and][${andIdx++}][assigned_marketer_id][_eq]=${encodeURIComponent(String(marketer_id))}`;
       }
       const neverExpIds = getNeverExpiringPersonnelIds();
+      const blacklistedEncoded = encodeURIComponent('لیست سیاه');
       if (expired_only === 'true') {
-        filterQuery += `&filter[_and][${andIdx++}][is_expired][_eq]=true`;
+        filterQuery += `&filter[_and][${andIdx++}][status][_neq]=${blacklistedEncoded}`;
+        filterQuery +=
+          `&filter[_and][${andIdx}][_or][0][_and][0][assignment_deadline][_nnull]=true` +
+          `&filter[_and][${andIdx}][_or][0][_and][1][assignment_deadline][_lt]=${encodeURIComponent(nowIso)}` +
+          `&filter[_and][${andIdx}][_or][1][_and][0][assignment_deadline][_null]=true` +
+          `&filter[_and][${andIdx}][_or][1][_and][1][is_expired][_eq]=true`;
+        andIdx++;
         if (neverExpIds.length > 0) {
           filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
           andIdx++;
         }
       }
       if (isFreeOnly) {
-        filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][is_expired][_eq]=true`;
+        filterQuery += `&filter[_and][${andIdx++}][status][_neq]=${blacklistedEncoded}`;
+        filterQuery +=
+          `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true` +
+          `&filter[_and][${andIdx}][_or][1][_and][0][assignment_deadline][_nnull]=true` +
+          `&filter[_and][${andIdx}][_or][1][_and][1][assignment_deadline][_lt]=${encodeURIComponent(nowIso)}` +
+          `&filter[_and][${andIdx}][_or][2][_and][0][assignment_deadline][_null]=true` +
+          `&filter[_and][${andIdx}][_or][2][_and][1][is_expired][_eq]=true`;
         andIdx++;
         if (neverExpIds.length > 0) {
           filterQuery += `&filter[_and][${andIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${andIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
@@ -817,10 +837,15 @@ router.get('/', async (req: Request, res: Response) => {
         }
 
         if (expired_only === 'true') {
-          items = items.filter((c: any) => Boolean(c.is_expired) && !c.never_expires);
+          items = items.filter((c: any) => Boolean(c.is_expired) && !c.never_expires && c.status !== 'لیست سیاه');
         }
         if (isFreeOnly) {
-          items = items.filter((c: any) => !c.never_expires && (!c.assigned_marketer_id || c.is_expired));
+          items = items.filter(
+            (c: any) =>
+              !c.never_expires &&
+              c.status !== 'لیست سیاه' &&
+              (!c.assigned_marketer_id || c.is_expired)
+          );
         }
 
         if (search && typeof search === 'string' && search.trim()) {
@@ -886,10 +911,12 @@ router.get('/', async (req: Request, res: Response) => {
     list = list.filter((c) => c.assigned_marketer_id === marketer_id);
   }
   if (expired_only === 'true') {
-    list = list.filter((c) => c.is_expired);
+    list = list.filter((c) => Boolean(c.is_expired) && !c.never_expires && c.status !== 'لیست سیاه');
   }
   if (isFreeOnly) {
-    list = list.filter((c) => !c.assigned_marketer_id || c.is_expired);
+    list = list.filter(
+      (c) => !c.never_expires && c.status !== 'لیست سیاه' && (!c.assigned_marketer_id || c.is_expired)
+    );
   }
   list = await enrichCustomersWithLatestReportFollowup(list);
 
@@ -1880,13 +1907,6 @@ router.post('/:id/claim-free', async (req: Request, res: Response) => {
     });
   }
 
-  if (targetCustomer.status === 'قرارداد') {
-    return res.status(400).json({
-      error: 'ALREADY_CLOSED',
-      message: 'این پرونده قبلاً به قرارداد موفق منتهی شده و امکان برداشت مجدد ندارد.',
-    });
-  }
-
   if (targetCustomer.status === 'لیست سیاه') {
     return res.status(400).json({
       error: 'BLACKLISTED',
@@ -1912,6 +1932,12 @@ router.post('/:id/claim-free', async (req: Request, res: Response) => {
       new Date().getTime() > new Date(targetCustomer.assignment_deadline).getTime());
 
   if (!isFree) {
+    if (targetCustomer.status === 'قرارداد') {
+      return res.status(400).json({
+        error: 'ALREADY_CLOSED',
+        message: `این پرونده دارای قرارداد فعال تحت مهلت پیگیری «${targetCustomer.assigned_marketer_name}» است و هنوز وارد مشتریان آزاد نشده است.`,
+      });
+    }
     return res.status(400).json({
       error: 'NOT_FREE',
       message: `این پرونده در حال حاضر تحت مهلت فعال پیگیری توسط «${targetCustomer.assigned_marketer_name}» قرار دارد و آزاد نیست.`,
@@ -1921,6 +1947,10 @@ router.post('/:id/claim-free', async (req: Request, res: Response) => {
   const resolved = await resolvePersonnelId(targetPersonnelId, targetPersonnelName);
   const nowTime = new Date();
   const deadline = addDays(nowTime, days);
+  const nextClaimStatus =
+    targetCustomer.status && targetCustomer.status !== 'قرارداد'
+      ? targetCustomer.status
+      : 'پیگیری قبل از انقضا';
 
   const patchData = {
     assigned_marketer_id: resolved.personnelId,
@@ -1931,6 +1961,7 @@ router.post('/:id/claim-free', async (req: Request, res: Response) => {
     is_expired: false,
     claimed_from_pool: true,
     claimed_from_pool_at: nowTime.toISOString(),
+    ...(targetCustomer.status === 'قرارداد' ? { status: nextClaimStatus } : {}),
   };
 
   const auditReport = {
@@ -1941,7 +1972,7 @@ router.post('/:id/claim-free', async (req: Request, res: Response) => {
     report_text: `[انتقال سیستمی]: پرونده از حوضچه مشتریان آزاد توسط «${patchData.assigned_marketer_name}» با مهلت پیگیری ${days} روزه اختصاص داده شد.`,
     negotiation_score: 8,
     next_followup_date: addDays(nowTime, 2),
-    negotiation_status: targetCustomer.status || 'پیگیری قبل از انقضا',
+    negotiation_status: nextClaimStatus,
     created_by: patchData.assigned_marketer_id,
     date_created: nowTime.toISOString(),
   };

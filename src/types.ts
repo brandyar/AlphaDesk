@@ -154,6 +154,9 @@ export interface CustomerReport {
   commission_review_note?: string | null;
   commission_reviewed_by?: string | null;
   commission_reviewed_at?: string | null;
+  // Returned by server when registering/updating a contract extends the customer's deadline
+  updated_customer_deadline?: string | null;
+  updated_customer_is_expired?: boolean;
 }
 
 export interface ColdLead {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Download, Share, PlusSquare, X, Smartphone } from 'lucide-react';
+import { Download, Share, PlusSquare, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { BrandLogo } from './BrandLogo';
 
 export const PWAInstallButton: React.FC = () => {
   const { canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
@@ -40,8 +41,8 @@ export const PWAInstallButton: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#282828] pb-3">
-              <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-                <Smartphone className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+              <div className="flex items-center gap-2.5 text-slate-900 dark:text-white font-bold text-sm">
+                <BrandLogo size="xs" />
                 <span>نصب آلفادسک در آیفون / آیپد</span>
               </div>
               <button

@@ -360,7 +360,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   const timer = formatTimeRemaining(customer.assignment_deadline);
   const hideExpiryForViewer = !userIsAdmin && isPersonnelNeverExpiring(currentPersonnel);
   const customerNeverExpires = isCustomerNeverExpiring(customer, personnelList, currentPersonnel);
-  const showExpiredStyle = !customerNeverExpires && !hideExpiryForViewer && timer.isExpired;
+  const showExpiredStyle = customer.status !== 'لیست سیاه' && !customerNeverExpires && !hideExpiryForViewer && timer.isExpired;
   const statusTheme = getStatusTheme(customer.status);
 
   const safeLandlineNumbers = Array.isArray(customer.landline_numbers) ? customer.landline_numbers : [];

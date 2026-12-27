@@ -162,7 +162,6 @@ export function computeCustomerExpiration(c: any): any {
     ? false
     : Boolean(
         c.assignment_deadline &&
-          c.status !== 'قرارداد' &&
           c.status !== 'لیست سیاه' &&
           new Date().getTime() > new Date(c.assignment_deadline).getTime()
       );

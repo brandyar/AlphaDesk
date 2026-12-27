@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { loginUser, registerUser } from '../api';
 import { AuthResponse } from '../types';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -125,9 +126,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       <div className="p-6 sm:p-7">
         {/* Logo & Title */}
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-[#1DB954]/15 border border-emerald-300 dark:border-[#1DB954]/30 flex items-center justify-center text-emerald-600 dark:text-[#1DB954] mb-3 shadow-lg shadow-emerald-500/10">
-            {mode === 'login' ? <LogIn className="w-6 h-6" /> : <UserPlus className="w-6 h-6" />}
-          </div>
+          {!isFullScreen ? (
+            <BrandLogo size="lg" className="mb-3" />
+          ) : (
+            <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-[#1DB954]/15 border border-emerald-300 dark:border-[#1DB954]/30 flex items-center justify-center text-emerald-600 dark:text-[#1DB954] mb-3 shadow-lg shadow-emerald-500/10">
+              {mode === 'login' ? <LogIn className="w-6 h-6" /> : <UserPlus className="w-6 h-6" />}
+            </div>
+          )}
           <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
             {mode === 'login' ? 'ورود به سامانه CRM آلفادسک' : 'عضویت و ثبت نام کاربر جدید'}
           </h2>
@@ -343,14 +348,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <p className="text-[11px] text-slate-500 dark:text-[#888]">
               هنوز سازمان اختصاصی خود را در آلفادسک نساخته‌اید؟
             </p>
-            <button
-              type="button"
-              onClick={onOpenServiceStore}
+            <a
+              href="/pricing"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onOpenServiceStore();
+                }
+              }}
               className="w-full h-10 rounded-xl bg-slate-100 hover:bg-emerald-50 dark:bg-[#202020] dark:hover:bg-[#1DB954]/15 border border-slate-200 hover:border-emerald-500/40 dark:border-[#333] dark:hover:border-[#1DB954]/40 text-slate-800 hover:text-emerald-700 dark:text-white dark:hover:text-[#1DB954] font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Sparkles className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
               <span>خرید اشتراک و ساخت سازمان جدید</span>
-            </button>
+            </a>
           </div>
         )}
       </div>
@@ -367,9 +377,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {/* Brand header */}
           <div className="flex items-center gap-3 mb-6 z-10 animate-fade-in">
-            <div className="w-10 h-10 rounded-xl bg-[#1DB954] flex items-center justify-center text-black font-black text-xl shadow-lg shadow-[#1DB954]/20">
-              α
-            </div>
+            <BrandLogo size="lg" />
             <div className="text-right">
               <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-wide">AlphaDesk CRM</h1>
               <p className="text-[11px] text-slate-500 dark:text-[#A7A7A7]">سامانه یکپارچه مدیریت ارتباط با مشتریان</p>

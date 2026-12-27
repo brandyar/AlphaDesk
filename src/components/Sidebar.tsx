@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { Personnel, AuthUser, TeamSubTab, Tenant } from '../types';
 import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, isSuperAdminUser } from '../utils';
+import { BrandLogo } from './BrandLogo';
 
 export type NavTab =
   | 'dashboard'
@@ -268,9 +269,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Brand Header */}
         <div className="p-4 sm:p-6 pb-4 flex items-center justify-between border-b border-slate-200 dark:border-[#181818] lg:border-none">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#1DB954] flex items-center justify-center text-black font-black text-lg shadow-lg shadow-[#1DB954]/20 flex-shrink-0">
-              <Building2 className="w-5 h-5 text-black stroke-[2.5]" />
-            </div>
+            <BrandLogo size="sm" />
             <div>
               <h1 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-1.5">
                 <span>AlphaDesk</span>

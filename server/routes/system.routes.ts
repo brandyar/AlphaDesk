@@ -184,25 +184,40 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
       };
 
       const neverExpIds = getNeverExpiringPersonnelIds();
+      const nowSummaryIso = new Date().toISOString();
+      const blacklistedSummaryEncoded = encodeURIComponent('لیست سیاه');
       const excludeNeverExpClause =
         neverExpIds.length > 0
           ? `&filter[_and][__IDX__][_or][0][assigned_marketer_id][_null]=true&filter[_and][__IDX__][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`
           : '';
+      const expiredTimeClause =
+        `&filter[_and][__IDX__][_or][0][_and][0][assignment_deadline][_nnull]=true` +
+        `&filter[_and][__IDX__][_or][0][_and][1][assignment_deadline][_lt]=${encodeURIComponent(nowSummaryIso)}` +
+        `&filter[_and][__IDX__][_or][1][_and][0][assignment_deadline][_null]=true` +
+        `&filter[_and][__IDX__][_or][1][_and][1][is_expired][_eq]=true`;
 
       const baseCustFilter = buildCustFilter();
       const expiredCustFilter = buildCustFilter(
         excludeNeverExpClause
-          ? [`&filter[_and][__IDX__][is_expired][_eq]=true`, excludeNeverExpClause]
-          : [`&filter[_and][__IDX__][is_expired][_eq]=true`]
+          ? [`&filter[_and][__IDX__][status][_neq]=${blacklistedSummaryEncoded}`, expiredTimeClause, excludeNeverExpClause]
+          : [`&filter[_and][__IDX__][status][_neq]=${blacklistedSummaryEncoded}`, expiredTimeClause]
       );
       const contractCustFilter = buildCustFilter([`&filter[_and][__IDX__][status][_in]=${contractStatusIn}`]);
       const baseRepFilter = buildRepFilter(false);
       const contractRepFilter = buildRepFilter(true);
 
       let nextTenantIdx = tenantFilterAt0.consumed ? 1 : 0;
-      let freeCustFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx}][_or][1][is_expired][_eq]=true`;
+      let freeIdx = nextTenantIdx;
+      let freeCustFilter = `${tenantFilterStr}&filter[_and][${freeIdx++}][status][_neq]=${blacklistedSummaryEncoded}`;
+      freeCustFilter +=
+        `&filter[_and][${freeIdx}][_or][0][assigned_marketer_id][_null]=true` +
+        `&filter[_and][${freeIdx}][_or][1][_and][0][assignment_deadline][_nnull]=true` +
+        `&filter[_and][${freeIdx}][_or][1][_and][1][assignment_deadline][_lt]=${encodeURIComponent(nowSummaryIso)}` +
+        `&filter[_and][${freeIdx}][_or][2][_and][0][assignment_deadline][_null]=true` +
+        `&filter[_and][${freeIdx}][_or][2][_and][1][is_expired][_eq]=true`;
+      freeIdx++;
       if (neverExpIds.length > 0) {
-        freeCustFilter += `&filter[_and][${nextTenantIdx + 1}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${nextTenantIdx + 1}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
+        freeCustFilter += `&filter[_and][${freeIdx}][_or][0][assigned_marketer_id][_null]=true&filter[_and][${freeIdx}][_or][1][assigned_marketer_id][_nin]=${encodeURIComponent(neverExpIds.join(','))}`;
       }
       const pendingStatusFilter = `${tenantFilterStr}&filter[_and][${nextTenantIdx}][status][_eq]=pending`;
       const leadFilter = `${tenantFilterStr}${!canViewAll && cleanPId ? `&filter[_and][${nextTenantIdx}][assigned_to][_eq]=${encodeURIComponent(cleanPId)}` : ''}`;
@@ -381,7 +396,7 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
       ) {
         return false;
       }
-      if (!c.assignment_deadline || c.is_expired || c.status === 'قرارداد' || c.status === 'لیست سیاه') return false;
+      if (!c.assignment_deadline || c.is_expired || c.status === 'لیست سیاه') return false;
       const days = Math.ceil((new Date(c.assignment_deadline).getTime() - Date.now()) / 86400000);
       return days >= 0 && days <= 3;
     })
@@ -398,12 +413,14 @@ const handleDashboardSummary = async (req: Request, res: Response) => {
     in_negotiation_count: Math.max(0, scopedCustomersLocal.length - contractsWonCustLocal),
     expired_customers_count: scopedCustomersLocal.filter(
       (c) =>
+        c.status !== 'لیست سیاه' &&
         c.is_expired &&
         !c.never_expires &&
         !isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name)
     ).length,
     free_customers_count: customersData.filter(
       (c) =>
+        c.status !== 'لیست سیاه' &&
         !c.never_expires &&
         !isMarketerNeverExpiring(c.assigned_marketer_id, c.assigned_marketer_name) &&
         (!c.assigned_marketer_id || c.is_expired)
