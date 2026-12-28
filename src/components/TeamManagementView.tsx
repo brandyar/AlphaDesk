@@ -2959,6 +2959,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         <DataMigrationView
           tenants={tenants}
           activeTenantId={activeTenantId}
+          personnelList={personnelList}
           currentPersonnel={currentPersonnel}
           isAdmin={isAdmin}
           onRefreshData={onRefreshData || (async () => {})}

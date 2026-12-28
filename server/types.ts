@@ -194,6 +194,7 @@ export interface PersonnelPermissions {
 
 export interface Personnel {
   id: string;
+  personnel_id?: number | null;
   tenant_id?: string;
   tenant_name?: string;
   allowed_tenant_ids?: string[];

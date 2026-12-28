@@ -41,6 +41,7 @@ import searchRoutes from './routes/search.routes.ts';
 import billingRoutes from './routes/billing.routes.ts';
 import businessTypesRoutes from './routes/businessTypes.routes.ts';
 import presenceRoutes from './routes/presence.routes.ts';
+import performanceMigrationRoutes from './routes/performanceMigration.routes.ts';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -105,6 +106,8 @@ app.use('/api/search', searchRoutes);
 app.use('/search', searchRoutes);
 app.use(businessTypesRoutes);
 app.use(presenceRoutes);
+app.use('/api/migration', performanceMigrationRoutes);
+app.use('/migration', performanceMigrationRoutes);
 
 
 export async function startServer() {

@@ -1442,9 +1442,11 @@ export default function App() {
       const computeOptimisticExtendedDeadline = (existingDeadline?: string | null): string => {
         if (created.updated_customer_deadline) return created.updated_customer_deadline;
         const nowMs = Date.now();
+        const dayMs = 24 * 60 * 60 * 1000;
         const existingMs = existingDeadline ? new Date(existingDeadline).getTime() : NaN;
         const baseMs = !isNaN(existingMs) && existingMs > nowMs ? existingMs : nowMs;
-        return new Date(baseMs + 20 * 24 * 60 * 60 * 1000).toISOString();
+        const cappedMs = Math.min(baseMs + 20 * dayMs, nowMs + 30 * dayMs);
+        return new Date(cappedMs).toISOString();
       };
 
       const existingTargetCust = custId
@@ -1538,7 +1540,7 @@ export default function App() {
       fetchBffStatus().then(setBffStatus).catch(() => {});
       showToast(
         isContractReport
-          ? 'قرارداد / فاکتور ثبت شد و مهلت پیگیری مشتری ۲۰ روز تمدید گردید.'
+          ? 'قرارداد / فاکتور ثبت شد و مهلت پیگیری مشتری ۲۰ روز (تا سقف ۳۰ روز) تمدید گردید.'
           : 'گزارش پیگیری با موفقیت در سامانه ثبت شد.',
         'success'
       );

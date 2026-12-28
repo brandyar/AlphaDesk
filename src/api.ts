@@ -1708,6 +1708,81 @@ export async function backfillTenantsData(): Promise<{
   return handleResponse(res, 'خطا در اصلاح خودکار شناسه‌های سازمان');
 }
 
+export interface PerformanceMigrationUidMapping {
+  action: 'create' | 'map' | 'skip';
+  existingPersonnelId?: string;
+  role?: string;
+}
+
+export interface PerformanceMigrationImportPayload {
+  tenant_id: string;
+  personnelRows?: any[];
+  reportRows?: Array<{
+    legacy_id?: string;
+    uid: string;
+    keywords?: string;
+    totalReport?: string;
+    dayofReport?: string;
+    insertdate?: string;
+    lastUpdate?: string;
+    hourly_logs: Array<{ slot: string; activity: string }>;
+    dedup_key: string;
+  }>;
+  uidMappings?: Record<string, PerformanceMigrationUidMapping>;
+  dry_run?: boolean;
+}
+
+export interface PerformanceMigrationImportResponse {
+  success: boolean;
+  dry_run?: boolean;
+  tenant_id: string;
+  importedPersonnelCount: number;
+  matchedExistingPersonnelCount: number;
+  skippedPersonnelCount: number;
+  importedReportsCount: number;
+  skippedDuplicateCount: number;
+  skippedEmptyCount: number;
+  skippedUnmatchedCount: number;
+  unmatchedUids: string[];
+  createdPersonnelIds: string[];
+  createdReportIds: string[];
+  resolvedUidMap: Record<string, { id: string; name: string }>;
+  errors: string[];
+}
+
+export async function importPerformanceReportsMigration(
+  payload: PerformanceMigrationImportPayload
+): Promise<PerformanceMigrationImportResponse> {
+  const res = await fetch(`${BASE_URL}/migration/import-performance-reports`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<PerformanceMigrationImportResponse>(
+    res,
+    'خطا در درون‌ریزی گزارش‌های عملکرد پرسنل'
+  );
+}
+
+export async function rollbackPerformanceReportsMigration(payload: {
+  tenant_id: string;
+  reportIds: string[];
+  personnelIds?: string[];
+}): Promise<{
+  success: boolean;
+  deletedReportsCount: number;
+  deletedPersonnelCount: number;
+  errors: string[];
+  message: string;
+}> {
+  const res = await fetch(`${BASE_URL}/migration/rollback-performance-reports`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res, 'خطا در بازگردانی بسته درون‌ریزی');
+}
+
 export interface RepairPreviewItem {
   id: string;
   phone: string;

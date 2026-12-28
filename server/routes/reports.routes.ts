@@ -253,15 +253,20 @@ export async function syncCustomerFollowupFromLatestReport(customerId: string): 
 }
 
 const CONTRACT_EXTENSION_DAYS = 20;
+const CONTRACT_MAX_DEADLINE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function computeContractExtendedDeadline(
   existingDeadline?: string | null,
-  extensionDays = CONTRACT_EXTENSION_DAYS
+  extensionDays = CONTRACT_EXTENSION_DAYS,
+  maxDeadlineDays = CONTRACT_MAX_DEADLINE_DAYS
 ): string {
   const nowMs = Date.now();
   const existingMs = existingDeadline ? new Date(existingDeadline).getTime() : NaN;
   const baseMs = !isNaN(existingMs) && existingMs > nowMs ? existingMs : nowMs;
-  return new Date(baseMs + extensionDays * 24 * 60 * 60 * 1000).toISOString();
+  const extendedMs = baseMs + extensionDays * DAY_MS;
+  const maxAllowedMs = nowMs + maxDeadlineDays * DAY_MS;
+  return new Date(Math.min(extendedMs, maxAllowedMs)).toISOString();
 }
 
 const router = Router();

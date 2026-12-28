@@ -24,16 +24,19 @@ import {
   ShieldCheck,
   Server,
   Download,
-  AlertCircle
+  AlertCircle,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Tenant, Personnel } from '../types';
 import { importLegacyMigrationData, resetMigrationCache, autoAssignFreeCustomersWithReports, backfillTenantsData } from '../api';
 import { toPersianDigits, normalizeLegacyStatus } from '../utils';
 import { RepairNegotiatorsModal } from './RepairNegotiatorsModal';
+import { PerformanceReportsMigrationPanel } from './PerformanceReportsMigrationPanel';
 
 interface DataMigrationViewProps {
   tenants: Tenant[];
   activeTenantId: string;
+  personnelList?: Personnel[];
   currentPersonnel: Personnel | null;
   isAdmin: boolean;
   onRefreshData: () => Promise<void>;
@@ -167,10 +170,12 @@ function parseRawInput(raw: string): any[] {
 export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
   tenants,
   activeTenantId,
+  personnelList = [],
   isAdmin,
   onRefreshData,
   showToast,
 }) => {
+  const [migrationMode, setMigrationMode] = useState<'crm_legacy' | 'performance_reports'>('crm_legacy');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedTenantId, setSelectedTenantId] = useState<string>(activeTenantId === 'all' ? 'default' : activeTenantId);
 
@@ -460,44 +465,97 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={handleResetCache}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#252525] dark:hover:bg-[#303030] border border-slate-200 dark:border-[#3e3e3e] text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-[#CCC] dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm"
-              title="پاکسازی حافظه موقت سرور جهت شروع مجدد و درون‌ریزی تمیز"
-            >
-              <RefreshCw className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>پاکسازی حافظه موقت درون‌ریزی</span>
-            </button>
-            <button
-              onClick={handleBackfillTenants}
-              disabled={isBackfilling || isSubmitting}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#252525] dark:hover:bg-[#303030] border border-slate-200 dark:border-[#3e3e3e] text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-[#CCC] dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm disabled:opacity-50"
-              title="اصلاح و درج شناسه سازمان برای پرونده‌ها و گزارش‌هایی که قبلاً بدون شناسه سازمان ثبت شده‌اند"
-            >
-              <Layers className={`w-4 h-4 text-emerald-600 dark:text-[#1DB954] ${isBackfilling ? 'animate-spin' : ''}`} />
-              <span>{isBackfilling ? 'در حال اصلاح شناسه‌ها...' : 'اصلاح شناسه سازمان رکوردهای قبلی'}</span>
-            </button>
-            <button
-              onClick={() => setIsRepairModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm"
-              title="اصلاح بدون خطای نام مذاکره‌کنندگان بر اساس فایل خروجی ۲۵ هزار گزارش بدون آسیب به داده‌های جدید پروداکشن"
-            >
-              <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>ترمیم نام مذاکره‌کنندگان (۲۵ هزار گزارش)</span>
-            </button>
-            <button
-              onClick={handleLoadSampleData}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#252525] dark:hover:bg-[#303030] border border-slate-200 dark:border-[#3e3e3e] text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-[#CCC] dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm"
-            >
-              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
-              <span>بارگذاری داده‌های تستی</span>
-            </button>
-          </div>
+          {migrationMode === 'crm_legacy' && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={handleResetCache}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#252525] dark:hover:bg-[#303030] border border-slate-200 dark:border-[#3e3e3e] text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-[#CCC] dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm"
+                title="پاکسازی حافظه موقت سرور جهت شروع مجدد و درون‌ریزی تمیز"
+              >
+                <RefreshCw className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>پاکسازی حافظه موقت درون‌ریزی</span>
+              </button>
+              <button
+                onClick={handleBackfillTenants}
+                disabled={isBackfilling || isSubmitting}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#252525] dark:hover:bg-[#303030] border border-slate-200 dark:border-[#3e3e3e] text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-[#CCC] dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm disabled:opacity-50"
+                title="اصلاح و درج شناسه سازمان برای پرونده‌ها و گزارش‌هایی که قبلاً بدون شناسه سازمان ثبت شده‌اند"
+              >
+                <Layers className={`w-4 h-4 text-emerald-600 dark:text-[#1DB954] ${isBackfilling ? 'animate-spin' : ''}`} />
+                <span>{isBackfilling ? 'در حال اصلاح شناسه‌ها...' : 'اصلاح شناسه سازمان رکوردهای قبلی'}</span>
+              </button>
+              <button
+                onClick={() => setIsRepairModalOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm"
+                title="اصلاح بدون خطای نام مذاکره‌کنندگان بر اساس فایل خروجی ۲۵ هزار گزارش بدون آسیب به داده‌های جدید پروداکشن"
+              >
+                <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>ترمیم نام مذاکره‌کنندگان (۲۵ هزار گزارش)</span>
+              </button>
+              <button
+                onClick={handleLoadSampleData}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#252525] dark:hover:bg-[#303030] border border-slate-200 dark:border-[#3e3e3e] text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-[#CCC] dark:hover:text-white flex items-center gap-2 transition-all cursor-pointer shadow-xs dark:shadow-sm"
+              >
+                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+                <span>بارگذاری داده‌های تستی</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* نشانگر مراحل */}
-        <div className="mt-8 pt-6 border-t border-slate-200 dark:border-[#252525] grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* انتخاب نوع مهاجرت داده */}
+        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#252525] grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-10">
+          <button
+            type="button"
+            onClick={() => setMigrationMode('crm_legacy')}
+            className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-3 ${
+              migrationMode === 'crm_legacy'
+                ? 'bg-emerald-50 dark:bg-[#1DB954]/10 border-emerald-500 dark:border-[#1DB954] text-slate-900 dark:text-white shadow-sm'
+                : 'bg-slate-50 dark:bg-[#141414] border-slate-200 dark:border-[#282828] text-slate-600 dark:text-[#999] hover:border-slate-300 dark:hover:border-[#383838]'
+            }`}
+          >
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              migrationMode === 'crm_legacy'
+                ? 'bg-emerald-600 dark:bg-[#1DB954] text-white dark:text-black'
+                : 'bg-slate-200 dark:bg-[#242424] text-slate-500'
+            }`}>
+              <Database className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs sm:text-sm font-extrabold">مهاجرت مشتریان و گزارش‌های مذاکره</div>
+              <div className="text-[11px] opacity-80 mt-0.5">درون‌ریزی پرونده مشتریان، تماس‌ها و سوابق فروش</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMigrationMode('performance_reports')}
+            className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-3 ${
+              migrationMode === 'performance_reports'
+                ? 'bg-emerald-50 dark:bg-[#1DB954]/10 border-emerald-500 dark:border-[#1DB954] text-slate-900 dark:text-white shadow-sm'
+                : 'bg-slate-50 dark:bg-[#141414] border-slate-200 dark:border-[#282828] text-slate-600 dark:text-[#999] hover:border-slate-300 dark:hover:border-[#383838]'
+            }`}
+          >
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              migrationMode === 'performance_reports'
+                ? 'bg-emerald-600 dark:bg-[#1DB954] text-white dark:text-black'
+                : 'bg-slate-200 dark:bg-[#242424] text-slate-500'
+            }`}>
+              <ClipboardCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs sm:text-sm font-extrabold flex items-center gap-2">
+                <span>مهاجرت گزارش عملکرد پرسنل (ساعتی / روزانه)</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-[#1DB954] font-bold">جدید</span>
+              </div>
+              <div className="text-[11px] opacity-80 mt-0.5">تطبیق پرسنل با uid، پیش‌نمایش، تست ۵تایی و بازگردانی امن</div>
+            </div>
+          </button>
+        </div>
+
+        {/* نشانگر مراحل (فقط در حالت مهاجرت مشتریان و مذاکرات) */}
+        {migrationMode === 'crm_legacy' && (
+        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#252525] grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { num: 1, title: 'کارشناسان و پرسنل', subtitle: 'جدول حساب‌های کاربری', count: parsedAccounts.length },
             { num: 2, title: 'پرونده‌های مشتریان', subtitle: 'جدول اطلاعات مشتریان', count: parsedContacts.length },
@@ -536,8 +594,20 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
             );
           })}
         </div>
+        )}
       </div>
 
+      {/* پنل جدید مهاجرت گزارش عملکرد پرسنل */}
+      {migrationMode === 'performance_reports' ? (
+        <PerformanceReportsMigrationPanel
+          tenants={tenants}
+          activeTenantId={activeTenantId}
+          personnelList={personnelList}
+          onRefreshData={onRefreshData}
+          showToast={showToast}
+        />
+      ) : (
+        <>
       {/* کارت ابزار هوشمند ساماندهی مشتریان آزاد گزارش‌دار */}
       <div className="bg-white dark:bg-[#181818] border border-emerald-300 dark:border-[#1DB954]/30 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm dark:shadow-xl dark:shadow-[#1DB954]/5">
         <div className="flex items-center gap-3">
@@ -1063,6 +1133,8 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
             showToast('نام مذاکره‌کنندگان گزارش‌ها با موفقیت اصلاح شد.', 'success');
           }}
         />
+      )}
+        </>
       )}
     </div>
   );
