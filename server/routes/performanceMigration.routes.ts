@@ -8,6 +8,8 @@ import {
   adminReportsData,
   setAdminReportsData,
   tenantsData,
+  tenantMembershipsData,
+  DIRECTUS_STAFF_ROLE_ID,
 } from '../config.ts';
 import {
   directusFetch,
@@ -206,9 +208,21 @@ function parseLegacyIntUid(rawUid: string): number | null {
   return n;
 }
 
+function isValidEmailFormat(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 // POST /api/migration/import-performance-reports
 router.post('/import-performance-reports', async (req: Request, res: Response) => {
-  const { tenant_id, personnelRows, reportRows, uidMappings, dry_run } = req.body || {};
+  const {
+    tenant_id,
+    personnelRows,
+    reportRows,
+    uidMappings,
+    dry_run,
+    create_directus_users,
+    fallback_password,
+  } = req.body || {};
 
   const auth = authorizeTenantMigration(req, res, tenant_id);
   if (!auth.ok || !auth.targetTenantId || !auth.targetTenantNum) return;
@@ -216,6 +230,8 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
   const targetTenantId = auth.targetTenantId;
   const targetTenantNum = auth.targetTenantNum;
   const isDryRun = Boolean(dry_run);
+  const shouldCreateDirectusUsers = create_directus_users !== false;
+  const cleanFallbackPassword = cleanLegacyStr(fallback_password);
 
   const safePersonnelRows = Array.isArray(personnelRows) ? personnelRows : [];
   const safeReportRows = Array.isArray(reportRows) ? reportRows : [];
@@ -270,11 +286,29 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
     const uidMap = new Map<string, { id: string; name: string }>();
     const createdPersonnelIds: string[] = [];
     const personnelToInsert: any[] = [];
+    const membershipsToInsert: any[] = [];
     const personnelIdBackfills: Array<{ id: string; personnel_id: number }> = [];
     let importedPersonnelCount = 0;
+    let createdDirectusUsersCount = 0;
+    let createdMembershipsCount = 0;
     let matchedExistingPersonnelCount = 0;
     let skippedPersonnelCount = 0;
     const errors: string[] = [];
+
+    // Pre-fetch existing Directus user emails to avoid UNIQUE email collisions (e.g. shared family/team emails)
+    const existingDirectusUserEmails = new Set<string>();
+    if (!isDryRun && shouldCreateDirectusUsers && safePersonnelRows.length > 0 && hasDirectusAccess()) {
+      try {
+        const existingUsers = await directusFetchAllPages('/users?fields=id,email&limit=500');
+        if (Array.isArray(existingUsers)) {
+          for (const u of existingUsers) {
+            if (u?.email) existingDirectusUserEmails.add(String(u.email).trim().toLowerCase());
+          }
+        }
+      } catch (err: any) {
+        console.warn('[PerfMigration] Warning fetching existing Directus users:', err?.message || err);
+      }
+    }
 
     // Pre-populate uidMap from existing personnel in THIS tenant using Directus integer `personnel_id` FIRST
     for (const tp of tenantPersonnel) {
@@ -304,7 +338,7 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
       }
     }
 
-    // 2. Process personnelRows (create with valid UUID + integer personnel_id, or match strictly inside targetTenantId)
+    // 2. Process personnelRows (create with valid UUID + integer personnel_id + Directus user + membership)
     for (const raw of safePersonnelRows) {
       const rawUid = cleanLegacyStr(raw.uid ?? raw.id);
       if (!rawUid) continue;
@@ -349,7 +383,7 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
         phoneCandidates.push(rawIncoming);
       }
       const normPhone = phoneCandidates[0] || '';
-      const cleanEmail = cleanLegacyStr(raw.email).toLowerCase();
+      const rawEmail = cleanLegacyStr(raw.email).toLowerCase();
       const rawNationalId = cleanLegacyStr(raw.code || raw.shenasname);
       const nationalId = rawNationalId.length >= 4 ? rawNationalId : null;
 
@@ -406,16 +440,97 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
         newPId = crypto.randomUUID();
       }
 
+      // Pick a guaranteed unique login email for Directus directus_users (and matching personnel.email)
+      const slugUser =
+        cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || `user_${rawUid}`;
+      let loginEmail = '';
+      if (isValidEmailFormat(rawEmail) && !existingDirectusUserEmails.has(rawEmail)) {
+        loginEmail = rawEmail;
+      } else {
+        const candidate1 = `${slugUser}@org${targetTenantNum}.alphadesk.ir`;
+        const candidate2 = `${slugUser}_${rawUid}@org${targetTenantNum}.alphadesk.ir`;
+        loginEmail = !existingDirectusUserEmails.has(candidate1)
+          ? candidate1
+          : !existingDirectusUserEmails.has(candidate2)
+          ? candidate2
+          : `u_${rawUid}_${Date.now().toString(36)}@org${targetTenantNum}.alphadesk.ir`;
+      }
+      existingDirectusUserEmails.add(loginEmail);
+
+      // Automatically create linked Directus user account with legacy `pass` (hashed securely by Directus)
+      let createdUserId: string | null = null;
+      if (!isDryRun && shouldCreateDirectusUsers && hasDirectusAccess()) {
+        const rawPass = cleanLegacyStr(raw.pass ?? raw.password);
+        const usablePass =
+          rawPass && rawPass !== '***'
+            ? rawPass
+            : cleanFallbackPassword.length >= 4
+            ? cleanFallbackPassword
+            : crypto.randomBytes(12).toString('base64url');
+
+        const nameParts = fullName.split(' ');
+        const firstName = fname || nameParts[0] || 'همکار';
+        const lastName = lname || nameParts.slice(1).join(' ') || '';
+
+        try {
+          const createdU = await directusFetch('/users', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: loginEmail,
+              password: usablePass,
+              first_name: firstName,
+              last_name: lastName,
+              role: DIRECTUS_STAFF_ROLE_ID,
+              status: isActive ? 'active' : 'suspended',
+            }),
+          });
+          if (createdU?.data?.id) {
+            createdUserId = String(createdU.data.id);
+            createdDirectusUsersCount++;
+          }
+        } catch (uErr: any) {
+          // If email collision happened despite pre-check, retry once with guaranteed unique org email
+          const uMsg = String(uErr?.message || '').toLowerCase();
+          if (uMsg.includes('unique') || uMsg.includes('duplicate') || uMsg.includes('email')) {
+            const retryEmail = `${slugUser}_${rawUid}_${crypto.randomBytes(2).toString('hex')}@org${targetTenantNum}.alphadesk.ir`;
+            try {
+              const retryU = await directusFetch('/users', {
+                method: 'POST',
+                body: JSON.stringify({
+                  email: retryEmail,
+                  password: usablePass,
+                  first_name: firstName,
+                  last_name: lastName,
+                  role: DIRECTUS_STAFF_ROLE_ID,
+                  status: isActive ? 'active' : 'suspended',
+                }),
+              });
+              if (retryU?.data?.id) {
+                createdUserId = String(retryU.data.id);
+                loginEmail = retryEmail;
+                existingDirectusUserEmails.add(retryEmail);
+                createdDirectusUsersCount++;
+              }
+            } catch (retryErr: any) {
+              errors.push(`خطا در ساخت اکانت ورود برای ${fullName} (uid=${rawUid}): ${retryErr?.message || 'خطا'}`);
+            }
+          } else {
+            errors.push(`خطا در ساخت اکانت ورود برای ${fullName} (uid=${rawUid}): ${uErr?.message || 'خطا'}`);
+          }
+        }
+      }
+
       const newPersonnelObj: any = {
         id: newPId,
         personnel_id: intLegacyUid,
         name: fullName,
         username: cleanUsername,
-        email: cleanEmail || `${cleanUsername}@org${targetTenantNum}.alphadesk.ir`,
+        email: loginEmail,
         phone: normPhone,
         role: finalRole,
         status: isActive ? 'active' : 'inactive',
         active: isActive,
+        user_id: createdUserId,
         tenant_id: targetTenantNum,
         national_id: nationalId,
         permissions: {
@@ -447,9 +562,18 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
           phone: newPersonnelObj.phone,
           role: newPersonnelObj.role,
           status: newPersonnelObj.status,
+          user_id: createdUserId,
           tenant_id: targetTenantNum,
           national_id: newPersonnelObj.national_id,
           permissions: newPersonnelObj.permissions,
+        });
+        membershipsToInsert.push({
+          user_id: createdUserId || newPersonnelObj.id,
+          tenant_id: targetTenantNum,
+          personnel_id: newPersonnelObj.id,
+          role: finalRole,
+          is_owner: false,
+          status: isActive ? 'active' : 'suspended',
         });
         createdPersonnelIds.push(newPId);
       }
@@ -486,6 +610,29 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
         } catch (err2: any) {
           errors.push(`خطا در ثبت پرسنل در دایرکتوس: ${err2?.message || err?.message}`);
         }
+      }
+    }
+
+    // Register tenant_memberships for newly created personnel so org login & RBAC work seamlessly
+    if (!isDryRun && membershipsToInsert.length > 0) {
+      if (hasDirectusAccess()) {
+        try {
+          await directusSafeBatchInsert('tenant_memberships', membershipsToInsert, 20);
+          createdMembershipsCount = membershipsToInsert.length;
+        } catch (mErr: any) {
+          console.warn('[PerfMigration] Warning inserting tenant_memberships:', mErr?.message || mErr);
+        }
+      }
+      for (const m of membershipsToInsert) {
+        tenantMembershipsData.push({
+          id: crypto.randomUUID(),
+          user_id: String(m.user_id),
+          tenant_id: String(targetTenantId),
+          personnel_id: String(m.personnel_id),
+          role: String(m.role),
+          is_owner: false,
+          status: m.status === 'suspended' ? 'suspended' : 'active',
+        });
       }
     }
 
@@ -666,6 +813,8 @@ router.post('/import-performance-reports', async (req: Request, res: Response) =
       dry_run: isDryRun,
       tenant_id: targetTenantId,
       importedPersonnelCount,
+      createdDirectusUsersCount,
+      createdMembershipsCount,
       matchedExistingPersonnelCount,
       skippedPersonnelCount,
       importedReportsCount,
@@ -767,24 +916,46 @@ router.post('/rollback-performance-reports', async (req: Request, res: Response)
       );
     }
 
-    // 2. Optionally delete ONLY newly created tenant-owned personnel from this batch
+    // 2. Optionally delete ONLY newly created tenant-owned personnel (+ their memberships & directus_users)
     if (safePersonnelIds.length > 0) {
       const pIdSet = new Set(safePersonnelIds);
+      const actorUserId = getRequestUser(req).userId;
       if (hasDirectusAccess()) {
         for (const pid of safePersonnelIds) {
           try {
             const checkRes = await directusFetch(
-              `/items/personnel/${encodeURIComponent(pid)}?fields=id,tenant_id`
+              `/items/personnel/${encodeURIComponent(pid)}?fields=id,tenant_id,user_id`
             ).catch(() => null);
             const pTid =
               typeof checkRes?.data?.tenant_id === 'object' && checkRes?.data?.tenant_id !== null
                 ? checkRes.data.tenant_id.id
                 : checkRes?.data?.tenant_id;
+            const linkedUserId = checkRes?.data?.user_id ? String(checkRes.data.user_id) : null;
             if (checkRes?.data?.id && matchesTenant(pTid, targetTenantId)) {
+              // Remove linked tenant_memberships first
+              const memRes = await directusFetch(
+                `/items/tenant_memberships?fields=id&filter[personnel_id][_eq]=${encodeURIComponent(pid)}&filter[tenant_id][_eq]=${encodeURIComponent(String(targetTenantNum))}&limit=20`
+              ).catch(() => null);
+              const memIds = (Array.isArray(memRes?.data) ? memRes.data : [])
+                .map((m: any) => String(m.id))
+                .filter(Boolean);
+              for (const mid of memIds) {
+                await directusFetch(`/items/tenant_memberships/${encodeURIComponent(mid)}`, {
+                  method: 'DELETE',
+                }).catch(() => {});
+              }
+
               await directusFetch(`/items/personnel/${encodeURIComponent(pid)}`, {
                 method: 'DELETE',
               });
               deletedPersonnelCount++;
+
+              // Clean up linked directus_users account created for this personnel (never delete the acting admin)
+              if (linkedUserId && linkedUserId !== actorUserId) {
+                await directusFetch(`/users/${encodeURIComponent(linkedUserId)}`, {
+                  method: 'DELETE',
+                }).catch(() => {});
+              }
             }
           } catch (err: any) {
             errors.push(`خطا در حذف پرسنل ${pid}: ${err?.message || 'خطا'}`);
@@ -802,6 +973,14 @@ router.post('/rollback-performance-reports', async (req: Request, res: Response)
       for (let i = personnelData.length - 1; i >= 0; i--) {
         if (pIdSet.has(String(personnelData[i].id)) && matchesTenant(personnelData[i].tenant_id, targetTenantId)) {
           personnelData.splice(i, 1);
+        }
+      }
+      for (let i = tenantMembershipsData.length - 1; i >= 0; i--) {
+        if (
+          pIdSet.has(String(tenantMembershipsData[i].personnel_id)) &&
+          matchesTenant(tenantMembershipsData[i].tenant_id, targetTenantId)
+        ) {
+          tenantMembershipsData.splice(i, 1);
         }
       }
     }

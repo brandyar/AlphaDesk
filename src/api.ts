@@ -1730,6 +1730,8 @@ export interface PerformanceMigrationImportPayload {
   }>;
   uidMappings?: Record<string, PerformanceMigrationUidMapping>;
   dry_run?: boolean;
+  create_directus_users?: boolean;
+  fallback_password?: string;
 }
 
 export interface PerformanceMigrationImportResponse {
@@ -1737,6 +1739,8 @@ export interface PerformanceMigrationImportResponse {
   dry_run?: boolean;
   tenant_id: string;
   importedPersonnelCount: number;
+  createdDirectusUsersCount?: number;
+  createdMembershipsCount?: number;
   matchedExistingPersonnelCount: number;
   skippedPersonnelCount: number;
   importedReportsCount: number;

@@ -311,6 +311,7 @@ interface ParsedPersonnelPreview {
   autoMatchedExisting?: Personnel;
   matchedByPersonnelId?: boolean;
   sharedEmailWarning: boolean;
+  hasLegacyPass: boolean;
 }
 
 interface PreparedReportItem {
@@ -380,6 +381,8 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
   // Smart processing toggles (defaults ON for cleanest import)
   const [skipEmptyReports, setSkipEmptyReports] = useState(true);
   const [mergeSameDayReports, setMergeSameDayReports] = useState(true);
+  const [createDirectusUsers, setCreateDirectusUsers] = useState(true);
+  const [fallbackPassword, setFallbackPassword] = useState('');
 
   // Preview search & accordion
   const [previewSearch, setPreviewSearch] = useState('');
@@ -396,6 +399,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
     tenantId: string;
     tenantName: string;
     importedPersonnelCount: number;
+    createdDirectusUsersCount: number;
     matchedExistingPersonnelCount: number;
     importedReportsCount: number;
     skippedDuplicateCount: number;
@@ -502,6 +506,9 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
           return false;
         });
 
+      const rawPass = cleanCell(r.pass || r.password);
+      const hasLegacyPass = Boolean(rawPass && rawPass !== '***');
+
       list.push({
         uid,
         fullName,
@@ -517,6 +524,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
         autoMatchedExisting,
         matchedByPersonnelId: Boolean(matchedByLegacyId),
         sharedEmailWarning: Boolean(email && (emailCounts.get(email) || 0) > 1),
+        hasLegacyPass,
       });
     }
 
@@ -784,6 +792,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
     const allCreatedPersonnelIds: string[] = [];
     const allErrors: string[] = [];
     let sumImportedPersonnel = 0;
+    let sumCreatedDirectusUsers = 0;
     let sumMatchedExisting = 0;
     let sumImportedReports = 0;
     let sumSkippedDup = 0;
@@ -795,16 +804,23 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
 
       if (personnelToSend.length > 0) {
         setPhaseText(`مرحله ۱: ثبت و تطبیق ${toPersianDigits(personnelToSend.length)} پرسنل در سازمان «${tenantName}»...`);
-        addLog(`ارسال ${toPersianDigits(personnelToSend.length)} رکورد پرسنل (با شناسه اختصاصی همین سازمان)...`);
+        addLog(
+          createDirectusUsers
+            ? `ارسال ${toPersianDigits(personnelToSend.length)} رکورد پرسنل (همراه با ساخت اکانت ورود Directus و عضویت سازمانی با رمز ستون pass)...`
+            : `ارسال ${toPersianDigits(personnelToSend.length)} رکورد پرسنل (فقط جدول پرسنل بدون ساخت اکانت ورود)...`
+        );
 
         const pRes = await importPerformanceReportsMigration({
           tenant_id: selectedTenantId,
           personnelRows: personnelToSend,
           reportRows: [],
           uidMappings: finalMappings,
+          create_directus_users: createDirectusUsers,
+          fallback_password: fallbackPassword.trim() || undefined,
         });
 
         sumImportedPersonnel += pRes.importedPersonnelCount || 0;
+        sumCreatedDirectusUsers += pRes.createdDirectusUsersCount || 0;
         sumMatchedExisting += pRes.matchedExistingPersonnelCount || 0;
         if (pRes.createdPersonnelIds?.length) allCreatedPersonnelIds.push(...pRes.createdPersonnelIds);
         if (pRes.errors?.length) allErrors.push(...pRes.errors);
@@ -820,7 +836,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
         }
 
         addLog(
-          `پرسنل انجام شد: ${toPersianDigits(sumImportedPersonnel)} همکار جدید ساخته شد و ${toPersianDigits(sumMatchedExisting)} نفر به همکاران موجود همین سازمان متصل شدند.`
+          `پرسنل انجام شد: ${toPersianDigits(sumImportedPersonnel)} همکار جدید (${toPersianDigits(sumCreatedDirectusUsers)} اکانت ورود Directus) ساخته شد و ${toPersianDigits(sumMatchedExisting)} نفر به همکاران موجود همین سازمان متصل شدند.`
         );
       }
 
@@ -880,6 +896,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
         tenantId: selectedTenantId,
         tenantName,
         importedPersonnelCount: sumImportedPersonnel,
+        createdDirectusUsersCount: sumCreatedDirectusUsers,
         matchedExistingPersonnelCount: sumMatchedExisting,
         importedReportsCount: sumImportedReports,
         skippedDuplicateCount: sumSkippedDup,
@@ -1054,7 +1071,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
                 <span>بارگذاری فایل پرسنل (جدول کاربران با ستون uid)</span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-[#A7A7A7] mt-1">
-                فایل CSV یا TSV خروجی دیتابیس پرسنل را انتخاب کنید تا هر کد <code className="font-mono text-emerald-600 dark:text-[#1DB954]">uid</code> با همکاران همین سازمان تطبیق داده شود. رمزهای عبور فایل قدیمی به دلایل امنیتی ذخیره نمی‌شوند.
+                فایل CSV یا TSV خروجی دیتابیس پرسنل را انتخاب کنید تا هر کد <code className="font-mono text-emerald-600 dark:text-[#1DB954]">uid</code> در همین سازمان ثبت یا تطبیق داده شود. اکانت ورود دایرکتوس (<code className="font-mono">directus_users</code>) و عضویت سازمانی با رمز عبور ستون <code className="font-mono">pass</code> به‌صورت امن و خودکار ساخته می‌شود.
               </p>
             </div>
 
@@ -1098,9 +1115,44 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
             }}
             rows={5}
             dir="ltr"
-            placeholder="یا محتوای خروجی جدول پرسنل (دارای ستون uid، fname، lname، username، contacts، email...) را مستقیماً اینجا Paste کنید..."
+            placeholder="یا محتوای خروجی جدول پرسنل (دارای ستون uid، pass، fname، lname، username، contacts، email...) را مستقیماً اینجا Paste کنید..."
             className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#2e2e2e] text-xs font-mono text-slate-900 dark:text-[#ddd] focus:outline-none focus:border-[#1DB954]"
           />
+
+          {/* Automatic Directus User & Password Provisioning Options */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#141414] border border-slate-200 dark:border-[#2a2a2a] flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={createDirectusUsers}
+                onChange={(e) => setCreateDirectusUsers(e.target.checked)}
+                className="mt-0.5 accent-[#1DB954]"
+              />
+              <div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  ساخت خودکار حساب کاربری ورود (Directus User) و عضویت سازمانی با رمز ستون <code className="font-mono text-emerald-600 dark:text-[#1DB954]">pass</code>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#999] mt-0.5">
+                  همکاران جدید بلافاصله می‌توانند با نام کاربری (<code className="font-mono">username</code>) یا موبایل و رمز ستون <code className="font-mono">pass</code> وارد سامانه شوند. در صورت ایمیل تکراری، ایمیل ورود اختصاصی برای نفر دوم تولید می‌شود تا تداخلی پیش نیاید.
+                </div>
+              </div>
+            </label>
+
+            {createDirectusUsers && (
+              <div className="shrink-0 w-full md:w-56">
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-[#999] mb-1">
+                  رمز جایگزین (فقط اگر pass خالی بود)
+                </label>
+                <input
+                  type="password"
+                  value={fallbackPassword}
+                  onChange={(e) => setFallbackPassword(e.target.value)}
+                  placeholder="اختیاری (در غیر اینصورت تصادفی)"
+                  className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#1E1E1E] border border-slate-300 dark:border-[#333] text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1DB954]"
+                />
+              </div>
+            )}
+          </div>
 
           {personnelPreviewList.length > 0 && (
             <div className="space-y-3">
@@ -1164,7 +1216,19 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
                             )}
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-[#bbb]" dir="ltr">
-                            {p.username}
+                            <div>{p.username}</div>
+                            {m.action === 'create' && createDirectusUsers && (
+                              <span
+                                className={`text-[10px] font-sans inline-block mt-0.5 ${
+                                  p.hasLegacyPass
+                                    ? 'text-emerald-600 dark:text-[#1DB954]'
+                                    : 'text-amber-600 dark:text-amber-400'
+                                }`}
+                                dir="rtl"
+                              >
+                                {p.hasLegacyPass ? 'رمز ستون pass آماده ست شدن ✓' : 'بدون pass (رمز جایگزین/تصادفی)'}
+                              </span>
+                            )}
                           </td>
                           <td className="py-2.5 px-3">
                             <div className="font-mono text-[11px] text-slate-700 dark:text-[#ccc]" dir="ltr">
@@ -1182,7 +1246,7 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
                             )}
                             {p.sharedEmailWarning && (
                               <span className="text-[10px] text-amber-600 dark:text-amber-400 block">
-                                ایمیل مشترک (جداگانه بر اساس uid تفکیک می‌شود)
+                                ایمیل مشترک (برای اکانت دوم ایمیل ورود یکتا ساخته می‌شود)
                               </span>
                             )}
                           </td>
@@ -1648,7 +1712,11 @@ export const PerformanceReportsMigrationPanel: React.FC<PerformanceReportsMigrat
                       : `درون‌ریزی در «${lastBatchSummary.tenantName}» با موفقیت تکمیل شد!`}
                   </div>
                   <div className="text-slate-700 dark:text-[#ccc]">
-                    • پرسنل جدید ثبت‌شده: <strong>{toPersianDigits(lastBatchSummary.importedPersonnelCount)}</strong> نفر (متصل به موجود: {toPersianDigits(lastBatchSummary.matchedExistingPersonnelCount)})
+                    • پرسنل جدید ثبت‌شده: <strong>{toPersianDigits(lastBatchSummary.importedPersonnelCount)}</strong> نفر (متصل به موجود: {toPersianDigits(lastBatchSummary.matchedExistingPersonnelCount)}
+                    {lastBatchSummary.createdDirectusUsersCount > 0
+                      ? ` · اکانت ورود Directus ساخته‌شده: ${toPersianDigits(lastBatchSummary.createdDirectusUsersCount)}`
+                      : ''}
+                    )
                     <br />• گزارش عملکرد ثبت‌شده: <strong>{toPersianDigits(lastBatchSummary.importedReportsCount)}</strong> گزارش
                     {lastBatchSummary.skippedDuplicateCount > 0 && (
                       <>
