@@ -28,6 +28,7 @@ import {
   Award,
   CreditCard,
   Crown,
+  Settings2,
 } from 'lucide-react';
 import { Personnel, AuthUser, TeamSubTab, Tenant } from '../types';
 import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, isSuperAdminUser } from '../utils';
@@ -95,22 +96,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenTenantsManagement,
 }) => {
   // Collapsible states (auto-expand when active)
-  const [isTeamExpanded, setIsTeamExpanded] = useState(activeTab === 'team');
   const [isPortalExpanded, setIsPortalExpanded] = useState(activeTab === 'personal_portal');
-  const [isTenantsExpanded, setIsTenantsExpanded] = useState(activeTab === 'tenants');
+  const [isOrgAdminExpanded, setIsOrgAdminExpanded] = useState(
+    activeTab === 'payroll' ||
+      activeTab === 'subscription' ||
+      (activeTab === 'team' && teamSubTab !== 'import_data')
+  );
+  const [isSuperAdminExpanded, setIsSuperAdminExpanded] = useState(
+    activeTab === 'tenants' ||
+      activeTab === 'saas_admin' ||
+      (activeTab === 'team' && (teamSubTab === 'import_data' || teamSubTab === 'sms_settings'))
+  );
   const [isOrgMenuOpen, setIsOrgMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (activeTab === 'team') {
-      setIsTeamExpanded(true);
-    }
     if (activeTab === 'personal_portal') {
       setIsPortalExpanded(true);
     }
-    if (activeTab === 'tenants') {
-      setIsTenantsExpanded(true);
+    if (
+      activeTab === 'payroll' ||
+      activeTab === 'subscription' ||
+      (activeTab === 'team' && teamSubTab !== 'import_data')
+    ) {
+      setIsOrgAdminExpanded(true);
     }
-  }, [activeTab]);
+    if (
+      activeTab === 'tenants' ||
+      activeTab === 'saas_admin' ||
+      (activeTab === 'team' && teamSubTab === 'import_data')
+    ) {
+      setIsSuperAdminExpanded(true);
+    }
+  }, [activeTab, teamSubTab]);
 
   const effectiveTenants =
     tenants && tenants.length > 0
@@ -151,7 +168,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         (activeTenantId === 'default' || activeTenantId === '1' ? 'سازمان مرکزی آلفادسک' : 'سازمان مرکزی');
 
 
-  const navItems: {
+  // 1. Daily Sales & Performance Operations (Always visible)
+  const dailyNavItems: {
     id: NavTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -185,37 +203,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       count: counts.reports,
     },
     {
-      id: 'analytics',
-      label: 'گزارشات نموداری',
-      icon: BarChart3,
-    },
-    {
       id: 'admin_reports',
       label: 'گزارش عملکرد پرسنل',
       icon: ClipboardCheck,
       count: counts.adminReports,
     },
     {
-      id: 'payroll',
-      label: 'حقوق و پورسانت',
-      icon: WalletCards,
-    },
-    {
-      id: 'subscription',
-      label: 'اشتراک و صورت‌حساب',
-      icon: CreditCard,
-    },
-    {
-      id: 'saas_admin',
-      label: 'فروش و مدیریت اشتراک‌ها',
-      icon: Crown,
+      id: 'analytics',
+      label: 'گزارشات نموداری',
+      icon: BarChart3,
     },
   ];
-
-  const totalPortalPending = (counts.pendingLeaves || 0) + (counts.pendingAdvances || 0);
-  const isTeamActive = activeTab === 'team';
-  const isPortalActive = activeTab === 'personal_portal';
-  const isTenantsActive = activeTab === 'tenants';
 
   // Granular menu permission helper
   const isMenuAllowed = (menuId: string): boolean => {
@@ -241,11 +239,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return true;
   };
 
-
-  const visibleNavItems = navItems.filter((item) => isMenuAllowed(item.id));
+  const visibleDailyNavItems = dailyNavItems.filter((item) => isMenuAllowed(item.id));
   const canAccessTeam = isMenuAllowed('team');
+  const canAccessPayroll = isMenuAllowed('payroll');
+  const canAccessSubscription = isMenuAllowed('subscription');
+  const canAccessOrgSmsPhones = Boolean(isAdmin || currentPersonnel?.role === 'admin') && !isSuperAdmin;
+  const canAccessOrgManagement =
+    canAccessTeam || canAccessPayroll || canAccessSubscription || canAccessOrgSmsPhones;
   const canAccessPortal = isMenuAllowed('personal_portal');
   const canAccessTenants = isSuperAdmin;
+
+  const isTeamActive = activeTab === 'team';
+  const isPortalActive = activeTab === 'personal_portal';
+  const isOrgManagementActive =
+    activeTab === 'payroll' ||
+    activeTab === 'subscription' ||
+    (isTeamActive &&
+      teamSubTab !== 'import_data' &&
+      !(isSuperAdmin && teamSubTab === 'sms_settings'));
+  const isSuperAdminSectionActive =
+    activeTab === 'tenants' ||
+    activeTab === 'saas_admin' ||
+    (isTeamActive && (teamSubTab === 'import_data' || (isSuperAdmin && teamSubTab === 'sms_settings')));
 
   return (
     <>
@@ -413,11 +428,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Links */}
         <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
-          <div className="px-3 pb-1.5 text-[10px] font-bold tracking-wider text-slate-400 dark:text-[#777] uppercase">
-            بخش‌های اصلی سامانه
+          {/* -------------------------------------------------------- */}
+          {/* SECTION 1: عملیات روزانه فروش و عملکرد                   */}
+          {/* -------------------------------------------------------- */}
+          <div className="px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-400 dark:text-[#777]">
+            عملیات روزانه
           </div>
 
-          {visibleNavItems.map((item) => {
+          {visibleDailyNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
 
@@ -454,260 +472,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             );
           })}
 
-          {/* -------------------------------------------------------- */}
-          {/* Admin Accordion: همکاران (Colleagues & Ownership)       */}
-          {/* -------------------------------------------------------- */}
-          {canAccessTeam && (
-            <div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsTeamExpanded((prev) => !prev);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group cursor-pointer ${
-                  isTeamActive
-                    ? 'bg-emerald-50 text-emerald-900 dark:bg-[#282828] dark:text-white shadow-xs border border-emerald-200 dark:border-transparent font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Users2
-                    className={`w-4 h-4 transition-colors ${
-                      isTeamActive ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 group-hover:text-slate-700 dark:text-[#A7A7A7] dark:group-hover:text-white'
-                    }`}
-                  />
-                  <span>همکاران</span>
-                </div>
-
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 dark:text-[#888] transition-transform duration-200 ${
-                    isTeamExpanded ? 'rotate-180 text-slate-900 dark:text-white' : ''
-                  }`}
-                />
-              </button>
-
-              {/* Team Sub-menu Items */}
-              {isTeamExpanded && (
-                <div className="mt-1 mr-3 pr-2.5 border-r-2 border-slate-200 dark:border-[#282828] space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                  {/* 1. Register New Colleague */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('team', 'new_colleague');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      isTeamActive && teamSubTab === 'new_colleague'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <UserPlus className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'new_colleague' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                      <span>ثبت همکار جدید</span>
-                    </div>
-                  </button>
-
-                  {/* 2. Colleagues List */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('team', 'colleagues_list');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      isTeamActive && teamSubTab === 'colleagues_list'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Users2 className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'colleagues_list' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                      <span>لیست همکاران</span>
-                    </div>
-                  </button>
-
-                  {/* 3. Extend Ownership */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('team', 'extend_ownership');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      isTeamActive && teamSubTab === 'extend_ownership'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Clock className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'extend_ownership' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                      <span>تمدید مالکیت</span>
-                    </div>
-                  </button>
-
-                  {/* 4. Switch Ownership */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('team', 'switch_ownership');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      isTeamActive && teamSubTab === 'switch_ownership'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <ArrowLeftRight className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'switch_ownership' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                      <span>سوئیچ مالکیت</span>
-                    </div>
-                  </button>
-
-                  {/* 5. Leave Approvals */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('team', 'leave_approvals');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      isTeamActive && teamSubTab === 'leave_approvals'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <CalendarCheck className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'leave_approvals' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                      <span>درخواست‌های مرخصی</span>
-                    </div>
-                  </button>
-
-                  {/* 6. Data Migration Hub */}
-                  {(isAdmin || currentPersonnel?.role === 'admin') && (
-                    <button
-                      onClick={() => {
-                        onSelectTab('team', 'import_data');
-                        onCloseMobile?.();
-                      }}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        isTeamActive && teamSubTab === 'import_data'
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Database className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'import_data' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                        <span>درون‌ریزی و مهاجرت داده‌ها</span>
-                      </div>
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/10 dark:text-[#1DB954] font-bold border border-emerald-200 dark:border-[#1DB954]/20">
-                        جدید
-                      </span>
-                    </button>
-                  )}
-
-                  {/* 7. IPPanel SMS Settings */}
-                  {(isAdmin || currentPersonnel?.role === 'admin') && (
-                    <button
-                      onClick={() => {
-                        onSelectTab('team', 'sms_settings');
-                        onCloseMobile?.();
-                      }}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        isTeamActive && teamSubTab === 'sms_settings'
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <MessageSquareText className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'sms_settings' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                        <span>تنظیمات پیامک</span>
-                      </div>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          {/* Divider */}
+          <div className="my-2 border-t border-slate-200/80 dark:border-[#202020]" />
 
           {/* -------------------------------------------------------- */}
-          {/* Collapsible Accordion: سازمان‌ها و شعب (Multi-Tenant)      */}
-          {/* -------------------------------------------------------- */}
-          {canAccessTenants && (
-            <div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsTenantsExpanded((prev) => !prev);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group cursor-pointer ${
-                  isTenantsActive
-                    ? 'bg-emerald-50 text-emerald-900 dark:bg-[#282828] dark:text-white shadow-xs border border-emerald-200 dark:border-transparent font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Building2
-                    className={`w-4 h-4 transition-colors ${
-                      isTenantsActive ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 group-hover:text-slate-700 dark:text-[#A7A7A7] dark:group-hover:text-white'
-                    }`}
-                  />
-                  <span>سازمان‌ها و شعب</span>
-                </div>
-
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 dark:text-[#888] transition-transform duration-200 ${
-                    isTenantsExpanded ? 'rotate-180 text-slate-900 dark:text-white' : ''
-                  }`}
-                />
-              </button>
-
-              {/* Tenants Sub-menu Items */}
-              {isTenantsExpanded && (
-                <div className="mt-1 mr-3 pr-2.5 border-r-2 border-slate-200 dark:border-[#282828] space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                  {/* 1. View & Switch Organizations */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('tenants');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      isTenantsActive
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Building2 className={`w-3.5 h-3.5 ${isTenantsActive ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                      <span>مشاهده لیست سازمان‌ها</span>
-                    </div>
-                  </button>
-
-                  {/* 2. Create New Organization */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('tenants');
-                      onOpenTenantsManagement?.();
-                      onCloseMobile?.();
-                    }}
-                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818] transition-all cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Plus className="w-3.5 h-3.5 text-slate-400 dark:text-[#888]" />
-                      <span>ساخت سازمان جدید</span>
-                    </div>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* -------------------------------------------------------- */}
-          {/* Collapsible Accordion: پنل شخصی (Personal Portal)        */}
+          {/* SECTION 2: پنل شخصی (Personal Portal)                    */}
           {/* -------------------------------------------------------- */}
           {canAccessPortal && (
             <div>
-              {/* Main Collapsible Trigger Button */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -737,96 +509,398 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 />
               </button>
 
-            {/* Sub-menu Items (Dropdown) */}
-            {isPortalExpanded && (
-              <div className="mt-1 mr-3 pr-2.5 border-r-2 border-slate-200 dark:border-[#282828] space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                {/* 1. Profile Sub-item */}
-                <button
-                  onClick={() => {
-                    onSelectTab('personal_portal', 'profile');
-                    onCloseMobile?.();
-                  }}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isPortalActive && portalSubTab === 'profile'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <KeyRound className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'profile' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                    <span>پروفایل و تغییر رمز</span>
-                  </div>
-                </button>
+              {isPortalExpanded && (
+                <div className="mt-1 mr-3 pr-2.5 border-r-2 border-slate-200 dark:border-[#282828] space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    onClick={() => {
+                      onSelectTab('personal_portal', 'profile');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isPortalActive && portalSubTab === 'profile'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <KeyRound className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'profile' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>پروفایل و تغییر رمز</span>
+                    </div>
+                  </button>
 
-                {/* 2. Leave Requests Sub-item */}
-                <button
-                  onClick={() => {
-                    onSelectTab('personal_portal', 'leave');
-                    onCloseMobile?.();
-                  }}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isPortalActive && portalSubTab === 'leave'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <CalendarDays className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'leave' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                    <span>درخواست مرخصی</span>
-                  </div>
-                </button>
+                  <button
+                    onClick={() => {
+                      onSelectTab('personal_portal', 'leave');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isPortalActive && portalSubTab === 'leave'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <CalendarDays className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'leave' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>درخواست مرخصی</span>
+                    </div>
+                  </button>
 
-                {/* 3. Salary Advance Sub-item */}
-                <button
-                  onClick={() => {
-                    onSelectTab('personal_portal', 'advance');
-                    onCloseMobile?.();
-                  }}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isPortalActive && portalSubTab === 'advance'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Wallet className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'advance' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                    <span>درخواست مساعده</span>
-                  </div>
-                </button>
+                  <button
+                    onClick={() => {
+                      onSelectTab('personal_portal', 'advance');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isPortalActive && portalSubTab === 'advance'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Wallet className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'advance' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>درخواست مساعده</span>
+                    </div>
+                  </button>
 
-                {/* 3.5. Bonuses & Deductions Sub-item */}
-                <button
-                  onClick={() => {
-                    onSelectTab('personal_portal', 'bonuses');
-                    onCloseMobile?.();
-                  }}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isPortalActive && portalSubTab === 'bonuses'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Award className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'bonuses' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
-                    <span>پاداش و کسورات</span>
-                  </div>
-                </button>
+                  <button
+                    onClick={() => {
+                      onSelectTab('personal_portal', 'bonuses');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isPortalActive && portalSubTab === 'bonuses'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Award className={`w-3.5 h-3.5 ${isPortalActive && portalSubTab === 'bonuses' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>پاداش و کسورات</span>
+                    </div>
+                  </button>
 
-                {/* 4. Logout Sub-item */}
-                <button
-                  onClick={() => {
-                    if (onLogout) onLogout();
-                    else onSelectTab('personal_portal', 'logout');
-                    onCloseMobile?.();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400/90 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 transition-all cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>خروج از حساب</span>
-                </button>
-              </div>
-            )}
-          </div>
+                  <button
+                    onClick={() => {
+                      if (onLogout) onLogout();
+                      else onSelectTab('personal_portal', 'logout');
+                      onCloseMobile?.();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400/90 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 transition-all cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>خروج از حساب</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* -------------------------------------------------------- */}
+          {/* SECTION 3: مدیریت سازمان (Organization Management)       */}
+          {/* -------------------------------------------------------- */}
+          {canAccessOrgManagement && (
+            <div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsOrgAdminExpanded((prev) => !prev);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group cursor-pointer ${
+                  isOrgManagementActive
+                    ? 'bg-emerald-50 text-emerald-900 dark:bg-[#282828] dark:text-white shadow-xs border border-emerald-200 dark:border-transparent font-bold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Settings2
+                    className={`w-4 h-4 transition-colors ${
+                      isOrgManagementActive ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 group-hover:text-slate-700 dark:text-[#A7A7A7] dark:group-hover:text-white'
+                    }`}
+                  />
+                  <span>مدیریت سازمان</span>
+                </div>
+
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 dark:text-[#888] transition-transform duration-200 ${
+                    isOrgAdminExpanded ? 'rotate-180 text-slate-900 dark:text-white' : ''
+                  }`}
+                />
+              </button>
+
+              {isOrgAdminExpanded && (
+                <div className="mt-1 mr-3 pr-2.5 border-r-2 border-slate-200 dark:border-[#282828] space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  {canAccessTeam && (
+                    <>
+                      <button
+                        onClick={() => {
+                          onSelectTab('team', 'colleagues_list');
+                          onCloseMobile?.();
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          isTeamActive && teamSubTab === 'colleagues_list'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Users2 className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'colleagues_list' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                          <span>لیست همکاران</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          onSelectTab('team', 'new_colleague');
+                          onCloseMobile?.();
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          isTeamActive && teamSubTab === 'new_colleague'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <UserPlus className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'new_colleague' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                          <span>ثبت همکار جدید</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          onSelectTab('team', 'extend_ownership');
+                          onCloseMobile?.();
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          isTeamActive && teamSubTab === 'extend_ownership'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Clock className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'extend_ownership' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                          <span>تمدید مالکیت</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          onSelectTab('team', 'switch_ownership');
+                          onCloseMobile?.();
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          isTeamActive && teamSubTab === 'switch_ownership'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <ArrowLeftRight className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'switch_ownership' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                          <span>سوئیچ مالکیت</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          onSelectTab('team', 'leave_approvals');
+                          onCloseMobile?.();
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          isTeamActive && teamSubTab === 'leave_approvals'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <CalendarCheck className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'leave_approvals' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                          <span>تایید مرخصی‌ها</span>
+                        </div>
+                      </button>
+                    </>
+                  )}
+
+                  {canAccessPayroll && (
+                    <button
+                      onClick={() => {
+                        onSelectTab('payroll');
+                        onCloseMobile?.();
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        activeTab === 'payroll'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <WalletCards className={`w-3.5 h-3.5 ${activeTab === 'payroll' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                        <span>حقوق و پورسانت</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {canAccessSubscription && (
+                    <button
+                      onClick={() => {
+                        onSelectTab('subscription');
+                        onCloseMobile?.();
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        activeTab === 'subscription'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <CreditCard className={`w-3.5 h-3.5 ${activeTab === 'subscription' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                        <span>اشتراک و صورت‌حساب</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {canAccessOrgSmsPhones && (
+                    <button
+                      onClick={() => {
+                        onSelectTab('team', 'sms_settings');
+                        onCloseMobile?.();
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        isTeamActive && teamSubTab === 'sms_settings'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <MessageSquareText className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'sms_settings' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                        <span>شماره‌های پیامک مدیریت</span>
+                      </div>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* -------------------------------------------------------- */}
+          {/* SECTION 4: پنل سوپر ادمین (Platform Super Admin Only)    */}
+          {/* -------------------------------------------------------- */}
+          {isSuperAdmin && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsSuperAdminExpanded((prev) => !prev);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group cursor-pointer ${
+                  isSuperAdminSectionActive
+                    ? 'bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 font-bold'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-amber-300/90 dark:hover:text-amber-200 dark:hover:bg-[#181818]'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Crown
+                    className={`w-4 h-4 transition-colors ${
+                      isSuperAdminSectionActive ? 'text-amber-600 dark:text-amber-400' : 'text-amber-500/80 dark:text-amber-400/80'
+                    }`}
+                  />
+                  <span>پنل سوپر ادمین</span>
+                </div>
+
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 dark:text-[#888] transition-transform duration-200 ${
+                    isSuperAdminExpanded ? 'rotate-180 text-amber-700 dark:text-amber-300' : ''
+                  }`}
+                />
+              </button>
+
+              {isSuperAdminExpanded && (
+                <div className="mt-1 mr-3 pr-2.5 border-r-2 border-amber-200 dark:border-amber-500/30 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    onClick={() => {
+                      onSelectTab('tenants');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'tenants'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Building2 className={`w-3.5 h-3.5 ${activeTab === 'tenants' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>سازمان‌ها و شعب</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      onSelectTab('tenants');
+                      onOpenTenantsManagement?.();
+                      onCloseMobile?.();
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Plus className="w-3.5 h-3.5 text-slate-400 dark:text-[#888]" />
+                      <span>ساخت سازمان جدید</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      onSelectTab('saas_admin');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'saas_admin'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Crown className={`w-3.5 h-3.5 ${activeTab === 'saas_admin' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>فروش، اشتراک و مشاوره</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      onSelectTab('team', 'sms_settings');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isTeamActive && teamSubTab === 'sms_settings'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <MessageSquareText className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'sms_settings' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>درگاه و پترن‌های پیامک</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      onSelectTab('team', 'import_data');
+                      onCloseMobile?.();
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isTeamActive && teamSubTab === 'import_data'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954] font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#B3B3B3] dark:hover:text-white dark:hover:bg-[#181818]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Database className={`w-3.5 h-3.5 ${isTeamActive && teamSubTab === 'import_data' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-slate-400 dark:text-[#888]'}`} />
+                      <span>درون‌ریزی و مهاجرت داده‌ها</span>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </nav>
 

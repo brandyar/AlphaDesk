@@ -104,41 +104,51 @@ export const SmsSettingsTab: React.FC<SmsSettingsTabProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>تنظیمات درگاه پیامک IPPanel و پترن‌های نوتیفیکیشن</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono border border-emerald-500/30">
-                  IPPanel v1 API
+                <span>
+                  {isCentralOrgAdmin
+                    ? 'تنظیمات درگاه پیامک IPPanel و پترن‌های نوتیفیکیشن'
+                    : 'تنظیمات شماره‌های پیامک اطلاع‌رسانی مدیریت'}
                 </span>
+                {isCentralOrgAdmin && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono border border-emerald-500/30">
+                    IPPanel v1 API
+                  </span>
+                )}
               </h3>
               <p className="text-xs text-slate-500 dark:text-[#888] mt-0.5">
-                پیکربندی کلید API، شماره خط فرستنده و کد پترن‌های پیامکی رویدادهای ورود، مرخصی و مساعده حقوق
+                {isCentralOrgAdmin
+                  ? 'پیکربندی کلید API، شماره خط فرستنده، کد و متن پترن‌های پیامکی و شماره‌های مدیریت سازمان‌ها'
+                  : 'تعیین شماره‌های موبایل مدیران سازمان جهت دریافت پیامک‌های اطلاع‌رسانی (ثبت مرخصی، مساعده و رویدادها)'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setTestSmsModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-emerald-500/30 text-xs font-bold transition-all flex items-center gap-2 shadow-sm"
-            >
-              <Send className="w-4 h-4" />
-              <span>تست ارسال پیامک</span>
-            </button>
+          {isCentralOrgAdmin && (
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTestSmsModalOpen(true)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-emerald-500/30 text-xs font-bold transition-all flex items-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                <span>تست ارسال پیامک</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleSaveProjectSettings}
-              disabled={isSavingProjectSettings}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-extrabold shadow-lg shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all flex items-center gap-2"
-            >
-              {isSavingProjectSettings ? (
-                <RefreshCw className="w-4 h-4 animate-spin text-white dark:text-black" />
-              ) : (
-                <Save className="w-4 h-4 stroke-[2.5]" />
-              )}
-              <span>ذخیره کلیه تنظیمات</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={handleSaveProjectSettings}
+                disabled={isSavingProjectSettings}
+                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-extrabold shadow-lg shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                {isSavingProjectSettings ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-white dark:text-black" />
+                ) : (
+                  <Save className="w-4 h-4 stroke-[2.5]" />
+                )}
+                <span>ذخیره کلیه تنظیمات</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 0. Tenant Settings (sms_phones) Section */}
@@ -204,15 +214,17 @@ export const SmsSettingsTab: React.FC<SmsSettingsTabProps> = ({
         </div>
 
         {!isCentralOrgAdmin && (
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#141414] border border-slate-200 dark:border-[#262626] text-slate-600 dark:text-[#A7A7A7] text-xs flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-emerald-600 dark:text-[#1DB954] flex-shrink-0" />
             <span>
-              توجه: کلید API، شماره خط فرستنده و پترن‌های عمومی پیامک منحصراً توسط مدیر ارشد سازمان مرکزی قابل تغییر است.
+              پیکربندی درگاه ارسال، کدها و متن پترن‌های پیامکی به‌صورت مرکزی توسط سوپر ادمین مدیریت می‌شود. شما در این بخش شماره‌های مدیران سازمان خود برای دریافت پیامک‌های اطلاع‌رسانی را تعیین می‌کنید.
             </span>
           </div>
         )}
 
-        {/* 1. Gateway Credentials */}
+        {/* 1. Gateway Credentials & 2. Patterns Grid — STRICTLY SUPER ADMIN ONLY */}
+        {isCentralOrgAdmin && (
+        <>
         <div className="space-y-3">
           <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
@@ -558,7 +570,7 @@ export const SmsSettingsTab: React.FC<SmsSettingsTabProps> = ({
             type="button"
             onClick={handleSaveProjectSettings}
             disabled={isSavingProjectSettings}
-            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-extrabold shadow-lg shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all flex items-center gap-2"
+            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-extrabold shadow-lg shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all flex items-center gap-2 cursor-pointer"
           >
             {isSavingProjectSettings ? (
               <RefreshCw className="w-4 h-4 animate-spin text-white dark:text-black" />
@@ -568,10 +580,12 @@ export const SmsSettingsTab: React.FC<SmsSettingsTabProps> = ({
             <span>ذخیره کلیه تنظیمات پیامک</span>
           </button>
         </div>
+        </>
+        )}
       </div>
 
-      {/* Modal: Test SMS Sending via IPPanel */}
-      {testSmsModalOpen && (
+      {/* Modal: Test SMS Sending via IPPanel (Super Admin Only) */}
+      {isCentralOrgAdmin && testSmsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/80 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#282828] pb-3.5">

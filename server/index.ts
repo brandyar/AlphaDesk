@@ -42,6 +42,8 @@ import billingRoutes from './routes/billing.routes.ts';
 import businessTypesRoutes from './routes/businessTypes.routes.ts';
 import presenceRoutes from './routes/presence.routes.ts';
 import performanceMigrationRoutes from './routes/performanceMigration.routes.ts';
+import crmMigrationRoutes from './routes/crmMigration.routes.ts';
+import consultationRoutes from './routes/consultation.routes.ts';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -108,6 +110,10 @@ app.use(businessTypesRoutes);
 app.use(presenceRoutes);
 app.use('/api/migration', performanceMigrationRoutes);
 app.use('/migration', performanceMigrationRoutes);
+app.use('/api/migration', crmMigrationRoutes);
+app.use('/migration', crmMigrationRoutes);
+app.use('/api/consultation-requests', consultationRoutes);
+app.use('/consultation-requests', consultationRoutes);
 
 
 export async function startServer() {

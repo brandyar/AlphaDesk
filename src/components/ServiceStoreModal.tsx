@@ -22,6 +22,7 @@ import {
   Wrench,
   LogIn,
   LayoutDashboard,
+  PhoneCall,
 } from 'lucide-react';
 import { SubscriptionPlan, BillingCycle, DiscountAppliesTo, AuthUser, Personnel, Tenant } from '../types';
 import {
@@ -47,6 +48,7 @@ interface ServiceStoreModalProps {
   targetTenant?: Tenant | null;
   currentUser?: AuthUser | null;
   currentPersonnel?: Personnel | null;
+  onOpenConsultation?: (planHint?: string) => void;
   onProvisionSuccess?: (info: { orderCode: string; tenant?: Tenant; isNewTenant: boolean }) => void;
 }
 
@@ -85,6 +87,7 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
   targetTenant = null,
   currentUser = null,
   currentPersonnel = null,
+  onOpenConsultation,
   onProvisionSuccess,
 }) => {
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -544,6 +547,21 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
                                   <ExternalLink className="w-4 h-4" />
                                 )}
                                 <span>{plan.cta_label || 'تماس با واحد فروش'}</span>
+                              </a>
+                            ) : onOpenConsultation ? (
+                              <a
+                                href="/consultation"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                                    e.preventDefault();
+                                    onOpenConsultation(plan.name);
+                                  }
+                                }}
+                                className="w-full py-2.5 px-4 rounded-xl text-sm font-extrabold bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-black transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                              >
+                                <PhoneCall className="w-4 h-4" />
+                                <span>{plan.cta_label || 'درخواست مشاوره و استعلام قیمت'}</span>
                               </a>
                             ) : (
                               <div className="w-full py-2.5 px-4 rounded-xl text-sm font-bold text-center bg-slate-100 dark:bg-[#262626] text-slate-600 dark:text-[#B3B3B3]">
@@ -1009,6 +1027,22 @@ export const ServiceStoreModal: React.FC<ServiceStoreModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {onOpenConsultation && (
+                <a
+                  href="/consultation"
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      onOpenConsultation();
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-[#1DB954]/10 dark:hover:bg-[#1DB954]/20 border border-emerald-200 dark:border-[#1DB954]/30 text-xs font-bold text-emerald-700 dark:text-[#1DB954] transition-colors cursor-pointer"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">درخواست مشاوره خرید</span>
+                  <span className="sm:hidden">مشاوره</span>
+                </a>
+              )}
               <ThemeToggle />
               <button
                 type="button"

@@ -1422,11 +1422,19 @@ export async function updateUserProfile(payload: UserProfileUpdatePayload): Prom
   return handleResponse(res, 'خطا در بروزرسانی پروفایل کاربری');
 }
 
-export async function uploadAvatar(dataUrl: string, fileName?: string): Promise<{ success: boolean; avatarUrl: string; fileId?: string }> {
+export async function uploadAvatar(
+  dataUrl: string,
+  fileName?: string,
+  targetPersonnelId?: string
+): Promise<{ success: boolean; avatarUrl: string; fileId?: string }> {
   const res = await fetch(`${BASE_URL}/upload-avatar`, {
     method: 'POST',
     headers: getBffHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ dataUrl, fileName }),
+    body: JSON.stringify({
+      dataUrl,
+      fileName,
+      ...(targetPersonnelId ? { targetPersonnelId } : {}),
+    }),
   });
   return handleResponse(res, 'خطا در بارگذاری تصویر پروفایل');
 }
@@ -2353,3 +2361,170 @@ export async function fetchOnlineUsers(): Promise<OnlineUsersResponse> {
   });
   return handleResponse<OnlineUsersResponse>(res, 'خطا در دریافت لیست کاربران آنلاین');
 }
+
+// ============================================================
+// Public & Super Admin Consultation Requests API
+// ============================================================
+
+export type ConsultationRequestStatus =
+  | 'new'
+  | 'contacted'
+  | 'in_progress'
+  | 'converted'
+  | 'cancelled';
+
+export interface ConsultationRequestItem {
+  id: string;
+  tracking_code: string;
+  full_name: string;
+  phone: string;
+  company_name: string;
+  business_type: string;
+  team_size: string;
+  preferred_plan: string;
+  preferred_contact_time: string;
+  message: string;
+  source: string;
+  status: ConsultationRequestStatus;
+  admin_notes: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  date_created: string;
+}
+
+export interface ConsultationSubmitPayload {
+  full_name: string;
+  phone: string;
+  company_name?: string;
+  business_type?: string;
+  team_size?: string;
+  preferred_plan?: string;
+  preferred_contact_time?: string;
+  message?: string;
+  source?: string;
+  website_hp?: string;
+}
+
+export async function submitConsultationRequest(
+  payload: ConsultationSubmitPayload
+): Promise<{
+  success: boolean;
+  id?: string;
+  tracking_code: string;
+  persisted_to_directus?: boolean;
+  message: string;
+}> {
+  const res = await fetch(`${BASE_URL}/consultation-requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res, 'خطا در ثبت درخواست مشاوره خرید');
+}
+
+export async function fetchAdminConsultationRequests(): Promise<{
+  data: ConsultationRequestItem[];
+  directus_synced: boolean;
+  warning: string | null;
+}> {
+  const res = await fetch(`${BASE_URL}/consultation-requests`, {
+    headers: getBffHeaders(),
+  });
+  return handleResponse(res, 'خطا در دریافت لیست درخواست‌های مشاوره خرید');
+}
+
+export async function updateAdminConsultationRequest(
+  id: string,
+  payload: { status?: ConsultationRequestStatus; admin_notes?: string }
+): Promise<{
+  success: boolean;
+  data: ConsultationRequestItem;
+  message: string;
+}> {
+  const res = await fetch(`${BASE_URL}/consultation-requests/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res, 'خطا در ذخیره وضعیت درخواست مشاوره');
+}
+
+export async function deleteAdminConsultationRequest(id: string): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  const res = await fetch(`${BASE_URL}/consultation-requests/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: getBffHeaders(),
+  });
+  return handleResponse(res, 'خطا در حذف درخواست مشاوره');
+}
+
+// ============================================================
+// Tenant-Isolated CRM Customers & Negotiation Reports Migration API
+// ============================================================
+
+export interface CrmNegotiationMigrationResponse {
+  success: boolean;
+  batchId: string;
+  pilotMode: boolean;
+  importedCustomersCount: number;
+  mergedExistingCustomersCount: number;
+  createdOrphanCustomersCount: number;
+  skippedCustomersCount: number;
+  importedContactsCount: number;
+  importedReportsCount: number;
+  skippedReportsCount: number;
+  createdCustomerIds: string[];
+  createdContactIds: string[];
+  createdReportIds: string[];
+  unmatchedUids: string[];
+  errors: string[];
+  message: string;
+}
+
+export async function importCrmNegotiationsMigration(payload: {
+  tenant_id: string;
+  customerRows: any[];
+  reportRows: any[];
+  uidMappings?: Record<string, string>;
+  selectedUids?: string[];
+  pilotMode?: boolean;
+  mergeByPhone?: boolean;
+  createMissingCustomers?: boolean;
+  batchId?: string;
+}): Promise<CrmNegotiationMigrationResponse> {
+  const res = await fetch(`${BASE_URL}/migration/import-crm-negotiations`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CrmNegotiationMigrationResponse>(
+    res,
+    'خطا در اجرای درون‌ریزی مشتریان و گزارش‌های مذاکره'
+  );
+}
+
+export async function rollbackCrmNegotiationsMigration(payload: {
+  batchId: string;
+  tenant_id: string;
+  reportIds?: string[];
+  contactIds?: string[];
+  customerIds?: string[];
+}): Promise<{
+  success: boolean;
+  deletedReports: number;
+  deletedContacts: number;
+  deletedCustomers: number;
+  errors: string[];
+  message: string;
+}> {
+  const res = await fetch(`${BASE_URL}/migration/rollback-crm-negotiations`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res, 'خطا در بازگردانی دسته درون‌ریزی مشتریان و گزارش‌های مذاکره');
+}
+
+

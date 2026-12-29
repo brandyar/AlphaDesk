@@ -116,36 +116,43 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   const [localAdjustments, setLocalAdjustments] = useState<PayrollAdjustment[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState<boolean>(false);
 
-  const reloadRequests = async () => {
-    setIsLoadingRequests(true);
+  const reloadRequests = async (silent = false) => {
+    if (!silent) setIsLoadingRequests(true);
     try {
       const [lData, aData, adjData] = await Promise.all([
-        fetchLeaveRequests().catch(() => []),
-        fetchAdvanceRequests().catch(() => []),
-        fetchPayrollAdjustments({ scope: 'mine' }).catch(() => []),
+        fetchLeaveRequests().catch(() => null),
+        fetchAdvanceRequests().catch(() => null),
+        fetchPayrollAdjustments({ scope: 'mine' }).catch(() => null),
       ]);
-      setLocalLeaveRequests(lData);
-      setLocalAdvanceRequests(aData);
-      setLocalAdjustments(adjData);
+      if (Array.isArray(lData)) setLocalLeaveRequests(lData);
+      if (Array.isArray(aData)) setLocalAdvanceRequests(aData);
+      if (Array.isArray(adjData)) setLocalAdjustments(adjData);
     } catch (err) {
       console.warn('Failed to load portal requests:', err);
     } finally {
-      setIsLoadingRequests(false);
+      if (!silent) setIsLoadingRequests(false);
     }
   };
 
   useEffect(() => {
-    reloadRequests();
+    reloadRequests(false);
+    const handleBgRefresh = () => {
+      reloadRequests(true);
+    };
+    window.addEventListener('crm_background_refresh', handleBgRefresh);
+    return () => {
+      window.removeEventListener('crm_background_refresh', handleBgRefresh);
+    };
   }, []);
 
   useEffect(() => {
-    if (leaveRequests && leaveRequests.length > 0 && localLeaveRequests.length === 0) {
+    if (Array.isArray(leaveRequests)) {
       setLocalLeaveRequests(leaveRequests);
     }
   }, [leaveRequests]);
 
   useEffect(() => {
-    if (advanceRequests && advanceRequests.length > 0 && localAdvanceRequests.length === 0) {
+    if (Array.isArray(advanceRequests)) {
       setLocalAdvanceRequests(advanceRequests);
     }
   }, [advanceRequests]);
@@ -178,7 +185,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
       currentPersonnel?.avatar ||
       currentUser?.avatar ||
       '';
-    if (avatarToUse) setProfileAvatar(avatarToUse);
+    setProfileAvatar(avatarToUse);
     if (currentPersonnel?.name || currentUser?.name) setProfileName(currentPersonnel?.name || currentUser?.name || '');
     if (currentPersonnel?.username || currentUser?.username) setProfileUsername(currentPersonnel?.username || currentUser?.username || '');
     if (currentPersonnel?.phone) setProfilePhone(currentPersonnel.phone);
@@ -194,10 +201,6 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   );
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!canEditIdentity) {
-      showToast('تنها مدیر سیستم مجاز به تغییر تصویر پروفایل می‌باشد.', 'error');
-      return;
-    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -218,16 +221,24 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
         setProfileAvatar(res.avatarUrl);
         // Immediately persist to profile so header, sidebar, and colleague list update instantly
         try {
-          await onUpdateProfile({
-            name: profileName,
-            username: profileUsername.trim() || undefined,
-            phone: profilePhone,
-            profile_image: res.avatarUrl,
-            avatar: res.avatarUrl,
-            bank_card_number: profileBankCard,
-            iban: profileIban,
-            national_id: profileNationalId,
-          });
+          const updatePayload: UserProfileUpdatePayload = canEditIdentity
+            ? {
+                name: profileName,
+                username: profileUsername.trim() || undefined,
+                phone: profilePhone,
+                profile_image: res.avatarUrl,
+                avatar: res.avatarUrl,
+                bank_card_number: profileBankCard,
+                iban: profileIban,
+                national_id: profileNationalId,
+              }
+            : {
+                profile_image: res.avatarUrl,
+                avatar: res.avatarUrl,
+                bank_card_number: profileBankCard,
+                iban: profileIban,
+              };
+          await onUpdateProfile(updatePayload);
         } catch {}
         showToast('تصویر پروفایل شما با موفقیت فشرده‌سازی و بارگذاری شد.', 'success');
       }
@@ -325,6 +336,8 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
             national_id: profileNationalId,
           }
         : {
+            profile_image: profileAvatar,
+            avatar: profileAvatar,
             bank_card_number: profileBankCard,
             iban: profileIban,
           };
@@ -333,7 +346,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
       showToast(
         canEditIdentity
           ? 'مشخصات پروفایل با موفقیت ذخیره شد.'
-          : 'شماره کارت بانکی و شماره شبا با موفقیت ذخیره شد.',
+          : 'تصویر پروفایل و اطلاعات بانکی با موفقیت ذخیره شد.',
         'success'
       );
     } catch (err: any) {

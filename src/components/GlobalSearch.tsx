@@ -672,15 +672,19 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
 
   const handleOpenReportCustomer = (rep: CustomerReport) => {
     recordRecentSearch(localInput);
+    const normalizedCustomerId =
+      typeof (rep as any)?.customer_id === 'object' && (rep as any)?.customer_id !== null
+        ? String((rep as any).customer_id.id || '')
+        : String(rep.customer_id || '');
     const found =
-      customers.find((c) => String(c.id) === String(rep.customer_id)) ||
-      allCustomers.find((c) => String(c.id) === String(rep.customer_id));
+      customers.find((c) => String(c.id) === normalizedCustomerId) ||
+      allCustomers.find((c) => String(c.id) === normalizedCustomerId);
     closeAll();
     if (found) {
       onSelectCustomer(found);
-    } else if (rep.customer_id) {
+    } else if (normalizedCustomerId) {
       onSelectCustomer({
-        id: rep.customer_id,
+        id: normalizedCustomerId,
         company_name: rep.customer_name || 'پرونده مشتری',
         business_type: '',
         province: '',

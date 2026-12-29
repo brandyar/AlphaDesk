@@ -19,6 +19,13 @@ import {
   X,
   Wrench,
   PhoneCall,
+  Copy,
+  Check,
+  Search,
+  Building2,
+  Clock,
+  Users,
+  MessageSquare,
 } from 'lucide-react';
 import {
   SubscriptionPlan,
@@ -40,6 +47,11 @@ import {
   retryAdminTransactionProvision,
   fetchProjectSettings,
   updateProjectSettings,
+  fetchAdminConsultationRequests,
+  updateAdminConsultationRequest,
+  deleteAdminConsultationRequest,
+  ConsultationRequestItem,
+  ConsultationRequestStatus,
 } from '../api';
 import { formatToman, formatPersianDateTime, toPersianDigits } from '../utils';
 
@@ -62,8 +74,36 @@ const DISCOUNT_SCOPE_LABELS: Record<DiscountAppliesTo, string> = {
   setup_fee_only: 'فقط هزینه راه‌اندازی',
 };
 
+const CONSULTATION_STATUS_META: Record<
+  ConsultationRequestStatus,
+  { label: string; badgeClass: string }
+> = {
+  new: {
+    label: 'جدید (در انتظار تماس)',
+    badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30',
+  },
+  contacted: {
+    label: 'تماس گرفته شد',
+    badgeClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30',
+  },
+  in_progress: {
+    label: 'در حال پیگیری / دمو',
+    badgeClass: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30',
+  },
+  converted: {
+    label: 'تبدیل به مشتری',
+    badgeClass: 'bg-[#1DB954]/15 text-emerald-700 dark:text-[#1DB954] border border-[#1DB954]/30',
+  },
+  cancelled: {
+    label: 'انصراف / لغو شده',
+    badgeClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30',
+  },
+};
+
 export const SaaSAdminView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'plans' | 'transactions' | 'discounts' | 'gateway'>('plans');
+  const [activeTab, setActiveTab] = useState<
+    'plans' | 'transactions' | 'discounts' | 'consultations' | 'gateway'
+  >('plans');
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -82,6 +122,22 @@ export const SaaSAdminView: React.FC = () => {
   const [editingDiscount, setEditingDiscount] = useState<Partial<DiscountCode> | null>(null);
   const [savingDiscount, setSavingDiscount] = useState(false);
 
+  // Purchase Consultation Requests
+  const [consultations, setConsultations] = useState<ConsultationRequestItem[]>([]);
+  const [consultationsSynced, setConsultationsSynced] = useState<boolean>(true);
+  const [consultationsWarning, setConsultationsWarning] = useState<string | null>(null);
+  const [consultationSearch, setConsultationSearch] = useState('');
+  const [consultationStatusFilter, setConsultationStatusFilter] = useState<
+    'all' | ConsultationRequestStatus
+  >('all');
+  const [consultationDrafts, setConsultationDrafts] = useState<
+    Record<string, { status: ConsultationRequestStatus; admin_notes: string }>
+  >({});
+  const [savingConsultationId, setSavingConsultationId] = useState<string | null>(null);
+  const [confirmDeleteConsultationId, setConfirmDeleteConsultationId] = useState<string | null>(null);
+  const [deletingConsultationId, setDeletingConsultationId] = useState<string | null>(null);
+  const [copiedConsultLink, setCopiedConsultLink] = useState(false);
+
   // Gateway (Zarinpal merchant in project_settings)
   const [projectSettings, setProjectSettings] = useState<ProjectSettings | null>(null);
   const [merchantInput, setMerchantInput] = useState('');
@@ -96,15 +152,31 @@ export const SaaSAdminView: React.FC = () => {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [pList, tList, dList, settings] = await Promise.all([
+      const [pList, tList, dList, settings, cRes] = await Promise.all([
         fetchAdminBillingPlans().catch(() => []),
         fetchAdminPaymentTransactions().catch(() => []),
         fetchAdminDiscountCodes().catch(() => []),
         fetchProjectSettings().catch(() => null),
+        fetchAdminConsultationRequests().catch(() => ({
+          data: [],
+          directus_synced: false,
+          warning: null,
+        })),
       ]);
       setPlans(pList);
       setTransactions(tList);
       setDiscounts(dList);
+      setConsultations(cRes.data || []);
+      setConsultationsSynced(cRes.directus_synced);
+      setConsultationsWarning(cRes.warning);
+      const nextDrafts: Record<string, { status: ConsultationRequestStatus; admin_notes: string }> = {};
+      for (const item of cRes.data || []) {
+        nextDrafts[item.id] = {
+          status: item.status,
+          admin_notes: item.admin_notes || '',
+        };
+      }
+      setConsultationDrafts(nextDrafts);
       if (settings) {
         setProjectSettings(settings);
         setMerchantInput(settings.zarinpal_merchant || '');
@@ -250,6 +322,71 @@ export const SaaSAdminView: React.FC = () => {
     }
   };
 
+  const handleSaveConsultation = async (item: ConsultationRequestItem) => {
+    const draft = consultationDrafts[item.id] || {
+      status: item.status,
+      admin_notes: item.admin_notes || '',
+    };
+    setSavingConsultationId(item.id);
+    try {
+      const res = await updateAdminConsultationRequest(item.id, {
+        status: draft.status,
+        admin_notes: draft.admin_notes,
+      });
+      setConsultations((prev) => prev.map((c) => (c.id === item.id ? res.data : c)));
+      showToast('success', res.message || 'وضعیت درخواست مشاوره ذخیره شد.');
+    } catch (err: any) {
+      showToast('error', err?.message || 'خطا در بروزرسانی درخواست مشاوره');
+    } finally {
+      setSavingConsultationId(null);
+    }
+  };
+
+  const handleDeleteConsultation = async (id: string) => {
+    setDeletingConsultationId(id);
+    try {
+      await deleteAdminConsultationRequest(id);
+      setConsultations((prev) => prev.filter((c) => c.id !== id));
+      setConfirmDeleteConsultationId(null);
+      showToast('success', 'درخواست مشاوره با موفقیت حذف شد.');
+    } catch (err: any) {
+      showToast('error', err?.message || 'خطا در حذف درخواست مشاوره');
+    } finally {
+      setDeletingConsultationId(null);
+    }
+  };
+
+  const handleCopyConsultationLink = async () => {
+    try {
+      const url = `${window.location.origin}/consultation`;
+      await navigator.clipboard.writeText(url);
+      setCopiedConsultLink(true);
+      setTimeout(() => setCopiedConsultLink(false), 2500);
+    } catch {
+      showToast('error', 'امکان کپی خودکار لینک در این مرورگر نبود.');
+    }
+  };
+
+  const newConsultationsCount = consultations.filter((c) => c.status === 'new').length;
+  const filteredConsultations = consultations.filter((c) => {
+    if (consultationStatusFilter !== 'all' && c.status !== consultationStatusFilter) return false;
+    const q = consultationSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      c.full_name,
+      c.phone,
+      c.company_name,
+      c.business_type,
+      c.preferred_plan,
+      c.tracking_code,
+      c.message,
+      c.admin_notes,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+
   const paidTransactions = transactions.filter((t) => t.status === 'paid');
   const totalRevenue = paidTransactions.reduce((acc, t) => acc + Number(t.final_amount || 0), 0);
   const totalSetupFeeRevenue = paidTransactions.reduce(
@@ -337,6 +474,12 @@ export const SaaSAdminView: React.FC = () => {
           { id: 'plans', label: 'پلن‌های اشتراک', icon: Package },
           { id: 'transactions', label: 'سفارش‌ها و تراکنش‌ها', icon: Receipt },
           { id: 'discounts', label: 'کدهای تخفیف', icon: Tag },
+          {
+            id: 'consultations',
+            label: 'درخواست‌های مشاوره خرید',
+            icon: PhoneCall,
+            badgeCount: newConsultationsCount,
+          },
           { id: 'gateway', label: 'تنظیمات درگاه زرین‌پال', icon: KeyRound },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -345,7 +488,7 @@ export const SaaSAdminView: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors ${
+              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#1DB954] text-black'
                   : 'bg-white dark:bg-[#181818] text-slate-600 dark:text-[#B3B3B3] border border-slate-200 dark:border-[#2C2C2C] hover:border-[#1DB954]/50'
@@ -353,6 +496,15 @@ export const SaaSAdminView: React.FC = () => {
             >
               <Icon className="w-4 h-4" />
               <span>{tab.label}</span>
+              {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
+                    active ? 'bg-black/20 text-black' : 'bg-amber-500 text-black'
+                  }`}
+                >
+                  {toPersianDigits(tab.badgeCount)}
+                </span>
+              )}
             </button>
           );
         })}
@@ -723,7 +875,314 @@ export const SaaSAdminView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: ZARINPAL GATEWAY */}
+      {/* TAB 4: PURCHASE CONSULTATION REQUESTS */}
+      {activeTab === 'consultations' && (
+        <div className="space-y-4">
+          {/* Top Bar: Public URL Share + Search */}
+          <div className="rounded-2xl p-4 bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <PhoneCall className="w-4 h-4 text-[#1DB954]" />
+                <span>فرم عمومی درخواست مشاوره خرید</span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">
+                لینک مستقیم صفحه عمومی (بدون نیاز به ورود) جهت قرار دادن در وب‌سایت و شبکه‌های اجتماعی:
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <code
+                dir="ltr"
+                className="px-3 py-2 rounded-xl text-xs font-mono bg-slate-100 dark:bg-[#121212] border border-slate-200 dark:border-[#2E2E2E] text-slate-700 dark:text-[#D1D1D1] select-all"
+              >
+                {typeof window !== 'undefined' ? `${window.location.origin}/consultation` : '/consultation'}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyConsultationLink}
+                className="px-3.5 py-2 rounded-xl bg-[#1DB954] hover:bg-[#1ed760] text-black font-extrabold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {copiedConsultLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedConsultLink ? 'کپی شد' : 'کپی لینک'}</span>
+              </button>
+            </div>
+          </div>
+
+          {!consultationsSynced && (
+            <div className="rounded-xl p-3.5 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs leading-relaxed flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-bold">
+                  {consultationsWarning ||
+                    'اتصال به کالکشن consultation_requests در دایرکتوس برقرار نشد (نمایش موقت از حافظه).'}
+                </div>
+                <div className="text-[11px] opacity-90">
+                  برای ذخیره دائمی در دایرکتوس، کالکشن <span className="font-mono font-bold">consultation_requests</span> را با کلید UUID و فیلدهای متنی <span className="font-mono">tracking_code, full_name, phone, company_name, business_type, team_size, preferred_plan, preferred_contact_time, message, source, status, admin_notes, reviewed_by, reviewed_at, date_created</span> ایجاد کنید.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Filter & Search Bar */}
+          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `همه (${toPersianDigits(consultations.length)})` },
+                  {
+                    id: 'new',
+                    label: `جدید (${toPersianDigits(
+                      consultations.filter((c) => c.status === 'new').length
+                    )})`,
+                  },
+                  { id: 'contacted', label: 'تماس گرفته شد' },
+                  { id: 'in_progress', label: 'در حال پیگیری' },
+                  { id: 'converted', label: 'تبدیل به مشتری' },
+                  { id: 'cancelled', label: 'لغو شده' },
+                ] as { id: 'all' | ConsultationRequestStatus; label: string }[]
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setConsultationStatusFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    consultationStatusFilter === f.id
+                      ? 'bg-[#1DB954] text-black'
+                      : 'bg-white dark:bg-[#181818] text-slate-600 dark:text-[#B3B3B3] border border-slate-200 dark:border-[#2C2C2C] hover:border-[#1DB954]/50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full md:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={consultationSearch}
+                onChange={(e) => setConsultationSearch(e.target.value)}
+                placeholder="جستجو در نام، شماره، سازمان یا کد پیگیری..."
+                className="w-full h-9 pr-9 pl-3 rounded-xl text-xs bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#2C2C2C] text-slate-900 dark:text-white focus:outline-none focus:border-[#1DB954]"
+              />
+            </div>
+          </div>
+
+          {/* Requests List */}
+          {filteredConsultations.length === 0 ? (
+            <div className="rounded-2xl p-10 text-center bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] space-y-2">
+              <PhoneCall className="w-8 h-8 mx-auto text-slate-400 dark:text-[#555]" />
+              <div className="text-sm font-bold text-slate-700 dark:text-[#D1D1D1]">
+                هیچ درخواست مشاوره‌ای مطابق فیلتر فعلی ثبت نشده است
+              </div>
+              <p className="text-xs text-slate-500 dark:text-[#8E8E8E]">
+                درخواست‌هایی که کاربران از طریق صفحه <span className="font-mono">/consultation</span> ثبت می‌کنند، به‌صورت لحظه‌ای اینجا نمایش داده می‌شوند.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredConsultations.map((item) => {
+                const draft = consultationDrafts[item.id] || {
+                  status: item.status,
+                  admin_notes: item.admin_notes || '',
+                };
+                const statusMeta = CONSULTATION_STATUS_META[item.status] || CONSULTATION_STATUS_META.new;
+                const telDigits = String(item.phone || '').replace(/[^\d+]/g, '');
+                const isDirty =
+                  draft.status !== item.status ||
+                  (draft.admin_notes || '') !== (item.admin_notes || '');
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl p-4 sm:p-5 bg-white dark:bg-[#181818] border border-slate-200 dark:border-[#282828] space-y-4"
+                  >
+                    {/* Row Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                            {item.full_name}
+                          </h3>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${statusMeta.badgeClass}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className="text-[11px] font-mono text-slate-500 dark:text-[#8E8E8E]"
+                          >
+                            {item.tracking_code}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-[#B3B3B3]">
+                          {telDigits && (
+                            <a
+                              href={`tel:${telDigits}`}
+                              dir="ltr"
+                              className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-[#1DB954] hover:underline"
+                            >
+                              <PhoneCall className="w-3.5 h-3.5" />
+                              <span>{item.phone}</span>
+                            </a>
+                          )}
+                          {item.company_name && (
+                            <span className="inline-flex items-center gap-1">
+                              <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{item.company_name}</span>
+                              {item.business_type && (
+                                <span className="text-slate-400">({item.business_type})</span>
+                              )}
+                            </span>
+                          )}
+                          {item.team_size && (
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="w-3.5 h-3.5 text-slate-400" />
+                              <span>تیم: {toPersianDigits(item.team_size)} نفر</span>
+                            </span>
+                          )}
+                          {item.preferred_contact_time && (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>زمان تماس: {item.preferred_contact_time}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 dark:text-[#8E8E8E]">
+                        <span>{formatPersianDateTime(item.date_created)}</span>
+                      </div>
+                    </div>
+
+                    {/* Topic & User Message */}
+                    {(item.preferred_plan || item.message) && (
+                      <div className="rounded-xl p-3 bg-slate-50 dark:bg-[#121212] border border-slate-200/80 dark:border-[#252525] space-y-1.5 text-xs">
+                        {item.preferred_plan && (
+                          <div className="text-slate-700 dark:text-[#D1D1D1]">
+                            <span className="text-slate-500 dark:text-[#8E8E8E] ml-1.5">
+                              موضوع / پلن مدنظر:
+                            </span>
+                            <span className="font-bold">{item.preferred_plan}</span>
+                          </div>
+                        )}
+                        {item.message && (
+                          <div className="flex items-start gap-1.5 text-slate-700 dark:text-[#C5C5C5] leading-relaxed whitespace-pre-wrap">
+                            <MessageSquare className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                            <span>{item.message}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Super Admin Follow-up Controls */}
+                    <div className="pt-3 border-t border-slate-100 dark:border-[#262626] grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      <div className="md:col-span-3">
+                        <label className="block text-[11px] font-bold text-slate-500 dark:text-[#A7A7A7] mb-1">
+                          وضعیت پیگیری
+                        </label>
+                        <select
+                          value={draft.status}
+                          onChange={(e) =>
+                            setConsultationDrafts((prev) => ({
+                              ...prev,
+                              [item.id]: {
+                                ...draft,
+                                status: e.target.value as ConsultationRequestStatus,
+                              },
+                            }))
+                          }
+                          className="w-full h-9 px-2.5 rounded-xl text-xs bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white focus:outline-none focus:border-[#1DB954]"
+                        >
+                          {(
+                            Object.keys(CONSULTATION_STATUS_META) as ConsultationRequestStatus[]
+                          ).map((st) => (
+                            <option key={st} value={st}>
+                              {CONSULTATION_STATUS_META[st].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-6">
+                        <label className="block text-[11px] font-bold text-slate-500 dark:text-[#A7A7A7] mb-1">
+                          یادداشت داخلی سوپر ادمین
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.admin_notes}
+                          onChange={(e) =>
+                            setConsultationDrafts((prev) => ({
+                              ...prev,
+                              [item.id]: { ...draft, admin_notes: e.target.value },
+                            }))
+                          }
+                          placeholder="نتیجه تماس، تاریخ دمو یا پیشنهاد قیمت..."
+                          className="w-full h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white focus:outline-none focus:border-[#1DB954]"
+                        />
+                      </div>
+
+                      <div className="md:col-span-3 flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveConsultation(item)}
+                          disabled={savingConsultationId === item.id || !isDirty}
+                          className="h-9 px-3.5 rounded-xl bg-[#1DB954] hover:bg-[#1ed760] disabled:opacity-45 text-black font-extrabold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          {savingConsultationId === item.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          <span>ذخیره</span>
+                        </button>
+
+                        {confirmDeleteConsultationId === item.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteConsultation(item.id)}
+                              disabled={deletingConsultationId === item.id}
+                              className="h-9 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              {deletingConsultationId === item.id ? '...' : 'تایید حذف'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteConsultationId(null)}
+                              className="h-9 px-2 rounded-xl bg-slate-100 dark:bg-[#282828] text-slate-600 dark:text-[#D1D1D1] text-[11px] font-bold cursor-pointer"
+                            >
+                              لغو
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteConsultationId(item.id)}
+                            className="h-9 w-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                            title="حذف درخواست"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {item.reviewed_by && item.reviewed_at && (
+                      <div className="text-[11px] text-slate-400 dark:text-[#777]">
+                        آخرین بررسی توسط {item.reviewed_by} در {formatPersianDateTime(item.reviewed_at)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 5: ZARINPAL GATEWAY */}
       {activeTab === 'gateway' && (
         <form
           onSubmit={handleSaveGateway}

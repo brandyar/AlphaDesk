@@ -66,7 +66,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             <p className="text-xs text-slate-500 dark:text-[#888]">
               {isAdmin
                 ? 'مشخصات خود را تکمیل کنید تا در احکام و واریزی‌های مساعده استفاده شود.'
-                : 'اطلاعات هویتی فقط قابل مشاهده است؛ شماره کارت بانکی و شماره شبا قابل ویرایش می‌باشند.'}
+                : 'اطلاعات هویتی فقط قابل مشاهده است؛ تصویر پروفایل، شماره کارت بانکی و شماره شبا قابل ویرایش می‌باشند.'}
             </p>
           </div>
         </div>
@@ -80,7 +80,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             ? 'در حال ذخیره...'
             : isAdmin
             ? 'ذخیره مشخصات پروفایل'
-            : 'ذخیره شماره کارت و شبا'}
+            : 'ذخیره تغییرات پروفایل'}
         </button>
       </div>
 
@@ -88,56 +88,52 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs leading-relaxed">
           <Lock className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            تغییر اطلاعات هویتی (نام، نام کاربری، شماره تماس، کد ملی و تصویر پروفایل) صرفاً توسط مدیر سیستم امکان‌پذیر است. شما می‌توانید شماره کارت بانکی و شماره شبا را جهت واریزی‌ها ویرایش و ذخیره کنید.
+            تغییر اطلاعات هویتی (نام، نام کاربری، شماره تماس و کد ملی) صرفاً توسط مدیر سیستم امکان‌پذیر است. شما می‌توانید تصویر پروفایل، شماره کارت بانکی و شماره شبا را ویرایش و ذخیره کنید.
           </span>
         </div>
       )}
 
-      {/* Avatar File Upload */}
+      {/* Avatar File Upload — enabled for ALL logged-in users */}
       <div className="space-y-2">
         <label className="text-xs font-semibold text-slate-700 dark:text-[#B3B3B3] flex items-center justify-between">
           <span>تصویر پروفایل (آواتار پرسنلی):</span>
-          {isAdmin && profileAvatar && (
+          {profileAvatar && (
             <button
               type="button"
               onClick={() => setProfileAvatar('')}
-              className="text-[11px] text-rose-600 dark:text-rose-400 hover:underline"
+              className="text-[11px] text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
             >
-              حذف تصویر
+              حذف تصویر (سپس ذخیره را بزنید)
             </button>
           )}
         </label>
 
-        {isAdmin && (
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png, image/jpeg, image/webp, image/gif"
-            onChange={handleAvatarFileChange}
-            className="hidden"
-          />
-        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png, image/jpeg, image/webp, image/gif"
+          onChange={handleAvatarFileChange}
+          className="hidden"
+        />
 
         <div
           onClick={() => {
-            if (isAdmin) fileInputRef.current?.click();
+            if (!isUploadingAvatar) fileInputRef.current?.click();
           }}
-          className={`p-4 sm:p-5 rounded-2xl border-2 border-dashed transition-all flex flex-col sm:flex-row items-center gap-4 ${
-            isAdmin ? 'cursor-pointer group' : 'cursor-not-allowed opacity-85'
-          } ${
+          className={`p-4 sm:p-5 rounded-2xl border-2 border-dashed transition-all flex flex-col sm:flex-row items-center gap-4 cursor-pointer group ${
             profileAvatar
-              ? `bg-slate-50 dark:bg-[#121212] border-emerald-500/50 dark:border-[#1DB954]/50 ${isAdmin ? 'hover:border-emerald-500 dark:hover:border-[#1DB954]' : ''}`
-              : `bg-slate-50 dark:bg-[#121212] border-slate-300 dark:border-[#333] ${isAdmin ? 'hover:border-emerald-500 dark:hover:border-[#1DB954] hover:bg-slate-100 dark:hover:bg-[#161616]' : ''}`
+              ? 'bg-slate-50 dark:bg-[#121212] border-emerald-500/50 dark:border-[#1DB954]/50 hover:border-emerald-500 dark:hover:border-[#1DB954]'
+              : 'bg-slate-50 dark:bg-[#121212] border-slate-300 dark:border-[#333] hover:border-emerald-500 dark:hover:border-[#1DB954] hover:bg-slate-100 dark:hover:bg-[#161616]'
           }`}
         >
           {/* Avatar Preview */}
           <div className="relative flex-shrink-0">
             <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-[#222] border-2 border-emerald-500 dark:border-[#1DB954] overflow-hidden flex items-center justify-center text-slate-900 dark:text-[#1DB954] font-black text-xl shadow-lg shadow-black/10 dark:shadow-black/40 relative">
               <span>{(profileName || currentPersonnel?.name || currentUser?.name || 'U').trim().charAt(0).toUpperCase()}</span>
-              {getAvatarUrl(profileAvatar || currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, profileName) ? (
+              {getAvatarUrl(profileAvatar, profileName) ? (
                 <img
-                  key={getAvatarUrl(profileAvatar || currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, profileName)}
-                  src={getAvatarUrl(profileAvatar || currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar, profileName)}
+                  key={getAvatarUrl(profileAvatar, profileName)}
+                  src={getAvatarUrl(profileAvatar, profileName)}
                   alt="avatar preview"
                   className="absolute inset-0 w-full h-full object-cover z-10 block"
                   onError={(e) => {
@@ -147,7 +143,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               ) : null}
             </div>
             {isUploadingAvatar && (
-              <div className="absolute inset-0 bg-slate-900/70 dark:bg-black/70 rounded-2xl flex items-center justify-center">
+              <div className="absolute inset-0 bg-slate-900/70 dark:bg-black/70 rounded-2xl flex items-center justify-center z-20">
                 <div className="w-5 h-5 border-2 border-emerald-500 dark:border-[#1DB954] border-t-transparent rounded-full animate-spin" />
               </div>
             )}
@@ -155,46 +151,33 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
           {/* Upload Action Description */}
           <div className="flex-1 text-center sm:text-right space-y-1">
-            {isAdmin ? (
-              <>
-                <div className="flex items-center justify-center sm:justify-start gap-2">
-                  <Upload className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
-                  <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] transition-colors">
-                    {profileAvatar ? 'کلیک کنید برای تغییر تصویر' : 'انتخاب یا بارگذاری تصویر جدید'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-[#777]">
-                  فرمت‌های مجاز: JPG, PNG, WEBP (فشرده‌سازی خودکار هوشمند) • ذخیره مستقیم در پایگاه داده
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center justify-center sm:justify-start gap-2">
-                  <Lock className="w-4 h-4 text-slate-400 dark:text-[#777]" />
-                  <span className="text-xs font-bold text-slate-600 dark:text-[#999]">
-                    تصویر پروفایل فقط توسط مدیر سیستم قابل تغییر است
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-[#777]">
-                  این بخش برای حساب کاربری شما در حالت فقط خواندنی قرار دارد.
-                </p>
-              </>
-            )}
+            <div className="flex items-center justify-center sm:justify-start gap-2">
+              <Upload className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+              <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] transition-colors">
+                {isUploadingAvatar
+                  ? 'در حال فشرده‌سازی و آپلود...'
+                  : profileAvatar
+                  ? 'کلیک کنید برای تغییر تصویر پروفایل'
+                  : 'انتخاب یا بارگذاری تصویر پروفایل جدید'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-[#777]">
+              فرمت‌های مجاز: JPG, PNG, WEBP, GIF (فشرده‌سازی خودکار هوشمند) • ذخیره مستقیم در پایگاه داده
+            </p>
           </div>
 
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                fileInputRef.current?.click();
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-200 dark:bg-[#222] group-hover:bg-emerald-600 dark:group-hover:bg-[#1DB954] text-slate-800 dark:text-white group-hover:text-white dark:group-hover:text-black font-bold text-xs border border-slate-300 dark:border-[#333] transition-all flex items-center gap-1.5 flex-shrink-0"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>انتخاب فایل</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={isUploadingAvatar}
+            onClick={(e) => {
+              e.stopPropagation();
+              fileInputRef.current?.click();
+            }}
+            className="px-3.5 py-1.5 rounded-xl bg-slate-200 dark:bg-[#222] group-hover:bg-emerald-600 dark:group-hover:bg-[#1DB954] text-slate-800 dark:text-white group-hover:text-white dark:group-hover:text-black font-bold text-xs border border-slate-300 dark:border-[#333] transition-all flex items-center gap-1.5 flex-shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>انتخاب فایل</span>
+          </button>
         </div>
       </div>
 
@@ -311,7 +294,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               ? 'در حال ذخیره...'
               : isAdmin
               ? 'ذخیره مشخصات پروفایل'
-              : 'ذخیره شماره کارت و شبا'}
+              : 'ذخیره تغییرات پروفایل'}
           </button>
         </div>
       </form>

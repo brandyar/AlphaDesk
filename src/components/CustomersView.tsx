@@ -407,13 +407,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       loadDataRef.current(filterStateRef.current.currentPage, { silent: true });
     };
 
+    const handleBackgroundRefresh = () => {
+      loadDataRef.current(filterStateRef.current.currentPage, { silent: true });
+    };
+
     window.addEventListener('crm_report_saved', handleReportSaved);
     window.addEventListener('crm_customer_saved', handleCustomerSaved);
     window.addEventListener('crm_customer_deleted', handleCustomerDeleted);
+    window.addEventListener('crm_background_refresh', handleBackgroundRefresh);
     return () => {
       window.removeEventListener('crm_report_saved', handleReportSaved);
       window.removeEventListener('crm_customer_saved', handleCustomerSaved);
       window.removeEventListener('crm_customer_deleted', handleCustomerDeleted);
+      window.removeEventListener('crm_background_refresh', handleBackgroundRefresh);
     };
   }, []);
 

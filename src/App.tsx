@@ -39,6 +39,7 @@ import { AuthModal } from './components/AuthModal';
 import { TenantsManagementModal } from './components/TenantsManagementModal';
 import { TenantsManagementView } from './components/TenantsManagementView';
 import { ServiceStoreModal, PaymentResultModal } from './components/ServiceStoreModal';
+import { ConsultationRequestPage } from './components/ConsultationRequestPage';
 import { SubscriptionBillingView } from './components/SubscriptionBillingView';
 import { SaaSAdminView } from './components/SaaSAdminView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -186,12 +187,44 @@ export default function App() {
     } catch {}
     return 'monthly';
   };
+  // Dedicated public consultation request page route (/consultation, /consult, /request-consultation, /demo)
+  const isConsultationRoute = (): boolean => {
+    if (typeof window === 'undefined') return false;
+    const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    if (['/consultation', '/consult', '/request-consultation', '/demo'].includes(normalizedPath)) {
+      return true;
+    }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const page = (params.get('page') || '').toLowerCase();
+      return (
+        page === 'consultation' ||
+        page === 'consult' ||
+        page === 'demo' ||
+        params.get('consultation') === '1'
+      );
+    } catch {
+      return false;
+    }
+  };
+  const getPlanHintFromUrl = (): string => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return (new URLSearchParams(window.location.search).get('plan') || '').trim();
+    } catch {
+      return '';
+    }
+  };
+
   const [isPricingPage, setIsPricingPage] = useState<boolean>(() => isPricingRoute());
   const [pricingInitialCycle, setPricingInitialCycle] = useState<'monthly' | 'quarterly' | 'yearly'>(() =>
     getCycleFromUrl()
   );
+  const [isConsultationPage, setIsConsultationPage] = useState<boolean>(() => isConsultationRoute());
+  const [consultationPlanHint, setConsultationPlanHint] = useState<string>(() => getPlanHintFromUrl());
 
   const openPricingPage = useCallback(() => {
+    setIsConsultationPage(false);
     setIsPricingPage(true);
     setPricingInitialCycle('monthly');
     try {
@@ -210,10 +243,35 @@ export default function App() {
     } catch {}
   }, []);
 
+  const openConsultationPage = useCallback((planHint?: string) => {
+    setIsPricingPage(false);
+    setIsConsultationPage(true);
+    setConsultationPlanHint(planHint || '');
+    try {
+      const targetUrl = planHint
+        ? `/consultation?plan=${encodeURIComponent(planHint)}`
+        : '/consultation';
+      if (!isConsultationRoute() || planHint) {
+        window.history.pushState({ page: 'consultation' }, '', targetUrl);
+      }
+    } catch {}
+  }, []);
+
+  const closeConsultationPage = useCallback(() => {
+    setIsConsultationPage(false);
+    try {
+      if (isConsultationRoute()) {
+        window.history.pushState({}, '', '/');
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     const handlePopState = () => {
       setIsPricingPage(isPricingRoute());
       setPricingInitialCycle(getCycleFromUrl());
+      setIsConsultationPage(isConsultationRoute());
+      setConsultationPlanHint(getPlanHintFromUrl());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -269,6 +327,9 @@ export default function App() {
   const [justClaimedCustomerId, setJustClaimedCustomerId] = useState<string | null>(null);
   const [minimizedCustomerIds, setMinimizedCustomerIds] = useState<string[]>([]);
   const [customerModalCache, setCustomerModalCache] = useState<Record<string, Customer>>({});
+  const [loadingCustomerModalId, setLoadingCustomerModalId] = useState<string | null>(null);
+  const [customerModalLoadError, setCustomerModalLoadError] = useState<string | null>(null);
+  const customerModalFetchSeqRef = useRef(0);
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [isAddReportModalOpen, setIsAddReportModalOpen] = useState(false);
@@ -752,14 +813,23 @@ export default function App() {
   const fetchVersionRef = useRef(0);
   const activeLoadPromiseRef = useRef<Promise<void> | null>(null);
   const hasCompletedInitialLoadRef = useRef(false);
+  const lastBackgroundSyncAtRef = useRef<number>(Date.now());
+  const isBackgroundSyncInFlightRef = useRef<boolean>(false);
+  const syncContextRef = useRef<{
+    currentPersonnel: Personnel | null;
+    currentUser: AuthUser | null;
+    activeTab: NavTab;
+  }>({ currentPersonnel, currentUser, activeTab });
+  syncContextRef.current = { currentPersonnel, currentUser, activeTab };
 
   // Initial & Reactive Data Load with intelligent user-scoped querying and caching
   const loadAllData = async (
     activeP?: Personnel | null,
     activeUser?: AuthUser | null,
-    options?: { forceRefresh?: boolean }
+    options?: { forceRefresh?: boolean; silent?: boolean }
   ): Promise<void> => {
     const forceRefresh = Boolean(options?.forceRefresh);
+    const silent = Boolean(options?.silent);
 
     // Reuse in-flight promise to avoid duplicate concurrent loading cascades (unless force-refreshing e.g. tenant switch)
     if (!forceRefresh && activeLoadPromiseRef.current) {
@@ -767,7 +837,7 @@ export default function App() {
     }
 
     const currentVersion = ++fetchVersionRef.current;
-    if (!hasCompletedInitialLoadRef.current && (!customers || customers.length === 0) && !currentUser) {
+    if (!silent && !hasCompletedInitialLoadRef.current && (!customers || customers.length === 0) && !currentUser) {
       setLoading(true);
     }
 
@@ -794,14 +864,19 @@ export default function App() {
         const safePersonnel = Array.isArray(pData) ? pData : [];
         const safeTenants = Array.isArray(tData) ? tData : [];
 
-        if (Array.isArray(pData) && (forceRefresh || pData.length > 0)) setPersonnelList(pData);
+        if (Array.isArray(pData) && (forceRefresh || silent || pData.length > 0)) setPersonnelList(pData);
         if (Array.isArray(tData) && tData.length > 0) setTenants(tData);
         if (bStatus) setBffStatus(bStatus);
         if (dSummary) setDashboardSummary(dSummary);
-        if (Array.isArray(lData) && (forceRefresh || lData.length > 0 || leaveRequests.length === 0)) setLeaveRequests(lData);
-        if (Array.isArray(aData) && (forceRefresh || aData.length > 0 || advanceRequests.length === 0)) setAdvanceRequests(aData);
-        if (Array.isArray(cData) && (forceRefresh || cData.length > 0 || customers.length === 0)) setCustomers(cData);
-        if (Array.isArray(rData) && (forceRefresh || rData.length > 0 || reports.length === 0)) setReports(rData);
+        if (Array.isArray(lData) && (forceRefresh || silent || lData.length > 0 || leaveRequests.length === 0)) setLeaveRequests(lData);
+        if (Array.isArray(aData) && (forceRefresh || silent || aData.length > 0 || advanceRequests.length === 0)) setAdvanceRequests(aData);
+        if (Array.isArray(cData) && (forceRefresh || silent || cData.length > 0 || customers.length === 0)) setCustomers(cData);
+        if (Array.isArray(rData) && (forceRefresh || silent || rData.length > 0 || reports.length === 0)) setReports(rData);
+
+        lastBackgroundSyncAtRef.current = Date.now();
+        if (silent) {
+          window.dispatchEvent(new CustomEvent('crm_background_refresh'));
+        }
 
         // Accurately match logged-in user to their specific personnel record
         let targetPersonnel = activeP !== undefined ? activeP : null;
@@ -872,6 +947,37 @@ export default function App() {
     return loadPromise;
   };
 
+  const loadAllDataRef = useRef(loadAllData);
+  loadAllDataRef.current = loadAllData;
+
+  // Standard Stale-While-Revalidate background sync:
+  // Only runs when authenticated, visible, online, and data is older than minAgeMs
+  const triggerBackgroundSync = React.useCallback((minAgeMs: number = 45_000) => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const { currentUser: activeUsr, currentPersonnel: activePers } = syncContextRef.current;
+    const storedSession = getStoredAuthSession();
+    if (!activeUsr && !storedSession.token && !storedSession.user) return;
+    if (isBackgroundSyncInFlightRef.current || activeLoadPromiseRef.current) return;
+
+    const elapsed = Date.now() - lastBackgroundSyncAtRef.current;
+    if (elapsed < minAgeMs) return;
+
+    isBackgroundSyncInFlightRef.current = true;
+    loadAllDataRef
+      .current(activePers || storedSession.personnel, activeUsr || storedSession.user, { silent: true })
+      .catch(() => {})
+      .finally(() => {
+        isBackgroundSyncInFlightRef.current = false;
+      });
+  }, []);
+
+  // Revalidate silently when navigating between tabs after idle time
+  useEffect(() => {
+    if (!hasCompletedInitialLoadRef.current) return;
+    triggerBackgroundSync(15_000);
+  }, [activeTab, triggerBackgroundSync]);
+
   // Safety fallback: Never leave the UI stuck on loading/skeleton state for more than 2.5s
   useEffect(() => {
     if (loading) {
@@ -922,29 +1028,45 @@ export default function App() {
       loadAllData(null, null);
     }
 
-    // Periodic check for new workday (4:00 AM Tehran) & status refresh while tab is visible
+    // Standard SWR background refresh:
+    // 1) Periodic check every 30s -> triggers silent data sync every 60s while tab is visible (pauses when hidden)
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         checkDailyCheckin();
-        fetchBffStatus().then(setBffStatus).catch(() => {});
+        triggerBackgroundSync(60_000);
       }
-    }, 30000);
+    }, 30_000);
 
+    // 2) Visibility change -> revalidate if stale (> 15s) when returning to the tab
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkDailyCheckin();
-        fetchBffStatus().then(setBffStatus).catch(() => {});
+        triggerBackgroundSync(15_000);
       }
     };
+
+    // 3) Window focus -> revalidate if stale (> 20s)
+    const handleWindowFocus = () => {
+      checkDailyCheckin();
+      triggerBackgroundSync(20_000);
+    };
+
+    // 4) Network reconnect -> quick catch-up sync after laptop sleep / offline recovery
+    const handleOnline = () => {
+      triggerBackgroundSync(3_000);
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', checkDailyCheckin);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('online', handleOnline);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', checkDailyCheckin);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('online', handleOnline);
     };
-  }, []);
+  }, [triggerBackgroundSync]);
 
   const handleSelectPersonnel = (p: Personnel | null) => {
     setCurrentPersonnel(p);
@@ -1699,7 +1821,17 @@ export default function App() {
       setCurrentPersonnel(res.personnel);
       setApiPersonnelContext(res.personnel);
       if (currentUser) {
-        const effectiveAvatar = res.personnel.profile_image || res.personnel.avatar || (res.personnel as any).avater || currentUser.avatar || (currentUser as any)?.avater;
+        const avatarExplicitlyCleared =
+          (payload.avatar === '' || payload.profile_image === '') &&
+          !res.personnel.profile_image &&
+          !res.personnel.avatar;
+        const effectiveAvatar = avatarExplicitlyCleared
+          ? ''
+          : res.personnel.profile_image ||
+            res.personnel.avatar ||
+            (res.personnel as any).avater ||
+            currentUser.avatar ||
+            (currentUser as any)?.avater;
         const updatedUser = {
           ...currentUser,
           name: res.personnel.name || currentUser.name,
@@ -1740,6 +1872,26 @@ export default function App() {
     if (currentPersonnel?.id === id) {
       setCurrentPersonnel(updated);
       setApiPersonnelContext(updated);
+      if (currentUser && (payload.profile_image !== undefined || payload.avatar !== undefined)) {
+        const effectiveAvatar = updated.profile_image || updated.avatar || '';
+        const updatedUser = {
+          ...currentUser,
+          name: updated.name || currentUser.name,
+          profile_image: effectiveAvatar,
+          avatar: effectiveAvatar,
+          avater: effectiveAvatar,
+        };
+        setCurrentUser(updatedUser);
+        saveAuthSession(
+          {
+            success: true,
+            access_token: getStoredAuthSession().token,
+            user: updatedUser,
+            personnel: updated,
+          },
+          { markCheckedInToday: false }
+        );
+      }
     }
     if (payload.never_expire_customers !== undefined || payload.permissions?.never_expire_customers !== undefined) {
       fetchCustomers().then(setCustomers).catch(() => {});
@@ -1769,83 +1921,107 @@ export default function App() {
     setCustomers(refreshed);
   };
 
+  const hydrateCustomerModal = React.useCallback(async (cid: string) => {
+    if (!cid) return;
+    const seq = ++customerModalFetchSeqRef.current;
+    setLoadingCustomerModalId(cid);
+    setCustomerModalLoadError(null);
+
+    const fetchWithRetry = async (): Promise<Customer | null> => {
+      try {
+        const res = await fetchCustomerById(encodeURIComponent(cid));
+        if (res && res.id) return res;
+      } catch (firstErr) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        if (seq !== customerModalFetchSeqRef.current) return null;
+        const retryRes = await fetchCustomerById(encodeURIComponent(cid));
+        if (retryRes && retryRes.id) return retryRes;
+        throw firstErr;
+      }
+      return null;
+    };
+
+    try {
+      const fresh = await fetchWithRetry();
+      if (seq !== customerModalFetchSeqRef.current) return;
+      if (fresh) {
+        setCustomerModalCache((prev) => ({ ...prev, [cid]: fresh }));
+        setCustomers((prev) => prev.map((c) => (String(c.id) === String(fresh.id) ? fresh : c)));
+        setCustomerModalLoadError(null);
+      } else {
+        setCustomerModalLoadError('اطلاعات پرونده دریافت نشد. لطفاً مجدداً تلاش کنید.');
+      }
+    } catch (err) {
+      if (seq !== customerModalFetchSeqRef.current) return;
+      console.warn('Failed to hydrate customer detail modal:', err);
+      setCustomerModalLoadError('خطا در دریافت اطلاعات و گزارش‌های پرونده. لطفاً مجدداً تلاش کنید.');
+    } finally {
+      if (seq === customerModalFetchSeqRef.current) {
+        setLoadingCustomerModalId((prev) => (prev === cid ? null : prev));
+      }
+    }
+  }, []);
+
   const openCustomerDetail = (customer: Customer) => {
-    if (!customer || !customer.id) return;
-    const cid = String(customer.id);
+    const rawId =
+      typeof (customer as any)?.id === 'object' && (customer as any)?.id !== null
+        ? (customer as any).id.id
+        : customer?.id;
+    if (!customer || !rawId) return;
+    const cid = String(rawId);
     if (justClaimedCustomerId && justClaimedCustomerId !== cid) {
       setJustClaimedCustomerId(null);
     }
 
     const existingFull =
       customerModalCache[cid] || customers.find((c) => String(c.id) === cid);
+
+    const pickStr = (primary?: string | null, fallback?: string | null): string => {
+      const p = typeof primary === 'string' ? primary.trim() : '';
+      if (p) return primary as string;
+      return typeof fallback === 'string' ? fallback : '';
+    };
+    const pickArr = <T,>(primary?: T[] | null, fallback?: T[] | null): T[] => {
+      if (Array.isArray(primary) && primary.length > 0) return primary;
+      if (Array.isArray(fallback) && fallback.length > 0) return fallback;
+      return Array.isArray(primary) ? primary : Array.isArray(fallback) ? fallback : [];
+    };
+
     const normalizedCustomer: Customer = {
       ...(existingFull || {}),
       ...customer,
       id: cid,
-      company_name: customer.company_name || existingFull?.company_name || 'پرونده مشتری',
-      business_type: customer.business_type ?? existingFull?.business_type ?? '',
-      province: customer.province ?? existingFull?.province ?? '',
-      city: customer.city ?? existingFull?.city ?? '',
-      manager_name: customer.manager_name ?? existingFull?.manager_name ?? '',
-      manager_phones: Array.isArray(customer.manager_phones)
-        ? customer.manager_phones
-        : Array.isArray(existingFull?.manager_phones)
-        ? existingFull.manager_phones
-        : [],
-      negotiator_name: customer.negotiator_name ?? existingFull?.negotiator_name ?? '',
-      negotiator_phones: Array.isArray(customer.negotiator_phones)
-        ? customer.negotiator_phones
-        : Array.isArray(existingFull?.negotiator_phones)
-        ? existingFull.negotiator_phones
-        : [],
-      mobile_numbers: Array.isArray(customer.mobile_numbers)
-        ? customer.mobile_numbers
-        : Array.isArray(existingFull?.mobile_numbers)
-        ? existingFull.mobile_numbers
-        : [],
-      landline_numbers: Array.isArray(customer.landline_numbers)
-        ? customer.landline_numbers
-        : Array.isArray(existingFull?.landline_numbers)
-        ? existingFull.landline_numbers
-        : [],
-      telegram_phone: customer.telegram_phone ?? existingFull?.telegram_phone ?? '',
-      telegram_ids: Array.isArray(customer.telegram_ids)
-        ? customer.telegram_ids
-        : Array.isArray(existingFull?.telegram_ids)
-        ? existingFull.telegram_ids
-        : [],
-      instagram_ids: Array.isArray(customer.instagram_ids)
-        ? customer.instagram_ids
-        : Array.isArray(existingFull?.instagram_ids)
-        ? existingFull.instagram_ids
-        : [],
-      emails: Array.isArray(customer.emails)
-        ? customer.emails
-        : Array.isArray(existingFull?.emails)
-        ? existingFull.emails
-        : [],
-      websites: Array.isArray(customer.websites)
-        ? customer.websites
-        : Array.isArray(existingFull?.websites)
-        ? existingFull.websites
-        : [],
+      company_name: pickStr(customer.company_name, existingFull?.company_name) || 'پرونده مشتری',
+      business_type: pickStr(customer.business_type, existingFull?.business_type),
+      province: pickStr(customer.province, existingFull?.province),
+      city: pickStr(customer.city, existingFull?.city),
+      manager_name: pickStr(customer.manager_name, existingFull?.manager_name),
+      manager_phones: pickArr(customer.manager_phones, existingFull?.manager_phones),
+      negotiator_name: pickStr(customer.negotiator_name, existingFull?.negotiator_name),
+      negotiator_phones: pickArr(customer.negotiator_phones, existingFull?.negotiator_phones),
+      mobile_numbers: pickArr(customer.mobile_numbers, existingFull?.mobile_numbers),
+      landline_numbers: pickArr(customer.landline_numbers, existingFull?.landline_numbers),
+      telegram_phone: pickStr(customer.telegram_phone, existingFull?.telegram_phone),
+      telegram_ids: pickArr(customer.telegram_ids, existingFull?.telegram_ids),
+      instagram_ids: pickArr(customer.instagram_ids, existingFull?.instagram_ids),
+      emails: pickArr(customer.emails, existingFull?.emails),
+      websites: pickArr(customer.websites, existingFull?.websites),
       is_ecommerce: Boolean(customer.is_ecommerce ?? existingFull?.is_ecommerce),
-      interview_status: customer.interview_status ?? existingFull?.interview_status ?? '',
-      interview_report: customer.interview_report ?? existingFull?.interview_report ?? '',
-      interview_score: Number(customer.interview_score ?? existingFull?.interview_score ?? 0) || 0,
-      status: (customer.status || existingFull?.status || 'تماس برقرار نشده') as Customer['status'],
-      contacts: Array.isArray(customer.contacts)
-        ? customer.contacts
-        : Array.isArray(existingFull?.contacts)
-        ? existingFull.contacts
-        : [],
-      reports: Array.isArray(customer.reports)
-        ? customer.reports
-        : Array.isArray(existingFull?.reports)
-        ? existingFull.reports
-        : [],
-      date_created: customer.date_created || existingFull?.date_created || '',
-      date_updated: customer.date_updated || existingFull?.date_updated || '',
+      interview_status: pickStr(customer.interview_status, existingFull?.interview_status),
+      interview_report: pickStr(customer.interview_report, existingFull?.interview_report),
+      interview_score: Number(customer.interview_score || existingFull?.interview_score || 0) || 0,
+      assigned_marketer_id: pickStr(
+        customer.assigned_marketer_id ? String(customer.assigned_marketer_id) : '',
+        existingFull?.assigned_marketer_id ? String(existingFull.assigned_marketer_id) : ''
+      ) || undefined,
+      assigned_marketer_name: pickStr(customer.assigned_marketer_name, existingFull?.assigned_marketer_name),
+      assignment_deadline: pickStr(customer.assignment_deadline, existingFull?.assignment_deadline) || undefined,
+      next_followup_date: pickStr(customer.next_followup_date, existingFull?.next_followup_date) || undefined,
+      status: (pickStr(customer.status, existingFull?.status) || 'تماس برقرار نشده') as Customer['status'],
+      contacts: pickArr(customer.contacts, existingFull?.contacts),
+      reports: pickArr(customer.reports, existingFull?.reports),
+      date_created: pickStr(customer.date_created, existingFull?.date_created),
+      date_updated: pickStr(customer.date_updated, existingFull?.date_updated),
     };
 
     setCustomerModalCache((prev) => ({ ...prev, [cid]: normalizedCustomer }));
@@ -1853,15 +2029,8 @@ export default function App() {
     setMinimizedCustomerIds((prev) => prev.filter((id) => id !== cid));
     setActiveCustomerModalId(cid);
 
-    // Fetch the freshest customer details in background to sync reports & contacts smoothly without blocking
-    fetchCustomerById(customer.id)
-      .then((fresh) => {
-        if (fresh) {
-          setCustomerModalCache((prev) => ({ ...prev, [cid]: fresh }));
-          setCustomers((prev) => prev.map((c) => (c.id === fresh.id ? fresh : c)));
-        }
-      })
-      .catch(() => {});
+    // Fetch the freshest full customer details (with automatic retry & loading/error feedback)
+    void hydrateCustomerModal(cid);
   };
 
   const openCustomerWithReport = (
@@ -1933,6 +2102,18 @@ export default function App() {
     }
   }, [customers]);
 
+  // Dedicated full-page public purchase consultation request route (/consultation)
+  if (isConsultationPage) {
+    return (
+      <ConsultationRequestPage
+        onBackToApp={closeConsultationPage}
+        onOpenPricing={openPricingPage}
+        isLoggedIn={Boolean(currentUser)}
+        initialPlanHint={consultationPlanHint}
+      />
+    );
+  }
+
   // Dedicated full-page pricing & new-tenant checkout route (/pricing)
   if (isPricingPage) {
     return (
@@ -1946,6 +2127,7 @@ export default function App() {
           targetTenant={null}
           currentUser={currentUser}
           currentPersonnel={currentPersonnel}
+          onOpenConsultation={openConsultationPage}
           onProvisionSuccess={({ orderCode }) => {
             closePricingPage();
             setPaymentResult({ orderCode, statusHint: 'success' });
@@ -2006,6 +2188,7 @@ export default function App() {
           canClose={false}
           onAuthSuccess={handleAuthSuccess}
           onOpenServiceStore={openPricingPage}
+          onOpenConsultation={() => openConsultationPage()}
         />
         <PaymentResultModal
           orderCode={paymentResult.orderCode}
@@ -2337,6 +2520,7 @@ export default function App() {
                     leaveRequests={leaveRequests}
                     currentPersonnel={currentPersonnel}
                     isAdmin={isCurrentUserAdmin}
+                    isSuperAdmin={isSuperAdmin}
                     tenants={tenants}
                     activeTenantId={activeTenantId}
                     onCreatePersonnel={handleCreatePersonnel}
@@ -2460,6 +2644,9 @@ export default function App() {
                         enableUnitSalesCommission={activeTenantUnitSalesEnabled}
                         tenantUnitSalesMap={tenantUnitSalesMap}
                         highlightReportTarget={highlightedReportTarget}
+                        isLoadingDetails={loadingCustomerModalId === String(activeCust.id)}
+                        loadError={loadingCustomerModalId === String(activeCust.id) ? null : customerModalLoadError}
+                        onRetryLoadDetails={() => void hydrateCustomerModal(String(activeCust.id))}
                       />
                     ) : (
                       <div className="flex flex-col items-center justify-center h-64 space-y-3">
@@ -2612,6 +2799,9 @@ export default function App() {
               enableUnitSalesCommission={activeTenantUnitSalesEnabled}
               tenantUnitSalesMap={tenantUnitSalesMap}
               highlightReportTarget={highlightedReportTarget}
+              isLoadingDetails={loadingCustomerModalId === String(activeCust.id)}
+              loadError={loadingCustomerModalId === String(activeCust.id) ? null : customerModalLoadError}
+              onRetryLoadDetails={() => void hydrateCustomerModal(String(activeCust.id))}
             />
           </ErrorBoundary>
         );

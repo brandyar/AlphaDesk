@@ -524,13 +524,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       loadReportsRef.current(filterStateRef.current.currentPage, { silent: true });
     };
 
+    const handleBackgroundRefresh = () => {
+      loadReportsRef.current(filterStateRef.current.currentPage, { silent: true });
+    };
+
     window.addEventListener('crm_report_saved', handleSaved);
     window.addEventListener('crm_report_deleted', handleReportDeleted);
     window.addEventListener('crm_customer_deleted', handleCustomerDeleted);
+    window.addEventListener('crm_background_refresh', handleBackgroundRefresh);
     return () => {
       window.removeEventListener('crm_report_saved', handleSaved);
       window.removeEventListener('crm_report_deleted', handleReportDeleted);
       window.removeEventListener('crm_customer_deleted', handleCustomerDeleted);
+      window.removeEventListener('crm_background_refresh', handleBackgroundRefresh);
     };
   }, []);
 

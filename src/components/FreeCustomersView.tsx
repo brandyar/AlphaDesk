@@ -87,8 +87,8 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
   const [totalCount, setTotalCount] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
 
-  const loadPool = async () => {
-    setIsLoadingPool(true);
+  const loadPool = async (silent = false) => {
+    if (!silent) setIsLoadingPool(true);
     try {
       const res = await fetchCustomersPaginated({
         free_only: true,
@@ -102,16 +102,19 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
     } catch (err) {
       console.warn('Failed to load free customers pool:', err);
     } finally {
-      setIsLoadingPool(false);
+      if (!silent) setIsLoadingPool(false);
     }
   };
+
+  const loadPoolRef = React.useRef(loadPool);
+  loadPoolRef.current = loadPool;
 
   useEffect(() => {
     setCurrentPage(1);
   }, [activeTenantId]);
 
   useEffect(() => {
-    loadPool();
+    loadPool(false);
   }, [currentPage, searchQuery, activeTenantId]);
 
   useEffect(() => {
@@ -148,15 +151,20 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
         setTotalCount((prev) => Math.max(0, prev - 1));
       }
     };
+    const handleBackgroundRefresh = () => {
+      loadPoolRef.current(true);
+    };
     window.addEventListener('crm_customer_claimed', handleClaimed);
     window.addEventListener('crm_customer_deleted', handleDeleted);
     window.addEventListener('crm_customer_saved', handleCustomerOrReportSaved);
     window.addEventListener('crm_report_saved', handleCustomerOrReportSaved);
+    window.addEventListener('crm_background_refresh', handleBackgroundRefresh);
     return () => {
       window.removeEventListener('crm_customer_claimed', handleClaimed);
       window.removeEventListener('crm_customer_deleted', handleDeleted);
       window.removeEventListener('crm_customer_saved', handleCustomerOrReportSaved);
       window.removeEventListener('crm_report_saved', handleCustomerOrReportSaved);
+      window.removeEventListener('crm_background_refresh', handleBackgroundRefresh);
     };
   }, []);
 

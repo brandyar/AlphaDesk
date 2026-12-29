@@ -84,6 +84,9 @@ interface CustomerDetailModalProps {
   enableUnitSalesCommission?: boolean;
   tenantUnitSalesMap?: Record<string, boolean>;
   highlightReportTarget?: { reportId: string; nonce: number } | null;
+  isLoadingDetails?: boolean;
+  loadError?: string | null;
+  onRetryLoadDetails?: () => void;
 }
 
 export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
@@ -109,6 +112,9 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   enableUnitSalesCommission = false,
   tenantUnitSalesMap,
   highlightReportTarget = null,
+  isLoadingDetails = false,
+  loadError = null,
+  onRetryLoadDetails,
 }) => {
   const userIsAdmin = Boolean(
     isAdmin ||
@@ -1843,6 +1849,24 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                     </div>
                   );
                 })
+              ) : isLoadingDetails ? (
+                <div className="p-8 text-center bg-slate-50 dark:bg-[#121212] rounded-xl border border-slate-200 dark:border-[#282828] text-xs text-slate-600 dark:text-[#B3B3B3] flex flex-col items-center justify-center gap-3">
+                  <div className="w-6 h-6 border-2 border-emerald-500 dark:border-[#1DB954] border-t-transparent rounded-full animate-spin" />
+                  <span>در حال بارگذاری اطلاعات پرونده و تاریخچه گزارش‌ها...</span>
+                </div>
+              ) : loadError ? (
+                <div className="p-6 text-center bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-300 dark:border-amber-700/50 text-xs text-amber-900 dark:text-amber-200 space-y-3">
+                  <div className="font-bold">{loadError}</div>
+                  {onRetryLoadDetails && (
+                    <button
+                      type="button"
+                      onClick={onRetryLoadDetails}
+                      className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ED760] text-white dark:text-black font-bold text-xs cursor-pointer transition-colors"
+                    >
+                      تلاش مجدد برای دریافت اطلاعات
+                    </button>
+                  )}
+                </div>
               ) : (
                 <div className="p-8 text-center bg-slate-50 dark:bg-[#121212] rounded-xl border border-slate-200 dark:border-[#282828] text-xs text-slate-500 dark:text-[#A7A7A7]">
                   هنوز هیچ گزارش پیگیری برای این مشتری ثبت نشده است. با کلیک بر روی دکمه بالا اولین گزارش را ثبت کنید.

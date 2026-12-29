@@ -32,6 +32,7 @@ import { importLegacyMigrationData, resetMigrationCache, autoAssignFreeCustomers
 import { toPersianDigits, normalizeLegacyStatus } from '../utils';
 import { RepairNegotiatorsModal } from './RepairNegotiatorsModal';
 import { PerformanceReportsMigrationPanel } from './PerformanceReportsMigrationPanel';
+import { CrmNegotiationMigrationPanel } from './CrmNegotiationMigrationPanel';
 
 interface DataMigrationViewProps {
   tenants: Tenant[];
@@ -175,7 +176,7 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
   onRefreshData,
   showToast,
 }) => {
-  const [migrationMode, setMigrationMode] = useState<'crm_legacy' | 'performance_reports'>('crm_legacy');
+  const [migrationMode, setMigrationMode] = useState<'crm_isolated' | 'performance_reports' | 'crm_legacy'>('crm_isolated');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedTenantId, setSelectedTenantId] = useState<string>(activeTenantId === 'all' ? 'default' : activeTenantId);
 
@@ -504,26 +505,29 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
         </div>
 
         {/* انتخاب نوع مهاجرت داده */}
-        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#252525] grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-10">
+        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#252525] grid grid-cols-1 sm:grid-cols-3 gap-3 relative z-10">
           <button
             type="button"
-            onClick={() => setMigrationMode('crm_legacy')}
+            onClick={() => setMigrationMode('crm_isolated')}
             className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-3 ${
-              migrationMode === 'crm_legacy'
+              migrationMode === 'crm_isolated'
                 ? 'bg-emerald-50 dark:bg-[#1DB954]/10 border-emerald-500 dark:border-[#1DB954] text-slate-900 dark:text-white shadow-sm'
                 : 'bg-slate-50 dark:bg-[#141414] border-slate-200 dark:border-[#282828] text-slate-600 dark:text-[#999] hover:border-slate-300 dark:hover:border-[#383838]'
             }`}
           >
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              migrationMode === 'crm_legacy'
+              migrationMode === 'crm_isolated'
                 ? 'bg-emerald-600 dark:bg-[#1DB954] text-white dark:text-black'
                 : 'bg-slate-200 dark:bg-[#242424] text-slate-500'
             }`}>
-              <Database className="w-5 h-5" />
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xs sm:text-sm font-extrabold">مهاجرت مشتریان و گزارش‌های مذاکره</div>
-              <div className="text-[11px] opacity-80 mt-0.5">درون‌ریزی پرونده مشتریان، تماس‌ها و سوابق فروش</div>
+              <div className="text-xs sm:text-sm font-extrabold flex items-center gap-1.5 flex-wrap">
+                <span>مشتریان و گزارش‌های مذاکره</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-[#1DB954] font-bold">ایزوله و جدید</span>
+              </div>
+              <div className="text-[11px] opacity-80 mt-0.5">تطبیق personnel_id، فیلتر تک‌کاربره، تست ۵تایی و Rollback</div>
             </div>
           </button>
 
@@ -544,11 +548,30 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
               <ClipboardCheck className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xs sm:text-sm font-extrabold flex items-center gap-2">
-                <span>مهاجرت گزارش عملکرد پرسنل (ساعتی / روزانه)</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-[#1DB954] font-bold">جدید</span>
-              </div>
-              <div className="text-[11px] opacity-80 mt-0.5">تطبیق پرسنل با uid، پیش‌نمایش، تست ۵تایی و بازگردانی امن</div>
+              <div className="text-xs sm:text-sm font-extrabold">گزارش عملکرد پرسنل (ساعتی / روزانه)</div>
+              <div className="text-[11px] opacity-80 mt-0.5">تطبیق پرسنل با uid، ساخت کاربر، تست ۵تایی و بازگردانی</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMigrationMode('crm_legacy')}
+            className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-3 ${
+              migrationMode === 'crm_legacy'
+                ? 'bg-emerald-50 dark:bg-[#1DB954]/10 border-emerald-500 dark:border-[#1DB954] text-slate-900 dark:text-white shadow-sm'
+                : 'bg-slate-50 dark:bg-[#141414] border-slate-200 dark:border-[#282828] text-slate-600 dark:text-[#999] hover:border-slate-300 dark:hover:border-[#383838]'
+            }`}
+          >
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              migrationMode === 'crm_legacy'
+                ? 'bg-emerald-600 dark:bg-[#1DB954] text-white dark:text-black'
+                : 'bg-slate-200 dark:bg-[#242424] text-slate-500'
+            }`}>
+              <Database className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs sm:text-sm font-extrabold">ابزارهای نگهداری و مهاجرت کلاسیک</div>
+              <div className="text-[11px] opacity-80 mt-0.5">اتصال مشتریان آزاد، ترمیم ۲۵ هزار گزارش و ویزارد قبلی</div>
             </div>
           </button>
         </div>
@@ -597,8 +620,16 @@ export const DataMigrationView: React.FC<DataMigrationViewProps> = ({
         )}
       </div>
 
-      {/* پنل جدید مهاجرت گزارش عملکرد پرسنل */}
-      {migrationMode === 'performance_reports' ? (
+      {/* پنل جدید ایزوله مشتریان و گزارش‌های مذاکره */}
+      {migrationMode === 'crm_isolated' ? (
+        <CrmNegotiationMigrationPanel
+          tenants={tenants}
+          activeTenantId={activeTenantId}
+          personnelList={personnelList}
+          onRefreshData={onRefreshData}
+          showToast={showToast}
+        />
+      ) : migrationMode === 'performance_reports' ? (
         <PerformanceReportsMigrationPanel
           tenants={tenants}
           activeTenantId={activeTenantId}

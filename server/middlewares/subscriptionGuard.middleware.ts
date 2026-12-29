@@ -14,6 +14,7 @@ const EXEMPT_PREFIXES = [
   '/api/auth',
   '/auth',
   '/api/billing',
+  '/api/consultation-requests',
   '/api/tenants',
   '/api/project-settings',
   '/api/assets',

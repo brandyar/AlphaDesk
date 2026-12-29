@@ -164,8 +164,8 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
 
   // Load / Reload paginated admin reports
   const reloadAdminReports = useCallback(
-    (page = currentPage) => {
-      setIsLoadingPage(true);
+    (page = currentPage, silent = false) => {
+      if (!silent) setIsLoadingPage(true);
       fetchAdminReportsPaginated({
         page,
         limit: pageSize,
@@ -177,15 +177,22 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
         })
         .catch((err) => console.warn('Failed to load paginated admin reports:', err))
         .finally(() => {
-          setIsLoadingPage(false);
+          if (!silent) setIsLoadingPage(false);
         });
     },
     [currentPage, pageSize]
   );
 
-  // Fetch paginated admin reports from Directus on page change
+  // Fetch paginated admin reports from Directus on page change & subscribe to background refresh
   useEffect(() => {
-    reloadAdminReports(currentPage);
+    reloadAdminReports(currentPage, false);
+    const handleBgRefresh = () => {
+      reloadAdminReports(currentPage, true);
+    };
+    window.addEventListener('crm_background_refresh', handleBgRefresh);
+    return () => {
+      window.removeEventListener('crm_background_refresh', handleBgRefresh);
+    };
   }, [currentPage, pageSize, reloadAdminReports]);
 
   // Check if there is an unsynced local draft backup on mount
@@ -1147,7 +1154,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                             <AlertCircle className="w-3.5 h-3.5" />
                             <span>چالش‌ها و موانع:</span>
                           </span>
-                          <p className="text-slate-600 dark:text-[#B3B3B3] leading-relaxed">{report.challenges}</p>
+                          <p className="text-slate-600 dark:text-[#B3B3B3] leading-relaxed whitespace-pre-wrap">{report.challenges}</p>
                         </div>
                       ) : null}
 
@@ -1157,7 +1164,7 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                             <Clock className="w-3.5 h-3.5" />
                             <span>برنامه کاری فردا:</span>
                           </span>
-                          <p className="text-slate-600 dark:text-[#B3B3B3] leading-relaxed">{report.tomorrow_plan}</p>
+                          <p className="text-slate-600 dark:text-[#B3B3B3] leading-relaxed whitespace-pre-wrap">{report.tomorrow_plan}</p>
                         </div>
                       ) : null}
                     </div>
@@ -1369,27 +1376,36 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                   </span>
                 </div>
 
-                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-                  {DEFAULT_HOURLY_SLOTS.map((slot) => (
-                    <div
-                      key={slot}
-                      className="p-2.5 rounded-xl bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2c2c2c] hover:border-slate-300 dark:hover:border-[#3a3a3a] transition-colors flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3"
-                    >
-                      <div className="sm:w-36 shrink-0">
-                        <span className="text-xs font-bold text-emerald-600 dark:text-[#1DB954] font-mono flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-[#1DB954]" />
-                          <span>{slot} :</span>
-                        </span>
+                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  {DEFAULT_HOURLY_SLOTS.map((slot) => {
+                    const slotVal = hourlyLogs[slot] || '';
+                    const lineCount = Math.min(6, Math.max(1, slotVal.split('\n').length));
+                    return (
+                      <div
+                        key={slot}
+                        className="p-2.5 rounded-xl bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2c2c2c] hover:border-slate-300 dark:hover:border-[#3a3a3a] transition-colors flex flex-col sm:flex-row items-start gap-2 sm:gap-3"
+                      >
+                        <div className="sm:w-36 shrink-0 sm:pt-2">
+                          <span className="text-xs font-bold text-emerald-600 dark:text-[#1DB954] font-mono flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-[#1DB954]" />
+                            <span>{slot} :</span>
+                          </span>
+                        </div>
+                        <textarea
+                          rows={lineCount}
+                          value={slotVal}
+                          onChange={(e) => {
+                            handleHourlyChange(slot, e.target.value);
+                            const el = e.currentTarget;
+                            el.style.height = 'auto';
+                            el.style.height = `${Math.min(180, Math.max(36, el.scrollHeight))}px`;
+                          }}
+                          placeholder={`شرح فعالیت ${slot} (برای نوشتن موارد زیر هم، کلید Enter بزنید)...`}
+                          className="w-full min-h-[36px] py-2 px-3 bg-slate-50 dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg text-xs leading-relaxed text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] resize-y focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:focus:ring-[#1DB954]"
+                        />
                       </div>
-                      <input
-                        type="text"
-                        value={hourlyLogs[slot] || ''}
-                        onChange={(e) => handleHourlyChange(slot, e.target.value)}
-                        placeholder={`شرح فعالیت ${slot} (تماس‌ها، جلسات، پیگیری...)...`}
-                        className="w-full h-8 px-3 bg-slate-50 dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:focus:ring-[#1DB954]"
-                      />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

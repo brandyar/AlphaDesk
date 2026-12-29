@@ -21,7 +21,7 @@ import {
   tenantSettingsMap,
 } from '../config.ts';
 import { directusFetch, directusFetchAllPages, directusSafeBatchInsert, directusSafeBatchPatch, isDirectusCircuitOpen } from '../directus/client.ts';
-import { getRequestUser, getRequestTenantId, extractFileId, formatAvatarUrl, matchesTenant } from '../middlewares/auth.middleware.ts';
+import { getRequestUser, getRequestTenantId, extractFileId, formatAvatarUrl, matchesTenant, isSuperAdminPersonnel } from '../middlewares/auth.middleware.ts';
 import {
   invalidateCustomersCache,
   invalidateReportsCache,
@@ -462,11 +462,8 @@ router.get('/api/project-settings', async (req: Request, res: Response) => {
   );
 
   if (!isSuperAdmin) {
-    // Never expose global API secrets (Zarinpal merchant ID or IPPanel key) to non-super-admins
+    // Never expose global API secrets, sender line, or SMS patterns/texts to non-super-admins
     return res.json({
-      ...projectSettingsData,
-      ippanel_api: '',
-      zarinpal_merchant: '',
       zarinpal_configured: zarinpalConfigured,
     });
   }
@@ -485,7 +482,7 @@ router.patch('/api/project-settings', async (req: Request, res: Response) => {
   if (!isSuperAdmin) {
     return res.status(403).json({
       error: 'FORBIDDEN',
-      message: 'تنها سوپر ادمین سامانه دسترسی به ویرایش تنظیمات کلان و درگاه پرداخت را دارد.',
+      message: 'تنها سوپر ادمین سامانه دسترسی به ویرایش تنظیمات کلان، پترن‌های پیامک و درگاه پرداخت را دارد.',
     });
   }
 
@@ -527,6 +524,17 @@ router.patch('/api/project-settings', async (req: Request, res: Response) => {
 
 // POST /api/project-settings/test-sms
 router.post('/api/project-settings/test-sms', async (req: Request, res: Response) => {
+  const reqUser = getRequestUser(req);
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({ success: false, error: 'لطفاً ابتدا وارد حساب کاربری خود شوید.' });
+  }
+  if (!reqUser.isSuperAdmin) {
+    return res.status(403).json({
+      success: false,
+      error: 'ارسال پیامک تست و مدیریت پترن‌ها منحصراً برای سوپر ادمین مجاز است.',
+    });
+  }
+
   const { phone, pattern_code, variables, api_key, sender } = req.body;
   if (!phone || !pattern_code) {
     return res.status(400).json({ success: false, error: 'شماره تلفن و کد پترن الزامی هستند.' });
@@ -1263,117 +1271,240 @@ router.get('/assets/:id', handleAssetProxy);
 
 // POST /api/upload-avatar
 router.post('/api/upload-avatar', async (req: Request, res: Response) => {
-  const { dataUrl, fileName, mimeType } = req.body;
+  const { dataUrl, fileName, mimeType, targetPersonnelId } = req.body || {};
   const reqUser = getRequestUser(req);
-  if (!reqUser.isAdmin) {
-    return res.status(403).json({
-      error: 'FORBIDDEN',
-      message: 'تنها مدیر سیستم مجاز به تغییر تصویر پروفایل می‌باشد.',
+  if (!reqUser.isAuthenticated) {
+    return res.status(401).json({
+      error: 'UNAUTHORIZED',
+      message: 'لطفاً ابتدا وارد حساب کاربری خود شوید.',
     });
   }
-  const { userId, personnelId, userEmail, userName } = reqUser;
 
-  if (!dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') {
     return res.status(400).json({ error: 'فایلی ارسال نشده است.' });
   }
 
-  let finalAvatarUrl = dataUrl;
+  const ALLOWED_IMAGE_MIME: Record<string, string> = {
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/gif': '.gif',
+  };
+
+  const matches = dataUrl.match(/^data:([A-Za-z0-9\-+\/]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!matches || matches.length !== 3) {
+    return res.status(400).json({
+      error: 'INVALID_IMAGE',
+      message: 'فرمت تصویر ارسالی معتبر نیست.',
+    });
+  }
+
+  const detectedMime = String(matches[1] || mimeType || '').toLowerCase().trim();
+  const safeExt = ALLOWED_IMAGE_MIME[detectedMime];
+  if (!safeExt) {
+    return res.status(400).json({
+      error: 'UNSUPPORTED_IMAGE_TYPE',
+      message: 'فقط فرمت‌های تصویری JPG، PNG، WEBP و GIF مجاز هستند.',
+    });
+  }
+
+  const fileBuffer = Buffer.from(matches[2].replace(/\s/g, ''), 'base64');
+  const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+  if (!fileBuffer.length || fileBuffer.length > MAX_AVATAR_BYTES) {
+    return res.status(400).json({
+      error: 'FILE_TOO_LARGE',
+      message: 'حجم تصویر انتخاب‌شده نباید بیشتر از ۵ مگابایت باشد.',
+    });
+  }
+
+  // Determine target personnel: self OR colleague (strictly admin/super-admin within allowed tenant)
+  const requestedTargetId = targetPersonnelId ? String(targetPersonnelId).trim() : '';
+  const callerPersonnelId = reqUser.personnelId ? String(reqUser.personnelId).trim() : '';
+  const isEditingOther = Boolean(requestedTargetId && requestedTargetId !== callerPersonnelId);
+
+  let targetPersonnel: Personnel | null = null;
+  if (isEditingOther) {
+    if (!reqUser.isAdmin && !reqUser.isSuperAdmin) {
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'تنها مدیر سازمان مجاز به تغییر تصویر پروفایل سایر همکاران می‌باشد.',
+      });
+    }
+    targetPersonnel =
+      personnelData.find((p) => String(p.id) === requestedTargetId) || null;
+
+    if (!targetPersonnel && directusUrl && (directusAdminToken || latestAccessToken)) {
+      const remoteP = await directusFetch(
+        `/items/personnel/${encodeURIComponent(requestedTargetId)}?fields=id,name,email,user_id,tenant_id,role,is_super_admin`
+      ).catch(() => null);
+      if (remoteP?.data?.id) {
+        targetPersonnel = remoteP.data;
+      }
+    }
+
+    if (!targetPersonnel) {
+      return res.status(404).json({
+        error: 'NOT_FOUND',
+        message: 'همکار مورد نظر یافت نشد.',
+      });
+    }
+
+    if (!reqUser.isSuperAdmin) {
+      if (isSuperAdminPersonnel(targetPersonnel)) {
+        return res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'شما مجاز به تغییر تصویر پروفایل سوپر ادمین نیستید.',
+        });
+      }
+      const targetTenantVal =
+        typeof (targetPersonnel as any).tenant_id === 'object' && (targetPersonnel as any).tenant_id !== null
+          ? String((targetPersonnel as any).tenant_id.id ?? '')
+          : String(targetPersonnel.tenant_id ?? '');
+      const allowedInTenant = reqUser.allowedTenantIds.some((aid) =>
+        matchesTenant(targetTenantVal, aid)
+      );
+      if (!allowedInTenant) {
+        return res.status(403).json({
+          error: 'FORBIDDEN_TENANT',
+          message: 'شما فقط مجاز به ویرایش تصویر پرسنل سازمان خود هستید.',
+        });
+      }
+    }
+  } else {
+    targetPersonnel =
+      personnelData.find(
+        (p) =>
+          (callerPersonnelId && String(p.id) === callerPersonnelId) ||
+          (reqUser.userId && String(p.user_id) === String(reqUser.userId)) ||
+          (reqUser.userEmail && p.email?.toLowerCase() === reqUser.userEmail.toLowerCase())
+      ) || null;
+  }
+
+  const effectivePersonnelId = isEditingOther
+    ? requestedTargetId
+    : targetPersonnel?.id || callerPersonnelId || '';
+  const effectiveUserId = isEditingOther
+    ? targetPersonnel?.user_id || ''
+    : targetPersonnel?.user_id || reqUser.userId || '';
+  const effectiveEmail = isEditingOther
+    ? targetPersonnel?.email || ''
+    : targetPersonnel?.email || reqUser.userEmail || '';
+  const effectiveName = isEditingOther
+    ? targetPersonnel?.name || 'Colleague'
+    : targetPersonnel?.name || reqUser.userName || 'User';
+
+  let finalAvatarUrl = '';
+  let resolvedFileId = '';
 
   try {
-    const matches = dataUrl.match(/^data:([A-Za-z0-9-+\/]+);base64,(.+)$/);
-    if (matches && matches.length === 3) {
-      const fileBuffer = Buffer.from(matches[2], 'base64');
-      const fileType = matches[1] || mimeType || 'image/webp';
-      const fileId = 'avatar-' + crypto.randomUUID();
-      const uploadsDir = path.resolve(process.cwd(), 'public/uploads/avatars');
-      if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-      fs.writeFileSync(path.resolve(uploadsDir, `${fileId}.webp`), fileBuffer);
+    const fileType = detectedMime === 'image/jpg' ? 'image/jpeg' : detectedMime;
+    const fileId = 'avatar-' + crypto.randomUUID();
+    resolvedFileId = fileId;
+    const uploadsDir = path.resolve(process.cwd(), 'public/uploads/avatars');
+    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+    const targetFilePath = path.resolve(uploadsDir, `${fileId}.webp`);
+    if (!targetFilePath.startsWith(uploadsDir + path.sep)) {
+      return res.status(400).json({ error: 'مسیر فایل نامعتبر است.' });
+    }
+    fs.writeFileSync(targetFilePath, fileBuffer);
 
-      localAvatarCacheMap.set(fileId, { buffer: fileBuffer, contentType: fileType });
-      localAvatarCacheMap.set(dataUrl, { buffer: fileBuffer, contentType: fileType });
-      finalAvatarUrl = `/api/assets/${fileId}`;
+    localAvatarCacheMap.set(fileId, { buffer: fileBuffer, contentType: fileType });
+    finalAvatarUrl = `/api/assets/${fileId}`;
 
-      const activeToken = directusAdminToken || latestAccessToken;
-      if (directusUrl && activeToken) {
-        try {
-          const cleanBaseUrl = directusUrl.replace(/\/$/, '');
-          const formData = new FormData();
-          const blob = new Blob([fileBuffer], { type: fileType });
-          const safeFileName = (fileName || 'avatar.webp').replace(/[^a-zA-Z0-9.\-_]/g, '_');
-          formData.append('file', blob, safeFileName);
-          formData.append('title', 'Avatar ' + (userName || userId || 'User'));
+    const activeToken = directusAdminToken || latestAccessToken;
+    if (directusUrl && activeToken) {
+      try {
+        const cleanBaseUrl = directusUrl.replace(/\/$/, '');
+        const formData = new FormData();
+        const blob = new Blob([fileBuffer], { type: fileType });
+        const rawBaseName = String(fileName || `avatar${safeExt}`).replace(/[^a-zA-Z0-9.\-_]/g, '_');
+        const safeFileName = rawBaseName.slice(0, 80) || `avatar${safeExt}`;
+        formData.append('file', blob, safeFileName);
+        formData.append('title', 'Avatar ' + (effectiveName || effectiveUserId || 'User'));
 
-          const uploadRes = await fetch(`${cleanBaseUrl}/files`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${activeToken}` },
-            body: formData,
-          }).catch(() => null);
+        const uploadRes = await fetch(`${cleanBaseUrl}/files`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${activeToken}` },
+          body: formData,
+        }).catch(() => null);
 
-          if (uploadRes && uploadRes.ok) {
-            const uploadJson: any = await uploadRes.json().catch(() => null);
-            const directusFileId = uploadJson?.data?.id;
-            if (directusFileId) {
-              localAvatarCacheMap.set(directusFileId, { buffer: fileBuffer, contentType: fileType });
+        if (uploadRes && uploadRes.ok) {
+          const uploadJson: any = await uploadRes.json().catch(() => null);
+          const directusFileId = uploadJson?.data?.id;
+          if (directusFileId) {
+            resolvedFileId = directusFileId;
+            localAvatarCacheMap.set(directusFileId, { buffer: fileBuffer, contentType: fileType });
 
-              let actualDirectusUserId: string | null = null;
-              if (userId && !String(userId).startsWith('p-')) {
-                const uCheck = await directusFetch(`/users/${userId}?fields=id`).catch(() => null);
-                if (uCheck?.data?.id) actualDirectusUserId = uCheck.data.id;
-              }
-              if (!actualDirectusUserId && userEmail) {
-                const byEmail = await directusFetch(`/users?filter[email][_ieq]=${encodeURIComponent(userEmail.toLowerCase().trim())}&fields=id&limit=1`).catch(() => null);
-                if (byEmail?.data?.[0]?.id) actualDirectusUserId = byEmail.data[0].id;
-              }
+            let actualDirectusUserId: string | null = null;
+            if (effectiveUserId && !String(effectiveUserId).startsWith('p-')) {
+              const uCheck = await directusFetch(`/users/${encodeURIComponent(String(effectiveUserId))}?fields=id`).catch(() => null);
+              if (uCheck?.data?.id) actualDirectusUserId = uCheck.data.id;
+            }
+            if (!actualDirectusUserId && effectiveEmail) {
+              const byEmail = await directusFetch(
+                `/users?filter[email][_ieq]=${encodeURIComponent(effectiveEmail.toLowerCase().trim())}&fields=id&limit=1`
+              ).catch(() => null);
+              if (byEmail?.data?.[0]?.id) actualDirectusUserId = byEmail.data[0].id;
+            }
 
-              if (actualDirectusUserId) {
-                await directusFetch(`/users/${actualDirectusUserId}`, {
+            if (actualDirectusUserId) {
+              await directusFetch(`/users/${encodeURIComponent(actualDirectusUserId)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ avatar: directusFileId }),
+              }).catch((e: any) => console.warn('Could not patch directus_users avatar:', e?.message));
+            }
+
+            // Patch items/personnel profile_image field
+            let foundPId: string | null = effectivePersonnelId || null;
+            if (!foundPId && effectiveUserId) {
+              const byUser = await directusFetch(
+                `/items/personnel?filter[user_id][_eq]=${encodeURIComponent(String(effectiveUserId))}`
+              ).catch(() => null);
+              if (byUser?.data?.[0]?.id) foundPId = byUser.data[0].id;
+            }
+            if (!foundPId && effectiveEmail) {
+              const byEmail = await directusFetch(
+                `/items/personnel?filter[email][_ieq]=${encodeURIComponent(effectiveEmail.toLowerCase().trim())}`
+              ).catch(() => null);
+              if (byEmail?.data?.[0]?.id) foundPId = byEmail.data[0].id;
+            }
+            if (foundPId) {
+              await directusFetch(`/items/personnel/${encodeURIComponent(String(foundPId))}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ profile_image: directusFileId }),
+              }).catch(async () => {
+                await directusFetch(`/items/personnel/${encodeURIComponent(String(foundPId))}`, {
                   method: 'PATCH',
                   body: JSON.stringify({ avatar: directusFileId }),
-                }).catch((e: any) => console.warn('Could not patch directus_users avatar:', e?.message));
-              }
-
-              // Patch items/personnel profile_image field
-              let foundPId: string | null = null;
-              if (personnelId) foundPId = personnelId;
-              else if (userId) {
-                const byUser = await directusFetch(`/items/personnel?filter[user_id][_eq]=${userId}`).catch(() => null);
-                if (byUser?.data?.[0]?.id) foundPId = byUser.data[0].id;
-              }
-              if (!foundPId && userEmail) {
-                const byEmail = await directusFetch(`/items/personnel?filter[email][_eq]=${encodeURIComponent(userEmail)}`).catch(() => null);
-                if (byEmail?.data?.[0]?.id) foundPId = byEmail.data[0].id;
-              }
-              if (foundPId) {
-                await directusFetch(`/items/personnel/${foundPId}`, {
-                  method: 'PATCH',
-                  body: JSON.stringify({ profile_image: directusFileId }),
-                }).catch((e: any) => console.warn('Could not patch items/personnel profile_image:', e?.message));
-              }
-
-              finalAvatarUrl = `/api/assets/${directusFileId}`;
+                }).catch((e: any) => console.warn('Could not patch items/personnel avatar:', e?.message));
+              });
             }
+
+            finalAvatarUrl = `/api/assets/${directusFileId}`;
           }
-        } catch (uploadErr: any) {
-          console.warn('Directus avatar sync warning:', uploadErr?.message);
         }
+      } catch (uploadErr: any) {
+        console.warn('Directus avatar sync warning:', uploadErr?.message);
       }
     }
   } catch (e: any) {
     console.error('Error caching avatar:', e.message);
+    return res.status(500).json({ error: 'خطا در ذخیره‌سازی تصویر پروفایل.' });
   }
 
-  const targetId = personnelId || userId;
-  const idx = personnelData.findIndex(p =>
-    (targetId && (p.id === targetId || p.user_id === targetId)) ||
-    (userEmail && p.email?.toLowerCase() === userEmail.toLowerCase()) ||
-    (userName && p.name === userName)
+  const idx = personnelData.findIndex(
+    (p) =>
+      (effectivePersonnelId && String(p.id) === String(effectivePersonnelId)) ||
+      (!isEditingOther && effectiveUserId && String(p.user_id) === String(effectiveUserId)) ||
+      (!isEditingOther && effectiveEmail && p.email?.toLowerCase() === effectiveEmail.toLowerCase())
   );
   if (idx >= 0) {
     personnelData[idx].profile_image = finalAvatarUrl;
     personnelData[idx].avatar = finalAvatarUrl;
   }
 
-  res.json({ success: true, avatarUrl: finalAvatarUrl });
+  res.json({ success: true, avatarUrl: finalAvatarUrl, fileId: resolvedFileId });
 });
 
 // POST /api/auth/change-password

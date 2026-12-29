@@ -61,7 +61,10 @@ export function enrichPersonnel(p: any): any {
         isSuperAdmin: false,
       });
 
-  const formattedAvatar = formatAvatarUrl(p.avatar) || (typeof p.avatar === 'string' ? p.avatar : '');
+  const formattedProfileImg =
+    formatAvatarUrl(p.profile_image) || (typeof p.profile_image === 'string' && p.profile_image.startsWith('/api/assets/') ? p.profile_image : '');
+  const formattedAvatar =
+    formattedProfileImg || formatAvatarUrl(p.avatar) || (typeof p.avatar === 'string' ? p.avatar : '');
 
   const statusLower = String(p.status || '').trim().toLowerCase();
   const isInactiveStatus =
@@ -97,6 +100,7 @@ export function enrichPersonnel(p: any): any {
       never_expire_customers: neverExpireCustomers,
     },
     active: isActiveFlag,
+    profile_image: formattedProfileImg || formattedAvatar,
     avatar: formattedAvatar,
   };
 }
@@ -520,14 +524,23 @@ router.patch('/:id', async (req: Request, res: Response) => {
         directusPatch.tenant_id = resolveDirectusTenantId(patch.tenant_id);
       }
 
-      // If profile_image / avatar is /api/assets/<fileId>, extract raw UUID for Directus file relation
-      const imgVal = patch.profile_image || patch.avatar;
-      if (typeof imgVal === 'string') {
-        const fileMatch = imgVal.match(/\/api\/assets\/([a-zA-Z0-9\-_]+)/);
-        if (fileMatch && fileMatch[1]) {
-          directusPatch.profile_image = fileMatch[1];
-        } else if (!imgVal.startsWith('http://') && !imgVal.startsWith('https://') && !imgVal.startsWith('/')) {
-          directusPatch.profile_image = imgVal;
+      // Handle profile_image / avatar updates (including clearing to null)
+      const hasAvatarUpdate = patch.profile_image !== undefined || patch.avatar !== undefined;
+      const rawImgVal = patch.profile_image !== undefined ? patch.profile_image : patch.avatar;
+      let resolvedDirectusFileId: string | null | undefined = undefined;
+      if (hasAvatarUpdate) {
+        delete directusPatch.avatar;
+        if (!rawImgVal || String(rawImgVal).trim() === '') {
+          directusPatch.profile_image = null;
+          resolvedDirectusFileId = null;
+        } else {
+          const fileId = extractFileId(rawImgVal);
+          if (fileId && !fileId.startsWith('avatar-')) {
+            directusPatch.profile_image = fileId;
+            resolvedDirectusFileId = fileId;
+          } else {
+            delete directusPatch.profile_image;
+          }
         }
       }
 
@@ -538,9 +551,18 @@ router.patch('/:id', async (req: Request, res: Response) => {
           body: JSON.stringify(directusPatch),
         });
       } catch (firstErr: any) {
-        if (directusPatch.never_expire_customers !== undefined) {
-          const retryPatch = { ...directusPatch };
+        const retryPatch = { ...directusPatch };
+        let shouldRetry = false;
+        if (retryPatch.never_expire_customers !== undefined) {
           delete retryPatch.never_expire_customers;
+          shouldRetry = true;
+        }
+        if (hasAvatarUpdate && retryPatch.profile_image !== undefined) {
+          retryPatch.avatar = retryPatch.profile_image;
+          delete retryPatch.profile_image;
+          shouldRetry = true;
+        }
+        if (shouldRetry) {
           patched = await directusFetch(`/items/personnel/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             body: JSON.stringify(retryPatch),
@@ -550,26 +572,47 @@ router.patch('/:id', async (req: Request, res: Response) => {
         }
       }
 
-      // Synchronize Directus user account status (active / suspended)
-      const targetUserId = patch.user_id || (idx !== -1 ? personnelData[idx]?.user_id : null);
-      if (patch.status && targetUserId) {
-        await directusFetch(`/users/${targetUserId}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            status: patch.status === 'inactive' ? 'suspended' : 'active',
-          }),
-        }).catch((e) => console.warn('Could not update directus_users status:', e.message));
+      // Synchronize Directus user account status and avatar
+      let targetUserId: string | null = patch.user_id || (idx !== -1 ? personnelData[idx]?.user_id : null) || null;
+      const targetEmail = patch.email || (idx !== -1 ? personnelData[idx]?.email : null) || null;
+      if (!targetUserId && hasAvatarUpdate && targetEmail) {
+        const byEmail = await directusFetch(
+          `/users?filter[email][_ieq]=${encodeURIComponent(String(targetEmail).toLowerCase().trim())}&fields=id&limit=1`
+        ).catch(() => null);
+        if (byEmail?.data?.[0]?.id) targetUserId = byEmail.data[0].id;
+      }
+
+      if (targetUserId) {
+        const userPatch: Record<string, any> = {};
+        if (patch.status) {
+          userPatch.status = patch.status === 'inactive' ? 'suspended' : 'active';
+        }
+        if (hasAvatarUpdate && resolvedDirectusFileId !== undefined) {
+          userPatch.avatar = resolvedDirectusFileId;
+        }
+        if (Object.keys(userPatch).length > 0) {
+          await directusFetch(`/users/${encodeURIComponent(String(targetUserId))}`, {
+            method: 'PATCH',
+            body: JSON.stringify(userPatch),
+          }).catch((e) => console.warn('Could not update directus_users:', e.message));
+        }
       }
 
       if (patched?.data) {
-        const item = enrichPersonnel({
+        const mergedRaw: any = {
           ...(idx !== -1 ? personnelData[idx] : {}),
           ...patched.data,
           ...(hasNeverExpireUpdate && resolvedNeverExpire !== undefined
             ? { never_expire_customers: resolvedNeverExpire }
             : {}),
           id: String(patched.data.id),
-        });
+        };
+        if (hasAvatarUpdate) {
+          const cleanAvatarStr = rawImgVal ? String(rawImgVal).trim() : '';
+          mergedRaw.profile_image = cleanAvatarStr;
+          mergedRaw.avatar = cleanAvatarStr;
+        }
+        const item = enrichPersonnel(mergedRaw);
         if (idx !== -1) personnelData[idx] = item;
         await syncNeverExpireSideEffects();
         return res.json(item);
@@ -875,12 +918,13 @@ router.post('/me/profile', async (req: Request, res: Response) => {
     iban,
     national_id,
     avatar,
+    profile_image,
     emergency_contact_name,
     emergency_contact_phone,
     emergency_contact_relation,
     family_contacts,
     phones,
-  } = req.body;
+  } = req.body || {};
 
   const targetId = personnelId || userId;
   const existing = personnelData.find(
@@ -890,13 +934,33 @@ router.post('/me/profile', async (req: Request, res: Response) => {
       (userEmail && p.email?.toLowerCase() === userEmail?.toLowerCase())
   );
 
+  // Validate avatar URL if supplied (allow empty string to clear, /api/assets/<id>, or http/https URLs)
+  const hasAvatarInput = profile_image !== undefined || avatar !== undefined;
+  const incomingAvatarRaw = profile_image !== undefined ? profile_image : avatar;
+  let safeAvatarValue: string | undefined = undefined;
+  if (hasAvatarInput) {
+    const trimmed = String(incomingAvatarRaw || '').trim();
+    if (
+      trimmed === '' ||
+      /^\/api\/assets\/[a-zA-Z0-9\-_]+$/.test(trimmed) ||
+      /^https?:\/\/[^\s<>'"]+$/.test(trimmed) ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)
+    ) {
+      safeAvatarValue = trimmed;
+    } else {
+      return res.status(400).json({
+        error: 'INVALID_AVATAR_URL',
+        message: 'آدرس تصویر پروفایل معتبر نیست.',
+      });
+    }
+  }
+
   if (!isAdmin) {
     const hasUnauthorizedIdentityChange =
       (name !== undefined && String(name).trim() !== String(existing?.name || '').trim()) ||
       (phone !== undefined && String(phone).trim() !== String(existing?.phone || '').trim()) ||
       (username !== undefined && String(username).trim() !== String(existing?.username || '').trim()) ||
       (national_id !== undefined && String(national_id).trim() !== String(existing?.national_id || '').trim()) ||
-      (avatar !== undefined && String(avatar || '').trim() !== String(existing?.avatar || existing?.profile_image || '').trim()) ||
       emergency_contact_name !== undefined ||
       emergency_contact_phone !== undefined ||
       emergency_contact_relation !== undefined ||
@@ -906,7 +970,7 @@ router.post('/me/profile', async (req: Request, res: Response) => {
     if (hasUnauthorizedIdentityChange) {
       return res.status(403).json({
         error: 'FORBIDDEN',
-        message: 'تنها مدیر سیستم مجاز به تغییر اطلاعات هویتی و پرسنلی می‌باشد. شما فقط می‌توانید شماره کارت بانکی و شماره شبا را ویرایش کنید.',
+        message: 'تنها مدیر سیستم مجاز به تغییر اطلاعات هویتی و پرسنلی می‌باشد. شما می‌توانید تصویر پروفایل، شماره کارت بانکی و شماره شبا را ویرایش کنید.',
       });
     }
   }
@@ -917,12 +981,15 @@ router.post('/me/profile', async (req: Request, res: Response) => {
     if (phone !== undefined) personnelPatch.phone = String(phone).trim();
     if (username !== undefined) personnelPatch.username = String(username).trim();
     if (national_id !== undefined) personnelPatch.national_id = String(national_id).trim();
-    if (avatar !== undefined) personnelPatch.avatar = avatar;
     if (emergency_contact_name !== undefined) personnelPatch.emergency_contact_name = String(emergency_contact_name).trim();
     if (emergency_contact_phone !== undefined) personnelPatch.emergency_contact_phone = String(emergency_contact_phone).trim();
     if (emergency_contact_relation !== undefined) personnelPatch.emergency_contact_relation = String(emergency_contact_relation).trim();
     if (family_contacts !== undefined) personnelPatch.family_contacts = family_contacts;
     if (phones !== undefined) personnelPatch.phones = phones;
+  }
+  if (hasAvatarInput && safeAvatarValue !== undefined) {
+    personnelPatch.profile_image = safeAvatarValue;
+    personnelPatch.avatar = safeAvatarValue;
   }
   if (bank_card_number !== undefined) personnelPatch.bank_card_number = String(bank_card_number).trim();
   if (iban !== undefined) personnelPatch.iban = String(iban).trim();
@@ -932,31 +999,73 @@ router.post('/me/profile', async (req: Request, res: Response) => {
   if (directusUrl && directusAdminToken && targetId) {
     try {
       const directusPersonnelPatch: Record<string, any> = { ...personnelPatch };
-      if (isAdmin && avatar !== undefined) {
-        const fileId = extractFileId(avatar);
-        if (fileId) directusPersonnelPatch.avatar = fileId;
-        else if (!avatar) directusPersonnelPatch.avatar = null;
-        else delete directusPersonnelPatch.avatar;
+      let resolvedFileId: string | null | undefined = undefined;
+      if (hasAvatarInput && safeAvatarValue !== undefined) {
+        delete directusPersonnelPatch.avatar;
+        if (!safeAvatarValue) {
+          directusPersonnelPatch.profile_image = null;
+          resolvedFileId = null;
+        } else {
+          const fileId = extractFileId(safeAvatarValue);
+          if (fileId && !fileId.startsWith('avatar-')) {
+            directusPersonnelPatch.profile_image = fileId;
+            resolvedFileId = fileId;
+          } else {
+            delete directusPersonnelPatch.profile_image;
+          }
+        }
       }
 
-      const patched = await directusFetch(`/items/personnel/${encodeURIComponent(targetId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(directusPersonnelPatch),
-      });
-      if (patched?.data) {
-        targetPersonnel = enrichPersonnel(patched.data);
+      if (Object.keys(directusPersonnelPatch).length > 0) {
+        let patched: any = null;
+        try {
+          patched = await directusFetch(`/items/personnel/${encodeURIComponent(targetId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(directusPersonnelPatch),
+          });
+        } catch (patchErr: any) {
+          if (directusPersonnelPatch.profile_image !== undefined) {
+            const fallbackPatch: Record<string, any> = {
+              ...directusPersonnelPatch,
+              avatar: directusPersonnelPatch.profile_image,
+            };
+            delete fallbackPatch.profile_image;
+            patched = await directusFetch(`/items/personnel/${encodeURIComponent(targetId)}`, {
+              method: 'PATCH',
+              body: JSON.stringify(fallbackPatch),
+            });
+          } else {
+            throw patchErr;
+          }
+        }
+        if (patched?.data) {
+          const mergedData: any = { ...patched.data };
+          if (hasAvatarInput && safeAvatarValue !== undefined) {
+            mergedData.profile_image = safeAvatarValue;
+            mergedData.avatar = safeAvatarValue;
+          }
+          targetPersonnel = enrichPersonnel(mergedData);
+        }
       }
 
-      if (isAdmin && userId) {
-        const fileId = extractFileId(avatar);
+      // Sync directus_users avatar (for ALL users) and first_name (for admins)
+      let actualDirectusUserId: string | null =
+        userId && !String(userId).startsWith('p-') ? String(userId) : existing?.user_id || null;
+      if (!actualDirectusUserId && userEmail) {
+        const byEmail = await directusFetch(
+          `/users?filter[email][_ieq]=${encodeURIComponent(userEmail.toLowerCase().trim())}&fields=id&limit=1`
+        ).catch(() => null);
+        if (byEmail?.data?.[0]?.id) actualDirectusUserId = byEmail.data[0].id;
+      }
+
+      if (actualDirectusUserId) {
         const userPatch: Record<string, any> = {};
-        if (name !== undefined) userPatch.first_name = String(name).trim();
-        if (avatar !== undefined) {
-          if (fileId) userPatch.avatar = fileId;
-          else if (!avatar) userPatch.avatar = null;
+        if (isAdmin && name !== undefined) userPatch.first_name = String(name).trim();
+        if (hasAvatarInput && resolvedFileId !== undefined) {
+          userPatch.avatar = resolvedFileId;
         }
         if (Object.keys(userPatch).length > 0) {
-          await directusFetch(`/users/${userId}`, {
+          await directusFetch(`/users/${encodeURIComponent(actualDirectusUserId)}`, {
             method: 'PATCH',
             body: JSON.stringify(userPatch),
           }).catch(() => {});
@@ -974,7 +1083,7 @@ router.post('/me/profile', async (req: Request, res: Response) => {
       (userEmail && p.email?.toLowerCase() === userEmail?.toLowerCase())
   );
   if (idx >= 0) {
-    personnelData[idx] = { ...personnelData[idx], ...personnelPatch };
+    personnelData[idx] = enrichPersonnel({ ...personnelData[idx], ...personnelPatch });
     if (!targetPersonnel) targetPersonnel = personnelData[idx];
   } else {
     const newLocal: Personnel = {

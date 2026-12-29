@@ -13,6 +13,7 @@ import {
 import { directusFetch, directusFetchAllPages, directusSafeBatchPatch, chunkArray } from '../directus/client.ts';
 import {
   ensureCustomersCache,
+  ensureReportsCache,
   invalidateCustomersCache,
   upsertCustomerInCache,
   removeCustomerFromCache,
@@ -963,45 +964,129 @@ router.get('/', async (req: Request, res: Response) => {
 // GET /api/customers/:id - Fetch single customer with full details, reports and contacts
 router.get('/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
+  const targetId = String(id || '').trim();
+  if (!targetId) {
+    return res.status(400).json({ error: 'Invalid customer id' });
+  }
+
+  const normalizeStrArrayField = (val: any): string[] => {
+    if (Array.isArray(val)) return val.map((v) => String(v ?? '').trim()).filter(Boolean);
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return [];
+      if (s.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(s);
+          if (Array.isArray(parsed)) return parsed.map((v) => String(v ?? '').trim()).filter(Boolean);
+        } catch {}
+      }
+      return [s];
+    }
+    return [];
+  };
+
+  const normalizeCustomerFields = (raw: any) => ({
+    ...raw,
+    id: String(raw.id),
+    mobile_numbers: normalizeStrArrayField(raw.mobile_numbers),
+    landline_numbers: normalizeStrArrayField(raw.landline_numbers),
+    manager_phones: normalizeStrArrayField(raw.manager_phones),
+    negotiator_phones: normalizeStrArrayField(raw.negotiator_phones),
+    telegram_ids: normalizeStrArrayField(raw.telegram_ids),
+    instagram_ids: normalizeStrArrayField(raw.instagram_ids),
+    emails: normalizeStrArrayField(raw.emails),
+    websites: normalizeStrArrayField(raw.websites),
+  });
+
+  const matchesCustomerId = (r: any): boolean => {
+    if (!r) return false;
+    if (typeof r.customer_id === 'object' && r.customer_id !== null) {
+      return String(r.customer_id.id ?? '') === targetId;
+    }
+    return String(r.customer_id ?? '') === targetId;
+  };
 
   if (directusUrl && directusAdminToken) {
     try {
-      const [custRes, reportsRes, contactsRes] = await Promise.all([
-        directusFetch(`/items/customers/${encodeURIComponent(id)}`).catch(() => null),
-        directusFetch(`/items/customer_reports?filter[customer_id][_eq]=${encodeURIComponent(id)}&sort=-date_created`).catch(() => null),
-        directusFetch(`/items/customer_contacts?filter[customer_id][_eq]=${encodeURIComponent(id)}`).catch(() => null),
+      const fetchCust = () =>
+        directusFetch(`/items/customers/${encodeURIComponent(targetId)}`).catch(() => null);
+      const fetchReps = () =>
+        directusFetch(
+          `/items/customer_reports?filter[customer_id][_eq]=${encodeURIComponent(targetId)}&sort=-date_created&limit=-1`
+        ).catch(() => null);
+      const fetchContacts = () =>
+        directusFetch(
+          `/items/customer_contacts?filter[customer_id][_eq]=${encodeURIComponent(targetId)}&limit=-1`
+        ).catch(() => null);
+
+      let [custRes, reportsRes, contactsRes] = await Promise.all([
+        fetchCust(),
+        fetchReps(),
+        fetchContacts(),
       ]);
 
-      if (custRes?.data) {
-        let cust = computeCustomerExpiration(custRes.data);
-        let customerReports = reportsRes?.data && Array.isArray(reportsRes.data) ? reportsRes.data : [];
-        const customerContacts = contactsRes?.data && Array.isArray(contactsRes.data) ? contactsRes.data : [];
+      // Single quick retry on transient Directus timeout/error for any failed sub-request
+      if (!custRes?.data || !reportsRes?.data) {
+        await new Promise((r) => setTimeout(r, 220));
+        const [retryCust, retryReps] = await Promise.all([
+          !custRes?.data ? fetchCust() : Promise.resolve(custRes),
+          !reportsRes?.data ? fetchReps() : Promise.resolve(reportsRes),
+        ]);
+        if (retryCust?.data) custRes = retryCust;
+        if (retryReps?.data) reportsRes = retryReps;
+      }
 
+      // Fallback to warm customers cache if direct fetch still missed transiently
+      let rawCustData = custRes?.data || null;
+      if (!rawCustData) {
+        const cachedCustomers = await ensureCustomersCache().catch(() => []);
+        rawCustData =
+          (Array.isArray(cachedCustomers) ? cachedCustomers : []).find(
+            (c: any) => String(c?.id) === targetId
+          ) || null;
+      }
+
+      if (rawCustData) {
+        const cust = computeCustomerExpiration(normalizeCustomerFields(rawCustData));
+        let customerReports =
+          reportsRes?.data && Array.isArray(reportsRes.data) ? reportsRes.data : [];
+        const customerContacts =
+          contactsRes?.data && Array.isArray(contactsRes.data) ? contactsRes.data : [];
+
+        // If Directus reports query failed or returned empty, verify against warm reports cache + in-memory store
         if (customerReports.length === 0) {
-          const cachedReports = reportsData.filter(
-            (r) =>
-              String(r.customer_id) === String(id) ||
-              (typeof r.customer_id === 'object' && r.customer_id !== null && String((r.customer_id as any).id) === String(id))
-          );
-          if (cachedReports.length > 0) {
-            customerReports = cachedReports;
+          const warmReports = await ensureReportsCache().catch(() => []);
+          const fromWarm = (Array.isArray(warmReports) ? warmReports : []).filter(matchesCustomerId);
+          if (fromWarm.length > 0) {
+            customerReports = fromWarm;
+          } else {
+            const fromMem = reportsData.filter(matchesCustomerId);
+            if (fromMem.length > 0) customerReports = fromMem;
           }
         }
 
+        // Normalize customer_id on reports to plain string ID
+        customerReports = customerReports.map((r: any) => ({
+          ...r,
+          id: String(r.id),
+          customer_id: targetId,
+        }));
+
         if (customerReports.length > 0) {
           customerReports.sort(
-            (a: any, b: any) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime()
+            (a: any, b: any) =>
+              new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime()
           );
           const latestFollowup = customerReports[0].next_followup_date || null;
           cust.next_followup_date = latestFollowup;
 
-          const currentCustFollowup = custRes.data.next_followup_date
-            ? new Date(custRes.data.next_followup_date).toISOString()
+          const currentCustFollowup = rawCustData.next_followup_date
+            ? new Date(rawCustData.next_followup_date).toISOString()
             : null;
           const targetFollowupIso = latestFollowup ? new Date(latestFollowup).toISOString() : null;
 
           if (currentCustFollowup !== targetFollowupIso) {
-            directusFetch(`/items/customers/${encodeURIComponent(id)}`, {
+            directusFetch(`/items/customers/${encodeURIComponent(targetId)}`, {
               method: 'PATCH',
               body: JSON.stringify({
                 next_followup_date: targetFollowupIso,
@@ -1017,25 +1102,26 @@ router.get('/:id', async (req: Request, res: Response) => {
         return res.json(cust);
       }
     } catch (e: any) {
-      console.warn(`Error fetching customer ${id} from Directus:`, e.message);
+      console.warn(`Error fetching customer ${targetId} from Directus:`, e.message);
     }
   }
 
   updateExpirationFlags();
-  const found = customersData.find((c) => c.id === id);
+  const found = customersData.find((c) => String(c.id) === targetId);
   if (!found) {
     return res.status(404).json({ error: 'Customer not found' });
   }
 
-  const cust = computeCustomerExpiration(found);
+  const cust = computeCustomerExpiration(normalizeCustomerFields(found));
   const foundReports = reportsData
-    .filter((r) => String(r.customer_id) === String(id))
+    .filter(matchesCustomerId)
+    .map((r) => ({ ...r, id: String(r.id), customer_id: targetId }))
     .sort((a, b) => new Date(b.date_created || 0).getTime() - new Date(a.date_created || 0).getTime());
   if (foundReports.length > 0) {
     cust.next_followup_date = foundReports[0].next_followup_date || null;
   }
   cust.reports = foundReports;
-  cust.contacts = contactsData.filter((ct) => String(ct.customer_id) === String(id));
+  cust.contacts = contactsData.filter((ct) => String(ct.customer_id) === targetId);
 
   res.json(cust);
 });

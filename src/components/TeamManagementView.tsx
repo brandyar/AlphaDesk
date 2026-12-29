@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   Users2,
@@ -58,6 +58,8 @@ import {
   AlertTriangle,
   Loader2,
   WalletCards,
+  Camera,
+  Upload,
 } from 'lucide-react';
 
 import { DataMigrationView } from './DataMigrationView';
@@ -92,6 +94,7 @@ import {
   isPersonnelNeverExpiring,
   isCustomerNeverExpiring,
   isSuperAdminUser,
+  compressImage,
 } from '../utils';
 import {
   fetchLeaveRequests,
@@ -103,6 +106,7 @@ import {
   fetchTenantSettings as apiFetchTenantSettings,
   updateTenantSettings as apiUpdateTenantSettings,
   sendTestSms as apiSendTestSms,
+  uploadAvatar as apiUploadAvatar,
 } from '../api';
 
 export const FAMILY_RELATION_OPTIONS = [
@@ -264,6 +268,7 @@ interface TeamManagementViewProps {
   leaveRequests: LeaveRequest[];
   currentPersonnel: Personnel | null;
   isAdmin: boolean;
+  isSuperAdmin?: boolean;
   tenants?: Tenant[];
   activeTenantId?: string;
   onOpenTenantsModal?: () => void;
@@ -287,6 +292,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   leaveRequests,
   currentPersonnel,
   isAdmin,
+  isSuperAdmin: isSuperAdminProp,
   tenants = [],
   activeTenantId = 'default',
   onOpenTenantsModal,
@@ -544,6 +550,9 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [viewingFamilyModalPersonnel, setViewingFamilyModalPersonnel] = useState<Personnel | null>(null);
   const [editingColleague, setEditingColleague] = useState<Personnel | null>(null);
   const [isUpdatingColleague, setIsUpdatingColleague] = useState(false);
+  const [editingAvatar, setEditingAvatar] = useState<string>('');
+  const [isUploadingColleagueAvatar, setIsUploadingColleagueAvatar] = useState(false);
+  const colleagueAvatarInputRef = useRef<HTMLInputElement>(null);
 
   // Edit Colleague multi-phones, family contacts, and permissions state
   const [editingPhones, setEditingPhones] = useState<Array<{ id: string; label: string; number: string }>>([]);
@@ -557,6 +566,64 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [editingVisibleReportPersonnelIds, setEditingVisibleReportPersonnelIds] = useState<string[]>([]);
   const [editingStatus, setEditingStatus] = useState<'active' | 'inactive'>('active');
   const [editingNeverExpire, setEditingNeverExpire] = useState<boolean>(false);
+
+  const handleColleagueAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!editingColleague) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('لطفاً یک فایل تصویری معتبر (JPG, PNG, WEBP, GIF) انتخاب کنید.', 'error');
+      return;
+    }
+
+    setIsUploadingColleagueAvatar(true);
+    try {
+      showToast('در حال فشرده‌سازی و بارگذاری تصویر همکار...', 'info');
+      const compressedDataUrl = await compressImage(file, 600, 0.82);
+      setEditingAvatar(compressedDataUrl);
+      const fileName = file.name.replace(/\.[^/.]+$/, '') + '.webp';
+      const res = await apiUploadAvatar(compressedDataUrl, fileName, editingColleague.id);
+      if (res.avatarUrl) {
+        setEditingAvatar(res.avatarUrl);
+        setEditingColleague((prev) =>
+          prev ? { ...prev, profile_image: res.avatarUrl, avatar: res.avatarUrl } : prev
+        );
+        await onUpdatePersonnel(editingColleague.id, {
+          profile_image: res.avatarUrl,
+          avatar: res.avatarUrl,
+        });
+        showToast('تصویر پروفایل همکار با موفقیت تغییر یافت و ذخیره شد.', 'success');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در بارگذاری تصویر پروفایل همکار', 'error');
+    } finally {
+      setIsUploadingColleagueAvatar(false);
+      if (colleagueAvatarInputRef.current) {
+        colleagueAvatarInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleRemoveColleagueAvatar = async () => {
+    if (!editingColleague || isUploadingColleagueAvatar) return;
+    setIsUploadingColleagueAvatar(true);
+    try {
+      setEditingAvatar('');
+      setEditingColleague((prev) =>
+        prev ? { ...prev, profile_image: '', avatar: '' } : prev
+      );
+      await onUpdatePersonnel(editingColleague.id, {
+        profile_image: '',
+        avatar: '',
+      });
+      showToast('تصویر پروفایل همکار حذف شد.', 'info');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در حذف تصویر پروفایل همکار', 'error');
+    } finally {
+      setIsUploadingColleagueAvatar(false);
+    }
+  };
 
   const handleAddEditingFamilyContact = () => {
     setEditingFamilyContacts((prev) => [
@@ -582,6 +649,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
 
   const openEditColleague = (p: Personnel) => {
     setEditingColleague(p);
+    setEditingAvatar(p.profile_image || p.avatar || '');
     setEditingRole((p.role as PersonnelRole) || 'marketer');
     setEditingStatus(p.status === 'inactive' || p.active === false ? 'inactive' : 'active');
     setEditingNeverExpire(isPersonnelNeverExpiring(p));
@@ -748,6 +816,8 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         email: editingColleague.email,
         phone: primaryPhone,
         phones: cleanPhones,
+        profile_image: editingAvatar,
+        avatar: editingAvatar,
         tenant_id: editingTenantId || 'default',
         allowed_tenant_ids: effectiveAllowed,
         emergency_contact_name: primaryFamily?.name || undefined,
@@ -1017,10 +1087,17 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
 
   useEffect(() => {
     reloadLeaveRequests();
+    const handleBgRefresh = () => {
+      reloadLeaveRequests();
+    };
+    window.addEventListener('crm_background_refresh', handleBgRefresh);
+    return () => {
+      window.removeEventListener('crm_background_refresh', handleBgRefresh);
+    };
   }, [activeTenantId, activeSubTab]);
 
   useEffect(() => {
-    if (leaveRequests && leaveRequests.length > 0) {
+    if (Array.isArray(leaveRequests)) {
       setLocalLeaveRequests(leaveRequests);
     }
   }, [leaveRequests]);
@@ -1079,10 +1156,10 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     }
   };
 
-  // Determine if current user is Platform Super Admin (only super admin edits global project_settings)
+  // Determine if current user is Platform Super Admin (only super admin edits global project_settings, SMS patterns, and data migration)
   const isCentralOrgAdmin = useMemo(() => {
-    return isSuperAdminUser(currentPersonnel, null);
-  }, [currentPersonnel]);
+    return Boolean(isSuperAdminProp) || isSuperAdminUser(currentPersonnel, null);
+  }, [isSuperAdminProp, currentPersonnel]);
 
   // SMS Settings State & Handlers
   const [projectSettings, setProjectSettings] = useState<ProjectSettings>({});
@@ -1125,10 +1202,10 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [isSendingTestSms, setIsSendingTestSms] = useState(false);
 
   useEffect(() => {
-    if (activeSubTab === 'sms_settings') {
+    if (activeSubTab === 'sms_settings' && isCentralOrgAdmin) {
       loadProjectSettings();
     }
-  }, [activeSubTab]);
+  }, [activeSubTab, isCentralOrgAdmin]);
 
   useEffect(() => {
     if (activeSubTab === 'sms_settings' && selectedSmsTenantId && selectedSmsTenantId !== 'all') {
@@ -1358,7 +1435,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
             )}
           </button>
 
-          {(isAdmin || currentPersonnel?.role === 'admin') && (
+          {isCentralOrgAdmin && (
             <button
               onClick={() => setActiveSubTab('import_data')}
               className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex-shrink-0 relative ${
@@ -1368,20 +1445,11 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
               }`}
             >
               <Database className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
-              <span>درون‌ریزی و انتقال داده‌ها</span>
-              <span
-                className={`text-[9px] px-1.5 py-0.2 rounded font-bold ${
-                  activeSubTab === 'import_data'
-                    ? 'bg-white text-emerald-700 dark:bg-black dark:text-[#1DB954]'
-                    : 'bg-emerald-500/20 text-emerald-700 dark:text-[#1DB954]'
-                }`}
-              >
-                جدید
-              </span>
+              <span>درون‌ریزی و مهاجرت داده‌ها</span>
             </button>
           )}
 
-          {(isAdmin || currentPersonnel?.role === 'admin') && (
+          {(isAdmin || currentPersonnel?.role === 'admin' || isCentralOrgAdmin) && (
             <button
               onClick={() => setActiveSubTab('sms_settings')}
               className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex-shrink-0 relative ${
@@ -1391,7 +1459,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
               }`}
             >
               <MessageSquareText className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>تنظیمات پیامک</span>
+              <span>{isCentralOrgAdmin ? 'درگاه و پترن‌های پیامک' : 'شماره‌های پیامک مدیریت'}</span>
             </button>
           )}
         </div>
@@ -2955,7 +3023,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       {/* ------------------------------------------------------------- */}
       {/* 6. TAB CONTENT 6: Data Migration Hub (درون‌ریزی داده‌ها)       */}
       {/* ------------------------------------------------------------- */}
-      {activeSubTab === 'import_data' && (
+      {activeSubTab === 'import_data' && isCentralOrgAdmin && (
         <DataMigrationView
           tenants={tenants}
           activeTenantId={activeTenantId}
@@ -3054,6 +3122,92 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
 
             {/* Modal Body */}
             <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 overflow-y-auto flex-1 text-xs overscroll-contain">
+              {/* 0. Colleague Profile Photo Upload */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+                    <span>تصویر پروفایل همکار</span>
+                  </div>
+                  {editingAvatar && (
+                    <button
+                      type="button"
+                      disabled={isUploadingColleagueAvatar}
+                      onClick={handleRemoveColleagueAvatar}
+                      className="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      حذف تصویر
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  ref={colleagueAvatarInputRef}
+                  type="file"
+                  accept="image/png, image/jpeg, image/webp, image/gif"
+                  onChange={handleColleagueAvatarFileChange}
+                  className="hidden"
+                />
+
+                <div
+                  onClick={() => {
+                    if (!isUploadingColleagueAvatar) colleagueAvatarInputRef.current?.click();
+                  }}
+                  className="p-3.5 sm:p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-[#333] hover:border-emerald-500 dark:hover:border-[#1DB954] bg-slate-50 dark:bg-[#141414] flex flex-col sm:flex-row items-center gap-3.5 cursor-pointer group transition-all"
+                >
+                  <div className="relative shrink-0">
+                    <div className="w-14 h-14 rounded-2xl bg-slate-200 dark:bg-[#222] border-2 border-emerald-500 dark:border-[#1DB954] overflow-hidden flex items-center justify-center text-slate-900 dark:text-[#1DB954] font-black text-lg relative">
+                      <span>{(editingColleague.name || 'U').trim().charAt(0).toUpperCase()}</span>
+                      {getAvatarUrl(editingAvatar, editingColleague.name) ? (
+                        <img
+                          key={getAvatarUrl(editingAvatar, editingColleague.name)}
+                          src={getAvatarUrl(editingAvatar, editingColleague.name)}
+                          alt={editingColleague.name}
+                          className="absolute inset-0 w-full h-full object-cover z-10 block"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                    {isUploadingColleagueAvatar && (
+                      <div className="absolute inset-0 bg-slate-900/70 dark:bg-black/70 rounded-2xl flex items-center justify-center z-20">
+                        <div className="w-4 h-4 border-2 border-emerald-500 dark:border-[#1DB954] border-t-transparent rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 text-center sm:text-right space-y-0.5">
+                    <div className="flex items-center justify-center sm:justify-start gap-1.5 font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] transition-colors">
+                      <Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+                      <span>
+                        {isUploadingColleagueAvatar
+                          ? 'در حال فشرده‌سازی و ذخیره تصویر...'
+                          : editingAvatar
+                          ? 'کلیک کنید برای تغییر تصویر همکار'
+                          : 'انتخاب و بارگذاری تصویر برای این همکار'}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-[#888]">
+                      فرمت‌های مجاز: JPG, PNG, WEBP, GIF • ذخیره آنی در حساب کاربری و پروفایل همکار
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isUploadingColleagueAvatar}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      colleagueAvatarInputRef.current?.click();
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-[#242424] group-hover:bg-emerald-600 dark:group-hover:bg-[#1DB954] text-slate-800 dark:text-white group-hover:text-white dark:group-hover:text-black font-bold text-[11px] border border-slate-300 dark:border-[#343434] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>انتخاب تصویر</span>
+                  </button>
+                </div>
+              </div>
+
               {/* 1. Identity & Role */}
               <div className="space-y-2.5 sm:space-y-3">
                 <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
