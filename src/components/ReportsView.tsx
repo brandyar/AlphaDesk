@@ -24,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CustomerReport, Customer, Personnel, NegotiationStatus, AuthUser } from '../types';
+import { PersonnelAvatar } from './PersonnelAvatar';
 import {
   formatPersianDate,
   formatPersianDateTime,
@@ -973,8 +974,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                   {/* Metadata */}
                   <div className="flex items-center gap-3.5 text-xs text-slate-500 dark:text-[#A7A7A7] flex-wrap">
-                    <span className="flex items-center gap-1 text-slate-900 dark:text-white font-medium" title="کارشناس/پرسنل ثبت‌کننده گزارش">
-                      <User className="w-3.5 h-3.5 text-slate-400 dark:text-[#888]" />
+                    <span className="flex items-center gap-1.5 text-slate-900 dark:text-white font-medium" title="کارشناس/پرسنل ثبت‌کننده گزارش">
+                      <PersonnelAvatar
+                        name={rep.negotiator_name}
+                        userId={rep.created_by}
+                        personnelList={personnelList}
+                        size="xs"
+                      />
                       <span>ثبت‌کننده: {rep.negotiator_name}</span>
                     </span>
                     {(rep.customer_negotiator_name || customer?.negotiator_name) && (

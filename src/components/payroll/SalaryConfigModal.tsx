@@ -26,7 +26,7 @@ import {
   BaseSalaryMinSalesBasis,
   BaseSalaryBelowTargetMode,
 } from '../../types';
-import { toPersianDigits } from '../../utils';
+import { toPersianDigits, sanitizeDigits, sanitizeDecimal, formatMoneyInput, parseMoneyInput, handleNumericFocus } from '../../utils';
 
 interface SalaryConfigModalProps {
   isOpen: boolean;
@@ -118,13 +118,11 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
   };
 
   const handleBaseSalaryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^0-9]/g, '');
-    setBaseSalary(raw);
+    setBaseSalary(sanitizeDigits(e.target.value));
   };
 
   const handleMinTargetChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^0-9]/g, '');
-    setMinSalesTarget(raw);
+    setMinSalesTarget(sanitizeDigits(e.target.value));
   };
 
   // Tiers manipulations
@@ -420,10 +418,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                 <div className="relative">
                   <input
                     type="text"
-                    value={baseSalary ? Number(baseSalary).toLocaleString('en-US') : ''}
+                    inputMode="numeric"
+                    pattern="[0-9,]*"
+                    value={formatMoneyInput(baseSalary)}
                     onChange={handleBaseSalaryChange}
+                    onFocus={(e) => handleNumericFocus(e, () => setBaseSalary(''))}
                     placeholder="مثلاً: 15,000,000"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1c1c1c] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-sm focus:outline-hidden focus:border-emerald-500 dark:focus:border-[#1DB954] text-left ltr"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1c1c1c] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-hidden focus:border-emerald-500 dark:focus:border-[#1DB954] text-left ltr"
                   />
                 </div>
               </div>
@@ -483,10 +484,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                           </div>
                           <input
                             type="text"
-                            value={baseSalaryMinSalesAmount ? Number(baseSalaryMinSalesAmount).toLocaleString('en-US') : ''}
-                            onChange={(e) => setBaseSalaryMinSalesAmount(e.target.value.replace(/[^0-9]/g, ''))}
+                            inputMode="numeric"
+                            pattern="[0-9,]*"
+                            value={formatMoneyInput(baseSalaryMinSalesAmount)}
+                            onChange={(e) => setBaseSalaryMinSalesAmount(sanitizeDigits(e.target.value))}
+                            onFocus={(e) => handleNumericFocus(e, () => setBaseSalaryMinSalesAmount(''))}
                             placeholder="مثلاً: 50,000,000"
-                            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono text-left ltr text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
+                            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
                           />
                         </div>
                       )}
@@ -505,10 +509,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                           </div>
                           <input
                             type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             value={baseSalaryMinUnitsCount}
-                            onChange={(e) => setBaseSalaryMinUnitsCount(e.target.value.replace(/[^0-9]/g, ''))}
+                            onChange={(e) => setBaseSalaryMinUnitsCount(sanitizeDigits(e.target.value))}
+                            onFocus={(e) => handleNumericFocus(e, () => setBaseSalaryMinUnitsCount(''))}
                             placeholder="مثلاً: 10"
-                            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono text-left ltr text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
+                            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
                           />
                         </div>
                       )}
@@ -632,14 +639,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
+                      type="text"
+                      inputMode="decimal"
                       value={flatRatePercent}
-                      onChange={(e) => setFlatRatePercent(e.target.value)}
+                      onChange={(e) => setFlatRatePercent(sanitizeDecimal(e.target.value))}
+                      onFocus={(e) => handleNumericFocus(e, () => setFlatRatePercent(''))}
                       placeholder="مثلاً: 5"
-                      className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-sm focus:outline-hidden focus:border-emerald-500 dark:focus:border-[#1DB954] text-left ltr"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-hidden focus:border-emerald-500 dark:focus:border-[#1DB954] text-left ltr"
                     />
                     <span className="text-xs font-bold text-slate-500">درصد</span>
                   </div>
@@ -737,12 +743,16 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                             <span className="text-[10px] text-slate-400 block mb-0.5">از مبلغ (تومان):</span>
                             <input
                               type="text"
-                              value={tier.from_amount ? Number(tier.from_amount).toLocaleString('en-US') : '0'}
+                              inputMode="numeric"
+                              pattern="[0-9,]*"
+                              value={tier.from_amount ? formatMoneyInput(tier.from_amount) : ''}
+                              placeholder="0"
                               onChange={(e) => {
-                                const val = Number(e.target.value.replace(/[^0-9]/g, '')) || 0;
+                                const val = parseMoneyInput(e.target.value);
                                 handleUpdateTier(idx, 'from_amount', val);
                               }}
-                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono text-left ltr text-slate-900 dark:text-white"
+                              onFocus={(e) => handleNumericFocus(e)}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white"
                             />
                           </div>
 
@@ -751,14 +761,18 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                             <div className="flex items-center gap-1">
                               <input
                                 type="text"
+                                inputMode="numeric"
+                                pattern="[0-9,]*"
                                 disabled={tier.to_amount === null}
-                                value={tier.to_amount !== null ? Number(tier.to_amount).toLocaleString('en-US') : ''}
+                                value={tier.to_amount !== null ? formatMoneyInput(tier.to_amount) : ''}
                                 placeholder="بدون سقف (نامحدود)"
                                 onChange={(e) => {
-                                  const val = e.target.value ? Number(e.target.value.replace(/[^0-9]/g, '')) : null;
+                                  const cleaned = sanitizeDigits(e.target.value);
+                                  const val = cleaned ? Number(cleaned) : null;
                                   handleUpdateTier(idx, 'to_amount', val);
                                 }}
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono text-left ltr text-slate-900 dark:text-white disabled:opacity-50"
+                                onFocus={(e) => handleNumericFocus(e)}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white disabled:opacity-50"
                               />
                               <button
                                 type="button"
@@ -779,13 +793,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                             <span className="text-[10px] text-slate-400 block mb-0.5">درصد پورسانت:</span>
                             <div className="flex items-center gap-1">
                               <input
-                                type="number"
-                                step="0.1"
-                                min="0"
-                                max="100"
-                                value={tier.rate_percent}
-                                onChange={(e) => handleUpdateTier(idx, 'rate_percent', Number(e.target.value) || 0)}
-                                className="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono text-left ltr text-slate-900 dark:text-white font-bold"
+                                type="text"
+                                inputMode="decimal"
+                                value={tier.rate_percent === 0 ? '' : String(tier.rate_percent)}
+                                placeholder="0"
+                                onChange={(e) => handleUpdateTier(idx, 'rate_percent', Number(sanitizeDecimal(e.target.value)) || 0)}
+                                onFocus={(e) => handleNumericFocus(e)}
+                                className="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white font-bold"
                               />
                               <span className="text-xs font-bold text-slate-400">٪</span>
                             </div>
@@ -818,10 +832,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                 </div>
                 <input
                   type="text"
-                  value={minSalesTarget ? Number(minSalesTarget).toLocaleString('en-US') : ''}
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
+                  value={formatMoneyInput(minSalesTarget)}
                   onChange={handleMinTargetChange}
+                  onFocus={(e) => handleNumericFocus(e, () => setMinSalesTarget(''))}
                   placeholder="صفر به معنی فعال بودن پورسانت درصدی از ریال اول است"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-xs text-left ltr"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-xs tabular-nums text-left ltr"
                 />
                 <p className="text-[10px] text-slate-500 dark:text-[#888]">
                   فروش‌های تعدادی در حجم فروش درصدی محاسبه نمی‌شوند و پورسانت تاییدشده آن‌ها جداگانه به فیش اضافه می‌شود.
@@ -845,9 +862,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                 <span className="text-[11px] text-slate-600 dark:text-[#aaa] block mb-1">فروش درصدی آزمایشی (تومان):</span>
                 <input
                   type="text"
-                  value={testSalesAmount ? Number(testSalesAmount).toLocaleString('en-US') : ''}
-                  onChange={(e) => setTestSalesAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-emerald-500/40 text-slate-900 dark:text-white font-mono text-xs text-left ltr"
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
+                  value={formatMoneyInput(testSalesAmount)}
+                  onChange={(e) => setTestSalesAmount(sanitizeDigits(e.target.value))}
+                  onFocus={(e) => handleNumericFocus(e, () => setTestSalesAmount(''))}
+                  placeholder="0"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-emerald-500/40 text-slate-900 dark:text-white font-mono text-xs tabular-nums text-left ltr"
                 />
               </div>
 
@@ -859,9 +880,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                 </span>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   value={testUnitItemsCount}
-                  onChange={(e) => setTestUnitItemsCount(e.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-xs text-left ltr"
+                  onChange={(e) => setTestUnitItemsCount(sanitizeDigits(e.target.value))}
+                  onFocus={(e) => handleNumericFocus(e, () => setTestUnitItemsCount(''))}
+                  placeholder="0"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-xs tabular-nums text-left ltr"
                 />
               </div>
 
@@ -869,10 +894,14 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                 <span className="text-[11px] text-slate-600 dark:text-[#aaa] block mb-1">پورسانت تعدادی تاییدشده (تومان):</span>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
                   disabled={salaryType === 'fixed'}
-                  value={testUnitCommissionAmount ? Number(testUnitCommissionAmount).toLocaleString('en-US') : '0'}
-                  onChange={(e) => setTestUnitCommissionAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-xs text-left ltr disabled:opacity-50"
+                  value={formatMoneyInput(testUnitCommissionAmount)}
+                  onChange={(e) => setTestUnitCommissionAmount(sanitizeDigits(e.target.value))}
+                  onFocus={(e) => handleNumericFocus(e, () => setTestUnitCommissionAmount(''))}
+                  placeholder="0"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-xs tabular-nums text-left ltr disabled:opacity-50"
                 />
               </div>
             </div>

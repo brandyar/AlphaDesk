@@ -32,9 +32,10 @@ import {
 } from 'lucide-react';
 import { Customer, CustomerReport, Personnel, AuthUser } from '../types';
 import { fetchProjectSettings, updateProjectSettings, fetchFreeCustomers, fetchCustomersPaginated } from '../api';
-import { toPersianDigits, formatPersianDate, formatPersianDateTime, formatStatusLabel, getStatusBadgeClass, matchPersonnelToCustomer, isCustomerNeverExpiring } from '../utils';
+import { toPersianDigits, formatPersianDate, formatPersianDateTime, formatStatusLabel, getStatusBadgeClass, matchPersonnelToCustomer, isCustomerNeverExpiring, sanitizeDigits, handleNumericFocus } from '../utils';
 import { IRAN_PROVINCES } from '../data/iranProvincesCities';
 import { PaginationControl } from './PaginationControl';
+import { PersonnelAvatar } from './PersonnelAvatar';
 
 interface FreeCustomersViewProps {
   customers: Customer[];
@@ -759,8 +760,16 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                   <div className="text-[11px] text-slate-500 dark:text-[#888] space-y-1 mb-3 bg-slate-50/80 dark:bg-[#161616] p-2.5 rounded-lg border border-slate-200 dark:border-[#222]">
                     <div className="flex items-center justify-between">
                       <span>بازاریاب قبلی:</span>
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {cust.assigned_marketer_name || 'تخصیص نیافته'}
+                      <span className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                        {cust.assigned_marketer_name && cust.assigned_marketer_name !== 'تخصیص نیافته' && (
+                          <PersonnelAvatar
+                            name={cust.assigned_marketer_name}
+                            personnelId={cust.assigned_marketer_id}
+                            personnelList={personnelList}
+                            size="2xs"
+                          />
+                        )}
+                        <span>{cust.assigned_marketer_name || 'تخصیص نیافته'}</span>
                       </span>
                     </div>
                     {cust.assignment_deadline && (
@@ -806,7 +815,15 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                               className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#252525] rounded-xl p-2.5 text-[11px] space-y-1.5"
                             >
                               <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-[#888]">
-                                <span className="text-emerald-600 dark:text-[#1DB954] font-bold">{r.negotiator_name}</span>
+                                <span className="text-emerald-600 dark:text-[#1DB954] font-bold inline-flex items-center gap-1.5">
+                                  <PersonnelAvatar
+                                    name={r.negotiator_name}
+                                    userId={r.created_by}
+                                    personnelList={personnelList}
+                                    size="2xs"
+                                  />
+                                  <span>{r.negotiator_name}</span>
+                                </span>
                                 <span className="font-mono">{formatPersianDateTime(r.date_created)}</span>
                               </div>
                               <p className="text-slate-800 dark:text-white line-clamp-3 leading-relaxed">
@@ -897,8 +914,16 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                         {cust.city ? ` / ${cust.city}` : ''}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="text-slate-900 dark:text-white font-semibold">
-                          {cust.assigned_marketer_name || 'تخصیص نیافته'}
+                        <span className="text-slate-900 dark:text-white font-semibold inline-flex items-center gap-1.5">
+                          {cust.assigned_marketer_name && cust.assigned_marketer_name !== 'تخصیص نیافته' && (
+                            <PersonnelAvatar
+                              name={cust.assigned_marketer_name}
+                              personnelId={cust.assigned_marketer_id}
+                              personnelList={personnelList}
+                              size="xs"
+                            />
+                          )}
+                          <span>{cust.assigned_marketer_name || 'تخصیص نیافته'}</span>
                         </span>
                         {cust.assignment_deadline && (
                           <div className="text-[10px] font-mono text-amber-600 dark:text-amber-400/90 mt-0.5">
@@ -1012,8 +1037,16 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 dark:text-[#888]">بازاریاب قبلی:</span>
-                <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                  {claimingCustomer.assigned_marketer_name || 'تخصیص نیافته'}
+                <span className="text-amber-600 dark:text-amber-400 font-semibold inline-flex items-center gap-1.5">
+                  {claimingCustomer.assigned_marketer_name && claimingCustomer.assigned_marketer_name !== 'تخصیص نیافته' && (
+                    <PersonnelAvatar
+                      name={claimingCustomer.assigned_marketer_name}
+                      personnelId={claimingCustomer.assigned_marketer_id}
+                      personnelList={personnelList}
+                      size="xs"
+                    />
+                  )}
+                  <span>{claimingCustomer.assigned_marketer_name || 'تخصیص نیافته'}</span>
                 </span>
               </div>
             </div>
@@ -1107,12 +1140,18 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                 حداکثر پرونده فعال بدون موفقیت (سقف سهمیه):
               </label>
               <input
-                type="number"
-                min="1"
-                max="200"
-                value={tempLimit}
-                onChange={(e) => setTempLimit(parseInt(e.target.value, 10) || 1)}
-                className="w-full h-10 px-3 bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#282828] rounded-xl text-slate-900 dark:text-white font-mono text-sm focus:border-emerald-600 dark:focus:border-[#1DB954] focus:outline-none"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                dir="ltr"
+                value={tempLimit === 0 ? '' : String(tempLimit)}
+                placeholder="20"
+                onChange={(e) => {
+                  const d = sanitizeDigits(e.target.value);
+                  setTempLimit(d ? Math.min(200, parseInt(d, 10)) : 0);
+                }}
+                onFocus={(e) => handleNumericFocus(e, () => setTempLimit(0))}
+                className="w-full h-10 px-3 bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#282828] rounded-xl text-slate-900 dark:text-white font-mono tabular-nums text-sm focus:border-emerald-600 dark:focus:border-[#1DB954] focus:outline-none"
               />
               <p className="text-[11px] text-slate-500 dark:text-[#777] mt-1.5">
                 تعداد پرونده‌های آزادی که هر بازاریاب قبل از ثبت حداقل ۱ قرارداد موفق می‌تواند همزمان به خود اختصاص دهد (پیش‌فرض: ۲۰).

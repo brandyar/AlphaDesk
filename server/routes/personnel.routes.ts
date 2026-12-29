@@ -24,9 +24,73 @@ import {
 import { checkPersonnelQuota } from '../services/subscription.service.ts';
 import { invalidateDashboardSummaryCache } from './system.routes.ts';
 import { invalidateAnalyticsCache } from './analytics.routes.ts';
-import { Personnel } from '../types.ts';
+import { Personnel, PersonnelBankAccount } from '../types.ts';
 
 const router = Router();
+
+const toAsciiDigits = (val?: any): string =>
+  String(val ?? '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[^0-9]/g, '');
+
+export function sanitizeBankAccounts(raw: any): PersonnelBankAccount[] {
+  if (!Array.isArray(raw)) return [];
+  const result: PersonnelBankAccount[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length && result.length < 15; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const card = toAsciiDigits(item.card_number ?? item.bank_card_number ?? '').slice(0, 16);
+    const iban = String(item.iban ?? '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 34);
+    const accountNum = toAsciiDigits(item.account_number ?? '').slice(0, 30);
+    const bankName = String(item.bank_name ?? '').trim().slice(0, 60);
+    if (!card && !iban && !accountNum) continue;
+    const key = `${card}|${iban}|${accountNum}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({
+      id: String(item.id || `ba-${i + 1}`).slice(0, 64),
+      bank_name: bankName || (result.length === 0 ? 'حساب اصلی' : `حساب ${result.length + 1}`),
+      card_number: card,
+      iban,
+      account_number: accountNum,
+      is_default: Boolean(item.is_default),
+    });
+  }
+  if (result.length > 0 && !result.some((a) => a.is_default)) {
+    result[0].is_default = true;
+  }
+  return result;
+}
+
+export function extractPersonnelBankAccounts(p: any): PersonnelBankAccount[] {
+  if (!p) return [];
+  const rawList =
+    Array.isArray(p.bank_accounts) && p.bank_accounts.length > 0
+      ? p.bank_accounts
+      : Array.isArray(p.permissions?.bank_accounts) && p.permissions.bank_accounts.length > 0
+      ? p.permissions.bank_accounts
+      : [];
+  const accounts = sanitizeBankAccounts(rawList);
+  if (accounts.length > 0) return accounts;
+
+  const legacyCard = toAsciiDigits(p.bank_card_number || '').slice(0, 16);
+  const legacyIban = String(p.iban || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 34);
+  if (legacyCard || legacyIban) {
+    return [
+      {
+        id: 'primary',
+        bank_name: 'حساب اصلی',
+        card_number: legacyCard,
+        iban: legacyIban,
+        account_number: '',
+        is_default: true,
+      },
+    ];
+  }
+  return [];
+}
 
 export function enrichPersonnel(p: any): any {
   if (!p) return p;
@@ -85,6 +149,11 @@ export function enrichPersonnel(p: any): any {
       ? p.never_expire_customers === true || p.never_expire_customers === 1 || p.never_expire_customers === 'true'
       : Boolean(p.permissions?.never_expire_customers);
 
+  const bankAccounts = extractPersonnelBankAccounts(p);
+  const primaryBank = bankAccounts.find((a) => a.is_default) || bankAccounts[0];
+  const effectiveBankCard = String(p.bank_card_number || '').trim() || primaryBank?.card_number || '';
+  const effectiveIban = String(p.iban || '').trim() || primaryBank?.iban || '';
+
   return {
     ...p,
     id: String(p.id),
@@ -94,10 +163,14 @@ export function enrichPersonnel(p: any): any {
     is_tenant_owner: Boolean(p.is_tenant_owner),
     allowed_tenant_ids: allowed,
     never_expire_customers: neverExpireCustomers,
+    bank_card_number: effectiveBankCard,
+    iban: effectiveIban,
+    bank_accounts: bankAccounts,
     permissions: {
       ...(p.permissions || {}),
       allowed_tenant_ids: allowed,
       never_expire_customers: neverExpireCustomers,
+      bank_accounts: bankAccounts,
     },
     active: isActiveFlag,
     profile_image: formattedProfileImg || formattedAvatar,
@@ -322,13 +395,28 @@ router.post('/', async (req: Request, res: Response) => {
       never_expire_customers: neverExpireFlag,
       report_view_scope: payload.permissions?.report_view_scope || 'own_only',
       visible_report_personnel_ids: payload.permissions?.visible_report_personnel_ids || [],
+      bank_accounts: (() => {
+        const sanitized = sanitizeBankAccounts(payload.bank_accounts);
+        if (sanitized.length > 0) return sanitized;
+        const c = toAsciiDigits(payload.bank_card_number || '').slice(0, 16);
+        const ib = String(payload.iban || '').trim().toUpperCase().slice(0, 34);
+        return c || ib ? [{ id: 'primary', bank_name: 'حساب اصلی', card_number: c, iban: ib, account_number: '', is_default: true }] : [];
+      })(),
     },
     avatar: payload.avatar || '',
     status: payload.status || 'active',
     active: payload.status !== 'inactive',
     user_id: createdUserId || payload.user_id || null,
-    bank_card_number: (payload.bank_card_number || '').trim(),
-    iban: (payload.iban || '').trim(),
+    bank_card_number: (() => {
+      const sanitized = sanitizeBankAccounts(payload.bank_accounts);
+      const primary = sanitized.find((a) => a.is_default) || sanitized[0];
+      return primary?.card_number || toAsciiDigits(payload.bank_card_number || '').slice(0, 16);
+    })(),
+    iban: (() => {
+      const sanitized = sanitizeBankAccounts(payload.bank_accounts);
+      const primary = sanitized.find((a) => a.is_default) || sanitized[0];
+      return primary?.iban || String(payload.iban || '').trim().toUpperCase();
+    })(),
     national_id: (payload.national_id || '').trim(),
   };
 
@@ -338,6 +426,7 @@ router.post('/', async (req: Request, res: Response) => {
         ...newPersonnel,
         tenant_id: resolvedTenantNum,
       };
+      delete directusPayload.bank_accounts;
       let createdP: any = null;
       try {
         createdP = await directusFetch('/items/personnel', {
@@ -478,6 +567,28 @@ router.patch('/:id', async (req: Request, res: Response) => {
     };
   }
 
+  // Normalize & sync multi-bank accounts (persisted in permissions.bank_accounts + legacy bank_card_number/iban)
+  const hasBankAccountsUpdate = patch.bank_accounts !== undefined;
+  if (hasBankAccountsUpdate) {
+    const cleanAccounts = sanitizeBankAccounts(patch.bank_accounts);
+    const primaryAcc = cleanAccounts.find((a) => a.is_default) || cleanAccounts[0];
+    patch.bank_accounts = cleanAccounts;
+    patch.bank_card_number = primaryAcc?.card_number || '';
+    patch.iban = primaryAcc?.iban || '';
+    const existingPerms = idx !== -1 ? personnelData[idx]?.permissions || { allowed_menus: [] } : { allowed_menus: [] };
+    patch.permissions = {
+      ...existingPerms,
+      ...(patch.permissions || {}),
+      bank_accounts: cleanAccounts,
+    };
+  } else if (patch.permissions && idx !== -1 && Array.isArray(personnelData[idx]?.permissions?.bank_accounts) && patch.permissions.bank_accounts === undefined) {
+    // Preserve existing saved bank accounts when admin edits other permissions
+    patch.permissions = {
+      ...patch.permissions,
+      bank_accounts: personnelData[idx].permissions.bank_accounts,
+    };
+  }
+
   if (idx !== -1) {
     personnelData[idx] = enrichPersonnel({ ...personnelData[idx], ...patch });
   }
@@ -520,6 +631,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
   if (directusUrl && directusAdminToken) {
     try {
       const directusPatch: Record<string, any> = { ...patch };
+      delete directusPatch.bank_accounts;
       if (patch.tenant_id) {
         directusPatch.tenant_id = resolveDirectusTenantId(patch.tenant_id);
       }
@@ -916,6 +1028,7 @@ router.post('/me/profile', async (req: Request, res: Response) => {
     username,
     bank_card_number,
     iban,
+    bank_accounts,
     national_id,
     avatar,
     profile_image,
@@ -991,14 +1104,29 @@ router.post('/me/profile', async (req: Request, res: Response) => {
     personnelPatch.profile_image = safeAvatarValue;
     personnelPatch.avatar = safeAvatarValue;
   }
-  if (bank_card_number !== undefined) personnelPatch.bank_card_number = String(bank_card_number).trim();
-  if (iban !== undefined) personnelPatch.iban = String(iban).trim();
+  if (bank_accounts !== undefined) {
+    const cleanAccounts = sanitizeBankAccounts(bank_accounts);
+    const primaryAcc = cleanAccounts.find((a) => a.is_default) || cleanAccounts[0];
+    personnelPatch.bank_accounts = cleanAccounts;
+    personnelPatch.bank_card_number = primaryAcc?.card_number || '';
+    personnelPatch.iban = primaryAcc?.iban || '';
+    // Preserve all existing permissions untouched while saving bank_accounts inside permissions JSON
+    const existingPerms = existing?.permissions || { allowed_menus: [] };
+    personnelPatch.permissions = {
+      ...existingPerms,
+      bank_accounts: cleanAccounts,
+    };
+  } else {
+    if (bank_card_number !== undefined) personnelPatch.bank_card_number = toAsciiDigits(bank_card_number).slice(0, 16);
+    if (iban !== undefined) personnelPatch.iban = String(iban).trim().toUpperCase();
+  }
 
   let targetPersonnel: any = null;
 
   if (directusUrl && directusAdminToken && targetId) {
     try {
       const directusPersonnelPatch: Record<string, any> = { ...personnelPatch };
+      delete directusPersonnelPatch.bank_accounts;
       let resolvedFileId: string | null | undefined = undefined;
       if (hasAvatarInput && safeAvatarValue !== undefined) {
         delete directusPersonnelPatch.avatar;

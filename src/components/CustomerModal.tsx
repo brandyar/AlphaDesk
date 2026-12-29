@@ -1039,7 +1039,8 @@ const CustomerModalContent: React.FC<CustomerModalProps> = ({
                           </label>
                           <div className="relative">
                             <input
-                              type="text"
+                              type={contact.channel_type === 'mobile' || contact.channel_type === 'landline' || contact.channel_type === 'whatsapp' ? 'tel' : 'text'}
+                              inputMode={contact.channel_type === 'mobile' || contact.channel_type === 'landline' || contact.channel_type === 'whatsapp' ? 'tel' : undefined}
                               dir="ltr"
                               value={contact.value}
                               onChange={(e) => handleContactChange(idx, 'value', e.target.value)}

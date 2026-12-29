@@ -53,7 +53,7 @@ import {
   ConsultationRequestItem,
   ConsultationRequestStatus,
 } from '../api';
-import { formatToman, formatPersianDateTime, toPersianDigits } from '../utils';
+import { formatToman, formatPersianDateTime, toPersianDigits, formatMoneyInput, parseMoneyInput, sanitizeDigits, handleNumericFocus } from '../utils';
 
 const AVAILABLE_MODULES = [
   { key: 'dashboard', label: 'داشبورد' },
@@ -1383,31 +1383,43 @@ export const SaaSAdminView: React.FC = () => {
                   <div>
                     <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">قیمت ماهانه (تومان)</label>
                     <input
-                      type="number"
-                      min={0}
-                      value={editingPlan.price_monthly ?? 0}
-                      onChange={(e) => setEditingPlan({ ...editingPlan, price_monthly: Number(e.target.value) })}
-                      className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9,]*"
+                      dir="ltr"
+                      value={editingPlan.price_monthly ? formatMoneyInput(editingPlan.price_monthly) : ''}
+                      placeholder="0"
+                      onChange={(e) => setEditingPlan({ ...editingPlan, price_monthly: parseMoneyInput(e.target.value) })}
+                      onFocus={(e) => handleNumericFocus(e)}
+                      className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">قیمت سه‌ماهه (تومان)</label>
                     <input
-                      type="number"
-                      min={0}
-                      value={editingPlan.price_quarterly ?? 0}
-                      onChange={(e) => setEditingPlan({ ...editingPlan, price_quarterly: Number(e.target.value) })}
-                      className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9,]*"
+                      dir="ltr"
+                      value={editingPlan.price_quarterly ? formatMoneyInput(editingPlan.price_quarterly) : ''}
+                      placeholder="0"
+                      onChange={(e) => setEditingPlan({ ...editingPlan, price_quarterly: parseMoneyInput(e.target.value) })}
+                      onFocus={(e) => handleNumericFocus(e)}
+                      className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">قیمت سالانه (تومان)</label>
                     <input
-                      type="number"
-                      min={0}
-                      value={editingPlan.price_yearly ?? 0}
-                      onChange={(e) => setEditingPlan({ ...editingPlan, price_yearly: Number(e.target.value) })}
-                      className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9,]*"
+                      dir="ltr"
+                      value={editingPlan.price_yearly ? formatMoneyInput(editingPlan.price_yearly) : ''}
+                      placeholder="0"
+                      onChange={(e) => setEditingPlan({ ...editingPlan, price_yearly: parseMoneyInput(e.target.value) })}
+                      onFocus={(e) => handleNumericFocus(e)}
+                      className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                     />
                   </div>
                 </div>
@@ -1424,13 +1436,17 @@ export const SaaSAdminView: React.FC = () => {
                         مبلغ هزینه راه‌اندازی (تومان — ۰ = رایگان)
                       </label>
                       <input
-                        type="number"
-                        min={0}
-                        value={editingPlan.setup_fee ?? 0}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9,]*"
+                        dir="ltr"
+                        value={editingPlan.setup_fee ? formatMoneyInput(editingPlan.setup_fee) : ''}
+                        placeholder="0"
                         onChange={(e) =>
-                          setEditingPlan({ ...editingPlan, setup_fee: Math.max(0, Number(e.target.value)) })
+                          setEditingPlan({ ...editingPlan, setup_fee: Math.max(0, parseMoneyInput(e.target.value)) })
                         }
-                        className="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                        onFocus={(e) => handleNumericFocus(e)}
+                        className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
@@ -1467,41 +1483,55 @@ export const SaaSAdminView: React.FC = () => {
               <div>
                 <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">سقف پرسنل (خالی=نامحدود)</label>
                 <input
-                  type="number"
-                  min={1}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  dir="ltr"
                   value={editingPlan.max_personnel ?? ''}
-                  onChange={(e) =>
+                  placeholder="نامحدود"
+                  onChange={(e) => {
+                    const d = sanitizeDigits(e.target.value);
                     setEditingPlan({
                       ...editingPlan,
-                      max_personnel: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      max_personnel: d === '' ? null : Number(d),
+                    });
+                  }}
+                  onFocus={(e) => handleNumericFocus(e)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
                 <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">سقف مشتری (خالی=نامحدود)</label>
                 <input
-                  type="number"
-                  min={1}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  dir="ltr"
                   value={editingPlan.max_customers ?? ''}
-                  onChange={(e) =>
+                  placeholder="نامحدود"
+                  onChange={(e) => {
+                    const d = sanitizeDigits(e.target.value);
                     setEditingPlan({
                       ...editingPlan,
-                      max_customers: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      max_customers: d === '' ? null : Number(d),
+                    });
+                  }}
+                  onFocus={(e) => handleNumericFocus(e)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
                 <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">روزهای تست رایگان</label>
                 <input
-                  type="number"
-                  min={0}
-                  value={editingPlan.trial_days ?? 0}
-                  onChange={(e) => setEditingPlan({ ...editingPlan, trial_days: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  dir="ltr"
+                  value={editingPlan.trial_days ? String(editingPlan.trial_days) : ''}
+                  placeholder="0"
+                  onChange={(e) => setEditingPlan({ ...editingPlan, trial_days: parseMoneyInput(e.target.value) })}
+                  onFocus={(e) => handleNumericFocus(e)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -1639,12 +1669,22 @@ export const SaaSAdminView: React.FC = () => {
               <div>
                 <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">مقدار</label>
                 <input
-                  type="number"
-                  min={1}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
+                  dir="ltr"
                   required
-                  value={editingDiscount.value ?? 0}
-                  onChange={(e) => setEditingDiscount({ ...editingDiscount, value: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                  value={
+                    editingDiscount.value
+                      ? editingDiscount.discount_type === 'fixed'
+                        ? formatMoneyInput(editingDiscount.value)
+                        : String(editingDiscount.value)
+                      : ''
+                  }
+                  placeholder={editingDiscount.discount_type === 'fixed' ? '500,000' : '20'}
+                  onChange={(e) => setEditingDiscount({ ...editingDiscount, value: parseMoneyInput(e.target.value) })}
+                  onFocus={(e) => handleNumericFocus(e)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -1673,31 +1713,41 @@ export const SaaSAdminView: React.FC = () => {
               <div>
                 <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">سقف مبلغ (تومان)</label>
                 <input
-                  type="number"
-                  min={0}
-                  value={editingDiscount.max_discount_amount ?? ''}
-                  onChange={(e) =>
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
+                  dir="ltr"
+                  value={editingDiscount.max_discount_amount ? formatMoneyInput(editingDiscount.max_discount_amount) : ''}
+                  placeholder="نامحدود"
+                  onChange={(e) => {
+                    const d = sanitizeDigits(e.target.value);
                     setEditingDiscount({
                       ...editingDiscount,
-                      max_discount_amount: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      max_discount_amount: d === '' ? null : Number(d),
+                    });
+                  }}
+                  onFocus={(e) => handleNumericFocus(e)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
                 <label className="block text-xs font-bold mb-1 text-slate-600 dark:text-[#B3B3B3]">سقف دفعات</label>
                 <input
-                  type="number"
-                  min={1}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  dir="ltr"
                   value={editingDiscount.usage_limit ?? ''}
-                  onChange={(e) =>
+                  placeholder="نامحدود"
+                  onChange={(e) => {
+                    const d = sanitizeDigits(e.target.value);
                     setEditingDiscount({
                       ...editingDiscount,
-                      usage_limit: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
+                      usage_limit: d === '' ? null : Number(d),
+                    });
+                  }}
+                  onFocus={(e) => handleNumericFocus(e)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-mono tabular-nums bg-slate-50 dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white"
                 />
               </div>
             </div>

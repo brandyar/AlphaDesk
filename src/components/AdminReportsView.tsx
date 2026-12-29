@@ -25,10 +25,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AdministrativeReport, Personnel, AuthUser, HourlyWorkLog } from '../types';
-import { formatPersianDate, formatPersianDateTime, toPersianDigits, isPersonnelActive } from '../utils';
+import { formatPersianDate, formatPersianDateTime, toPersianDigits, isPersonnelActive, sanitizeDigits, handleNumericFocus } from '../utils';
 import { PersianDatePicker } from './PersianDatePicker';
 import { fetchAdminReportsPaginated, deleteAdminReport } from '../api';
 import { PaginationControl } from './PaginationControl';
+import { PersonnelAvatar } from './PersonnelAvatar';
 
 type AutoSaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
@@ -948,9 +949,12 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                 >
                   {/* Right side: Personnel avatar + Name + Date + Status Badge */}
                   <div className="flex items-center gap-3 min-w-[200px]">
-                    <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#242424] border border-slate-200 dark:border-[#333] flex items-center justify-center text-emerald-600 dark:text-[#1DB954] font-bold text-xs shrink-0">
-                      {report.personnel_name.charAt(0)}
-                    </div>
+                    <PersonnelAvatar
+                      name={report.personnel_name}
+                      personnelId={report.personnel_id}
+                      personnelList={personnelList}
+                      size="md"
+                    />
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm text-slate-900 dark:text-white">{report.personnel_name}</span>
@@ -1328,12 +1332,15 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     تعداد کل تماس‌ها
                   </label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    dir="ltr"
                     value={callsCount}
                     placeholder="خالی"
-                    onChange={(e) => setCallsCount(e.target.value)}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
+                    onChange={(e) => setCallsCount(sanitizeDigits(e.target.value))}
+                    onFocus={(e) => handleNumericFocus(e, () => setCallsCount(''))}
+                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono tabular-nums text-center text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
                   />
                 </div>
                 <div>
@@ -1341,12 +1348,15 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     تماس‌های موفق
                   </label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    dir="ltr"
                     value={successfulContacts}
                     placeholder="خالی"
-                    onChange={(e) => setSuccessfulContacts(e.target.value)}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
+                    onChange={(e) => setSuccessfulContacts(sanitizeDigits(e.target.value))}
+                    onFocus={(e) => handleNumericFocus(e, () => setSuccessfulContacts(''))}
+                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono tabular-nums text-center text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#666] focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
                   />
                 </div>
                 <div>
@@ -1354,12 +1364,15 @@ export const AdminReportsView: React.FC<AdminReportsViewProps> = ({
                     مشتریان جذب شده
                   </label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    dir="ltr"
                     value={leadsConverted}
                     placeholder="خالی"
-                    onChange={(e) => setLeadsConverted(e.target.value)}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono text-center text-xs text-emerald-600 dark:text-[#1DB954] placeholder:text-slate-400 dark:placeholder:text-[#666] font-bold focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
+                    onChange={(e) => setLeadsConverted(sanitizeDigits(e.target.value))}
+                    onFocus={(e) => handleNumericFocus(e, () => setLeadsConverted(''))}
+                    className="w-full h-9 px-3 bg-white dark:bg-[#282828] border border-slate-300 dark:border-transparent rounded-lg font-mono tabular-nums text-center text-xs text-emerald-600 dark:text-[#1DB954] placeholder:text-slate-400 dark:placeholder:text-[#666] font-bold focus:outline-none focus:border-emerald-600 dark:focus:border-[#1DB954]"
                   />
                 </div>
               </div>

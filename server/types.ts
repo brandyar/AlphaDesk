@@ -171,6 +171,15 @@ export interface PersonnelContactNumber {
   number: string;
 }
 
+export interface PersonnelBankAccount {
+  id: string;
+  bank_name?: string;
+  card_number?: string;
+  iban?: string;
+  account_number?: string;
+  is_default?: boolean;
+}
+
 export interface PersonnelPermissions {
   allowed_menus: string[];
   allowed_tenant_ids?: string[];
@@ -190,6 +199,7 @@ export interface PersonnelPermissions {
   never_expire_customers?: boolean;
   report_view_scope?: 'all' | 'own_only' | 'specific_personnel';
   visible_report_personnel_ids?: string[];
+  bank_accounts?: PersonnelBankAccount[];
 }
 
 export interface Personnel {
@@ -219,6 +229,7 @@ export interface Personnel {
   user_id?: string | null;
   bank_card_number?: string;
   iban?: string;
+  bank_accounts?: PersonnelBankAccount[];
   national_id?: string;
 }
 

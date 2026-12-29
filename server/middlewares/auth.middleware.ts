@@ -9,6 +9,17 @@ import {
 } from '../config.ts';
 import { RequestUserContext } from '../types.ts';
 
+export interface ImpersonationOrigin {
+  originalToken: string;
+  adminUserId: string;
+  adminPersonnelId: string;
+  adminName: string;
+  adminEmail: string;
+  adminRoleId: string;
+  adminIsDirectusAdmin: boolean;
+  adminTenantId: string;
+}
+
 export interface VerifiedSessionRecord {
   userId: string;
   personnelId: string;
@@ -16,14 +27,45 @@ export interface VerifiedSessionRecord {
   roleId: string;
   isDirectusAdmin: boolean;
   createdAt: number;
+  expiresAt?: number;
+  impersonatedBy?: ImpersonationOrigin;
 }
 
 const verifiedSessionsMap = new Map<string, VerifiedSessionRecord>();
+const revokedTokensMap = new Map<string, number>();
 const SESSION_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+export function revokeSessionToken(token?: string) {
+  const clean = (token || '').trim();
+  if (!clean) return;
+  verifiedSessionsMap.delete(clean);
+  revokedTokensMap.set(clean, Date.now());
+  if (revokedTokensMap.size > 2000) {
+    const now = Date.now();
+    for (const [k, ts] of revokedTokensMap.entries()) {
+      if (now - ts > SESSION_CACHE_MAX_AGE_MS) {
+        revokedTokensMap.delete(k);
+      }
+    }
+  }
+}
+
+export function isTokenRevoked(token?: string): boolean {
+  const clean = (token || '').trim();
+  if (!clean) return false;
+  const ts = revokedTokensMap.get(clean);
+  if (!ts) return false;
+  if (Date.now() - ts > SESSION_CACHE_MAX_AGE_MS) {
+    revokedTokensMap.delete(clean);
+    return false;
+  }
+  return true;
+}
+
 export function registerVerifiedSession(token: string, record: Omit<VerifiedSessionRecord, 'createdAt'>) {
-  if (!token || !token.trim()) return;
-  verifiedSessionsMap.set(token.trim(), {
+  const clean = (token || '').trim();
+  if (!clean || isTokenRevoked(clean)) return;
+  verifiedSessionsMap.set(clean, {
     ...record,
     createdAt: Date.now(),
   });
@@ -50,10 +92,19 @@ export function clearAllVerifiedSessions() {
 
 export function getVerifiedSession(token?: string): VerifiedSessionRecord | null {
   if (!token) return null;
-  const entry = verifiedSessionsMap.get(token.trim());
+  const clean = token.trim();
+  if (isTokenRevoked(clean)) {
+    verifiedSessionsMap.delete(clean);
+    return null;
+  }
+  const entry = verifiedSessionsMap.get(clean);
   if (!entry) return null;
-  if (Date.now() - entry.createdAt > SESSION_CACHE_MAX_AGE_MS) {
-    verifiedSessionsMap.delete(token.trim());
+  const now = Date.now();
+  if (
+    now - entry.createdAt > SESSION_CACHE_MAX_AGE_MS ||
+    (entry.expiresAt && now > entry.expiresAt)
+  ) {
+    verifiedSessionsMap.delete(clean);
     return null;
   }
   return entry;
@@ -340,11 +391,16 @@ export function getRequestUser(req: Request): RequestUserContext {
   let bearerToken = '';
   if (reqAuth) {
     bearerToken = reqAuth.replace(/^Bearer\s+/i, '').trim();
-    if (bearerToken) setLatestAccessToken(bearerToken);
   }
-
+  const isImpersonationToken = bearerToken.startsWith('imp_');
+  const rawTokenRevoked = Boolean(bearerToken && isTokenRevoked(bearerToken));
   // Prefer server-verified session bound to the Bearer token to prevent header spoofing
-  const verifiedSession = getVerifiedSession(bearerToken);
+  const verifiedSession = rawTokenRevoked ? null : getVerifiedSession(bearerToken);
+  // Any imp_ token that is NOT backed by an active server-side verified session is immediately rejected
+  const tokenRevoked = Boolean(rawTokenRevoked || (isImpersonationToken && !verifiedSession));
+  if (bearerToken && !tokenRevoked && !isImpersonationToken) {
+    setLatestAccessToken(bearerToken);
+  }
 
   const userId =
     verifiedSession?.userId ||
@@ -356,8 +412,9 @@ export function getRequestUser(req: Request): RequestUserContext {
     (req.headers['x-personnel-id'] as string) ||
     (req.query.personnel_id as string) ||
     userId;
-  const userRole =
-    (req.headers['x-user-role'] as string) || (req.query.user_role as string) || '';
+  const userRole = verifiedSession?.impersonatedBy
+    ? ''
+    : (req.headers['x-user-role'] as string) || (req.query.user_role as string) || '';
   const roleId =
     verifiedSession?.roleId ||
     (req.headers['x-role-id'] as string) ||
@@ -375,8 +432,9 @@ export function getRequestUser(req: Request): RequestUserContext {
   const sessionIat = rawSessionIat ? parseInt(rawSessionIat, 10) : 0;
   const isDayExpired = false;
   const isSessionRevoked = Boolean(
-    globalSessionRevocationTimestamp > 0 &&
-      (!sessionIat || sessionIat < globalSessionRevocationTimestamp)
+    tokenRevoked ||
+      (globalSessionRevocationTimestamp > 0 &&
+        (!sessionIat || sessionIat < globalSessionRevocationTimestamp))
   );
 
   const cleanPId = personnelId ? String(personnelId).trim().toLowerCase() : '';
@@ -559,6 +617,8 @@ export function checkInactivePersonnel(req: Request, res: any, next: any) {
     path.startsWith('/api/health') ||
     path.startsWith('/api/auth/login') ||
     path.startsWith('/auth/login') ||
+    path.startsWith('/api/auth/logout') ||
+    path.startsWith('/auth/logout') ||
     path.startsWith('/api/auth/register') ||
     path.startsWith('/api/billing/plans') ||
     path.startsWith('/api/billing/validate-discount') ||

@@ -638,6 +638,7 @@ export const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({
                       <div className="relative flex-1 min-w-0">
                         <input
                           type="tel"
+                          inputMode="tel"
                           dir="ltr"
                           value={row.value}
                           onChange={(e) =>

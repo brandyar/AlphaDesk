@@ -28,6 +28,7 @@ import {
   UnitCommissionItem,
   UnitItemReviewStatus,
 } from '../../types';
+import { PersonnelAvatar } from '../PersonnelAvatar';
 import { reviewReportCommission } from '../../api';
 import { toPersianDigits, formatPersianDate } from '../../utils';
 import { ADJUSTMENT_CATEGORY_LABELS } from './PayrollAdjustmentsModal';
@@ -326,8 +327,13 @@ export const ContractsBreakdownModal: React.FC<ContractsBreakdownModalProps> = (
             <div>
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                 <span>ریز قراردادها، بررسی فروش تعدادی و فرمول محاسبه:</span>
-                <span className="text-xs px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] font-bold">
-                  {item.personnel_name}
+                <span className="inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] font-bold">
+                  <PersonnelAvatar
+                    name={item.personnel_name}
+                    personnelId={item.personnel_id}
+                    size="2xs"
+                  />
+                  <span>{item.personnel_name}</span>
                 </span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-[#888]">

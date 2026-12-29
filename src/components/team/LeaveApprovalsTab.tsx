@@ -5,7 +5,9 @@ import {
   formatPersianDate,
   formatPersianDateTime,
   toPersianDigits,
+  computeInclusiveLeaveDays,
 } from '../../utils';
+import { PersonnelAvatar } from '../PersonnelAvatar';
 
 export interface LeaveApprovalsTabProps {
   leaveRequests: LeaveRequest[];
@@ -116,9 +118,11 @@ export const LeaveApprovalsTab: React.FC<LeaveApprovalsTabProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-[#282828] text-emerald-600 dark:text-[#1DB954] flex items-center justify-center font-bold text-xs">
-                    {l.personnel_name.charAt(0)}
-                  </div>
+                  <PersonnelAvatar
+                    name={l.personnel_name}
+                    personnelId={l.personnel_id}
+                    size="md"
+                  />
                   <div>
                     <div className="font-bold text-xs text-slate-900 dark:text-white">{l.personnel_name}</div>
                     <div className="text-[10px] text-slate-500 dark:text-[#777]">
@@ -179,7 +183,7 @@ export const LeaveApprovalsTab: React.FC<LeaveApprovalsTabProps> = ({
                   <span className="text-slate-500 dark:text-[#777] block text-[10px]">نوع مرخصی:</span>
                   <span className="text-slate-900 dark:text-white font-bold">
                     {l.leave_type === 'daily'
-                      ? `روزانه (${toPersianDigits(l.days_count || 1)} روز)`
+                      ? `روزانه (${toPersianDigits(computeInclusiveLeaveDays(l.start_date, l.end_date, l.days_count))} روز)`
                       : `ساعتی (${toPersianDigits(l.hours_count || 0)} ساعت)`}
                   </span>
                 </div>

@@ -1,7 +1,8 @@
 import React from 'react';
 import { User, Upload, Camera, Lock } from 'lucide-react';
-import { Personnel, AuthUser } from '../../types';
-import { getAvatarUrl } from '../../utils';
+import { Personnel, AuthUser, PersonnelBankAccount } from '../../types';
+import { getAvatarUrl, sanitizeDigits } from '../../utils';
+import { BankAccountsEditor } from '../BankAccountsEditor';
 
 export interface ProfileTabProps {
   isAdmin: boolean;
@@ -15,10 +16,8 @@ export interface ProfileTabProps {
   setProfileNationalId: (val: string) => void;
   currentPersonnel: Personnel | null;
   currentUser: AuthUser | null;
-  profileBankCard: string;
-  setProfileBankCard: (val: string) => void;
-  profileIban: string;
-  setProfileIban: (val: string) => void;
+  profileBankAccounts: PersonnelBankAccount[];
+  setProfileBankAccounts: (accounts: PersonnelBankAccount[]) => void;
   profileAvatar: string;
   setProfileAvatar: (val: string) => void;
   isSavingProfile: boolean;
@@ -40,10 +39,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   setProfileNationalId,
   currentPersonnel,
   currentUser,
-  profileBankCard,
-  setProfileBankCard,
-  profileIban,
-  setProfileIban,
+  profileBankAccounts,
+  setProfileBankAccounts,
   profileAvatar,
   setProfileAvatar,
   isSavingProfile,
@@ -217,10 +214,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               شماره موبایل
             </label>
             <input
-              type="text"
+              type="tel"
+              inputMode="tel"
               dir="ltr"
               value={profilePhone}
-              onChange={(e) => isAdmin && setProfilePhone(e.target.value)}
+              onChange={(e) => isAdmin && setProfilePhone(sanitizeDigits(e.target.value))}
               disabled={!isAdmin}
               placeholder="0912..."
               className={`${inputBaseClass} font-mono`}
@@ -233,9 +231,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </label>
             <input
               type="text"
+              inputMode="numeric"
               dir="ltr"
               value={profileNationalId}
-              onChange={(e) => isAdmin && setProfileNationalId(e.target.value)}
+              onChange={(e) => isAdmin && setProfileNationalId(sanitizeDigits(e.target.value).slice(0, 10))}
               disabled={!isAdmin}
               placeholder="۰۰۱۲۳۴۵۶۷۸"
               className={`${inputBaseClass} font-mono`}
@@ -255,33 +254,16 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-[#B3B3B3] mb-1.5">
-              شماره کارت بانکی (جهت واریز مساعده و حقوق)
-            </label>
-            <input
-              type="text"
-              dir="ltr"
-              value={profileBankCard}
-              onChange={(e) => setProfileBankCard(e.target.value)}
-              placeholder="6037-9975-..."
-              className="w-full h-10 px-3 bg-slate-50 dark:bg-[#121212] rounded-xl text-xs text-slate-900 dark:text-white border border-slate-200 dark:border-[#2c2c2c] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono tracking-wider"
-            />
-          </div>
+        </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-[#B3B3B3] mb-1.5">
-              شماره شبا (IBAN)
-            </label>
-            <input
-              type="text"
-              dir="ltr"
-              value={profileIban}
-              onChange={(e) => setProfileIban(e.target.value)}
-              placeholder="IR12017..."
-              className="w-full h-10 px-3 bg-slate-50 dark:bg-[#121212] rounded-xl text-xs text-slate-900 dark:text-white border border-slate-200 dark:border-[#2c2c2c] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono"
-            />
-          </div>
+        {/* Multi-Bank Accounts Editor */}
+        <div className="pt-2 border-t border-slate-200 dark:border-[#282828]">
+          <BankAccountsEditor
+            accounts={profileBankAccounts}
+            onChange={setProfileBankAccounts}
+            title="حساب‌ها و شماره کارت‌های بانکی من (جهت واریز مساعده و حقوق)"
+            subtitle="می‌توانید یک یا چند شماره کارت / شبا تعریف کنید تا هنگام ثبت درخواست مساعده از بین آن‌ها انتخاب نمایید."
+          />
         </div>
 
         <div className="pt-2 flex justify-end">

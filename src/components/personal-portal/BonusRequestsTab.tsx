@@ -29,6 +29,9 @@ import {
   formatPersianDate,
   getTodayJalali,
   JALALI_MONTH_NAMES,
+  formatMoneyInput,
+  parseMoneyInput,
+  handleNumericFocus,
 } from '../../utils';
 import { ADJUSTMENT_CATEGORY_LABELS } from '../payroll/PayrollAdjustmentsModal';
 
@@ -81,7 +84,7 @@ export const BonusRequestsTab: React.FC<BonusRequestsTabProps> = ({
   const formatToman = (val: number | null | undefined) =>
     toPersianDigits((Number(val) || 0).toLocaleString('en-US'));
 
-  const parsedAmount = Number(amountInput.replace(/[^0-9]/g, '')) || 0;
+  const parsedAmount = parseMoneyInput(amountInput);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -275,12 +278,15 @@ export const BonusRequestsTab: React.FC<BonusRequestsTabProps> = ({
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      pattern="[0-9,]*"
                       dir="ltr"
-                      value={amountInput}
-                      onChange={(e) => setAmountInput(e.target.value.replace(/[^0-9]/g, ''))}
-                      placeholder="1000000"
+                      value={formatMoneyInput(amountInput)}
+                      onChange={(e) => setAmountInput(formatMoneyInput(e.target.value))}
+                      onFocus={(e) => handleNumericFocus(e, () => setAmountInput(''))}
+                      placeholder="1,000,000"
                       required
-                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#181818] border border-slate-200 dark:border-[#2e2e2e] text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#181818] border border-slate-200 dark:border-[#2e2e2e] text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
                     />
                   </div>
                 </div>

@@ -13,6 +13,7 @@ import {
 import { Customer, Personnel, CustomerReport } from '../types';
 import { toPersianDigits, formatPersianDate, matchesCustomerSearch, isPersonnelActive } from '../utils';
 import { fetchCustomersPaginated, fetchCustomerById } from '../api';
+import { PersonnelAvatar } from './PersonnelAvatar';
 
 interface MergeCustomersModalProps {
   isOpen: boolean;
@@ -494,8 +495,17 @@ export const MergeCustomersModal: React.FC<MergeCustomersModalProps> = ({
                               )}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-[#A7A7A7] mt-0.5 flex items-center gap-3">
-                              <span className="flex items-center gap-1 text-emerald-600 dark:text-[#1DB954]">
-                                <User className="w-3 h-3" />
+                              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-[#1DB954]">
+                                {cust.assigned_marketer_name && cust.assigned_marketer_name !== 'تخصیص نیافته' ? (
+                                  <PersonnelAvatar
+                                    name={cust.assigned_marketer_name}
+                                    personnelId={cust.assigned_marketer_id}
+                                    personnelList={personnelList}
+                                    size="2xs"
+                                  />
+                                ) : (
+                                  <User className="w-3 h-3" />
+                                )}
                                 <span>{cust.assigned_marketer_name || 'بدون بازاریاب'}</span>
                               </span>
                               <span>· {toPersianDigits(custReportsCount)} گزارش</span>
@@ -612,8 +622,18 @@ export const MergeCustomersModal: React.FC<MergeCustomersModalProps> = ({
                                 </span>
                               ) : null}
                             </span>
-                            <span className="text-[10px] text-slate-500 dark:text-[#888]">
-                              بازاریاب: {c.assigned_marketer_name || 'نامشخص'} ·{' '}
+                            <span className="text-[10px] text-slate-500 dark:text-[#888] flex items-center gap-1 flex-wrap">
+                              <span>بازاریاب:</span>
+                              {c.assigned_marketer_name && c.assigned_marketer_name !== 'تخصیص نیافته' && (
+                                <PersonnelAvatar
+                                  name={c.assigned_marketer_name}
+                                  personnelId={c.assigned_marketer_id}
+                                  personnelList={personnelList}
+                                  size="2xs"
+                                />
+                              )}
+                              <span>{c.assigned_marketer_name || 'نامشخص'}</span>
+                              <span>·</span>
                               <span dir="ltr" className="font-mono">
                                 {phone}
                               </span>

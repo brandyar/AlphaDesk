@@ -20,9 +20,13 @@ import {
   getRequestUser,
   getTehranWorkdayKey,
   registerVerifiedSession,
+  getVerifiedSession,
+  clearVerifiedSession,
+  revokeSessionToken,
   clearAllVerifiedSessions,
   isSuperAdminPersonnel,
   resolveUserAllowedTenantIds,
+  matchesTenant,
 } from '../middlewares/auth.middleware.ts';
 import { sendIppanelSmsPattern, sendTenantAdminsSmsPattern, getPersonnelFullName } from '../services/sms.service.ts';
 import { enrichPersonnel } from './personnel.routes.ts';
@@ -83,16 +87,81 @@ function markCheckedInForWorkday(checkinKey: string, workdayKey: string) {
   persistDailyCheckinMap();
 }
 
-function detectDeviceType(userAgent?: string, clientReported?: string): 'موبایل' | 'دسکتاپ' {
+function detectBrowserFaFromUa(ua: string): string {
+  if (/Telegram/i.test(ua)) return 'تلگرام';
+  if (/Instagram/i.test(ua)) return 'اینستاگرام';
+  if (/WhatsApp/i.test(ua)) return 'واتساپ';
+  if (/SamsungBrowser/i.test(ua)) return 'مرورگر سامسونگ';
+  if (/EdgA|EdgiOS|Edg\//i.test(ua)) return 'اج (Edge)';
+  if (/OPR\/|Opera/i.test(ua)) return 'اپرا';
+  if (/FxiOS|Firefox/i.test(ua)) return 'فایرفاکس';
+  if (/CriOS/i.test(ua)) return 'کروم';
+  if (/Chrome|Chromium/i.test(ua) && !/Edg|OPR|SamsungBrowser/i.test(ua)) return 'کروم';
+  if (/Safari/i.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/i.test(ua)) return 'سافاری';
+  return 'مرورگر وب';
+}
+
+function detectDeviceType(userAgent?: string, clientReported?: string): string {
+  if (clientReported) {
+    const cleaned = String(clientReported)
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .slice(0, 95);
+    const lower = cleaned.toLowerCase();
+    // If client already sent a rich device+browser string (not generic), keep it
+    if (
+      cleaned.length > 8 &&
+      lower !== 'mobile' &&
+      lower !== 'desktop' &&
+      cleaned !== 'موبایل' &&
+      cleaned !== 'دسکتاپ'
+    ) {
+      return cleaned;
+    }
+  }
+
+  const ua = String(userAgent || '');
+  if (ua) {
+    const browser = detectBrowserFaFromUa(ua);
+    if (/iPhone/i.test(ua)) {
+      const m = ua.match(/OS (\d+)[._](\d+)/i);
+      const ver = m ? ` (iOS ${m[1]})` : '';
+      return `موبایل آیفون${ver} با مرورگر ${browser}`;
+    }
+    if (/iPad/i.test(ua)) {
+      const m = ua.match(/OS (\d+)[._](\d+)/i);
+      const ver = m ? ` (iPadOS ${m[1]})` : '';
+      return `تبلت آیپد${ver} با مرورگر ${browser}`;
+    }
+    if (/Android/i.test(ua)) {
+      const verMatch = ua.match(/Android\s+([\d.]+)/i);
+      const ver = verMatch ? ` (اندروید ${verMatch[1].split('.')[0]})` : '';
+      const modelMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+      const rawModel = modelMatch?.[1]?.trim() || '';
+      const modelLabel = rawModel && rawModel !== 'K' && rawModel.length > 1 ? ` ${rawModel.slice(0, 28)}` : ' اندروید';
+      const prefix = /Mobile/i.test(ua) ? 'موبایل' : 'تبلت';
+      return `${prefix}${modelLabel}${modelLabel === ' اندروید' ? ver.replace(/[()]/g, '').replace('اندروید', '') : ver} با مرورگر ${browser}`.replace(/\s{2,}/g, ' ');
+    }
+    if (/Windows/i.test(ua)) {
+      return `دسکتاپ ویندوز با مرورگر ${browser}`;
+    }
+    if (/Macintosh|Mac OS X/i.test(ua)) {
+      return `دسکتاپ مک (macOS) با مرورگر ${browser}`;
+    }
+    if (/Linux/i.test(ua)) {
+      return `دسکتاپ لینوکس با مرورگر ${browser}`;
+    }
+    const isMobile = /mobile|blackberry|iemobile|opera mini|windows phone/i.test(ua);
+    return `${isMobile ? 'موبایل' : 'دسکتاپ'} با مرورگر ${browser}`;
+  }
+
   if (clientReported) {
     const s = String(clientReported).trim();
     if (s.includes('موبایل') || s.toLowerCase() === 'mobile') return 'موبایل';
     if (s.includes('دسکتاپ') || s.toLowerCase() === 'desktop') return 'دسکتاپ';
   }
-  if (!userAgent) return 'دسکتاپ';
-  const ua = userAgent.toLowerCase();
-  const isMobile = /mobile|android|iphone|ipad|ipod|blackberry|iemobile|opera mini|windows phone/i.test(ua);
-  return isMobile ? 'موبایل' : 'دسکتاپ';
+  return 'دسکتاپ';
 }
 
 function resolveUserTimeAndDate(clientTime?: string, clientDate?: string): { time: string; date: string } {
@@ -796,11 +865,13 @@ router.get('/me', async (req: Request, res: Response) => {
     try {
       let directusUser: any = null;
 
-      // Try current user endpoint if Authorization token is provided
-      if (req.headers['authorization']) {
+      // Try current user endpoint if Authorization token is a real Directus token (never internal imp_ tokens)
+      const authHeaderStr = String(req.headers['authorization'] || '');
+      const rawBearerInMe = authHeaderStr.replace(/^Bearer\s+/i, '').trim();
+      if (authHeaderStr && rawBearerInMe && !rawBearerInMe.startsWith('imp_')) {
         const meRes = await directusFetch(
           '/users/me?fields=id,email,avatar.*,first_name,last_name,role.id,role.name,role.admin_access',
-          { headers: { Authorization: req.headers['authorization'] as string } }
+          { headers: { Authorization: authHeaderStr } }
         ).catch(() => null);
         if (meRes?.data?.id) directusUser = meRes.data;
       }
@@ -898,12 +969,13 @@ router.get('/me', async (req: Request, res: Response) => {
 
   const reqAuthHeader = (req.headers['authorization'] as string) || '';
   const bearerToken = reqAuthHeader.replace(/^Bearer\s+/i, '').trim();
-  if (bearerToken && (userId || pItem?.id)) {
+  const existingVerifiedSession = bearerToken ? getVerifiedSession(bearerToken) : null;
+  if (bearerToken && (userId || pItem?.id) && !existingVerifiedSession?.impersonatedBy) {
     registerVerifiedSession(bearerToken, {
       userId: String(userId || pItem?.user_id || pItem?.id || ''),
       personnelId: String(pItem?.id || personnelId || userId || ''),
       email: String(userEmail || pItem?.email || ''),
-      roleId: '',
+      roleId: existingVerifiedSession?.roleId || '',
       isDirectusAdmin,
     });
   }
@@ -923,10 +995,27 @@ router.get('/me', async (req: Request, res: Response) => {
     },
     personnel_id: personnelId || pItem?.id,
     personnel: pItem,
+    impersonation: existingVerifiedSession?.impersonatedBy
+      ? {
+          active: true,
+          admin_name: existingVerifiedSession.impersonatedBy.adminName,
+          admin_id: existingVerifiedSession.impersonatedBy.adminPersonnelId,
+        }
+      : undefined,
   });
 });
 
 router.post('/change-password', async (req: Request, res: Response) => {
+  const reqAuth = (req.headers['authorization'] as string) || '';
+  const bearerToken = reqAuth.replace(/^Bearer\s+/i, '').trim();
+  const activeSession = bearerToken ? getVerifiedSession(bearerToken) : null;
+  if (activeSession?.impersonatedBy) {
+    return res.status(403).json({
+      error: 'IMPERSONATION_RESTRICTED',
+      message: 'در حالت مشاهده پنل همکار امکان تغییر رمز عبور وجود ندارد.',
+    });
+  }
+
   const { current_password, new_password } = req.body;
   const { userId, personnelId, userEmail } = getRequestUser(req);
 
@@ -975,6 +1064,308 @@ router.post('/change-password', async (req: Request, res: Response) => {
   }
 
   res.json({ success: true, message: 'رمز عبور با موفقیت تغییر یافت.' });
+});
+
+router.post('/logout', async (req: Request, res: Response) => {
+  const reqAuth = (req.headers['authorization'] as string) || '';
+  const bearerToken = reqAuth.replace(/^Bearer\s+/i, '').trim();
+  if (bearerToken) {
+    const existing = getVerifiedSession(bearerToken);
+    if (existing?.impersonatedBy?.originalToken) {
+      clearVerifiedSession(existing.impersonatedBy.originalToken);
+      revokeSessionToken(existing.impersonatedBy.originalToken);
+    }
+    clearVerifiedSession(bearerToken);
+    revokeSessionToken(bearerToken);
+  }
+  return res.json({
+    success: true,
+    message: 'نشست کاربری شما با موفقیت بسته شد.',
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SECURE ADMIN-TO-COLLEAGUE IMPERSONATION & RETURN TO ADMIN PANEL
+// ---------------------------------------------------------------------------
+const IMPERSONATION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+async function buildAuthPayloadForPersonnel(targetRaw: any) {
+  let pItem = enrichPersonnel({ ...targetRaw });
+  let avatarUrl = formatAvatarUrl(pItem.profile_image || pItem.avatar);
+  if (avatarUrl) {
+    pItem.profile_image = avatarUrl;
+    pItem.avatar = avatarUrl;
+  }
+
+  const effectiveIsSuperAdmin = isSuperAdminPersonnel(pItem);
+  const effectiveIsAdmin = Boolean(
+    effectiveIsSuperAdmin ||
+      pItem.role === 'admin' ||
+      pItem.role === 'sales_manager' ||
+      pItem.is_tenant_owner === true
+  );
+  const effectiveRole = effectiveIsSuperAdmin ? 'super_admin' : pItem.role || 'marketer';
+
+  const allowedTenantIds = resolveUserAllowedTenantIds({
+    personnel: pItem,
+    userId: pItem.user_id || pItem.id,
+    userEmail: pItem.email,
+    isSuperAdmin: effectiveIsSuperAdmin,
+  });
+
+  pItem.is_super_admin = effectiveIsSuperAdmin;
+  pItem.allowed_tenant_ids = allowedTenantIds;
+
+  return {
+    user: {
+      id: String(pItem.user_id || pItem.id),
+      name: pItem.name || 'کاربر سامانه',
+      email: pItem.email || '',
+      username: pItem.username,
+      avatar: avatarUrl,
+      is_admin: effectiveIsAdmin,
+      is_super_admin: effectiveIsSuperAdmin,
+      is_tenant_owner: Boolean(pItem.is_tenant_owner),
+      app_role: effectiveRole,
+      tenant_id: pItem.tenant_id || allowedTenantIds[0] || '1',
+      allowed_tenant_ids: allowedTenantIds,
+    },
+    personnel: pItem,
+  };
+}
+
+router.post('/impersonate', async (req: Request, res: Response) => {
+  const reqAuth = (req.headers['authorization'] as string) || '';
+  const callerBearer = reqAuth.replace(/^Bearer\s+/i, '').trim();
+  const callerVerified = callerBearer ? getVerifiedSession(callerBearer) : null;
+
+  // Prevent chaining impersonations (must return to admin panel first)
+  if (callerVerified?.impersonatedBy) {
+    return res.status(403).json({
+      error: 'ALREADY_IMPERSONATING',
+      message: 'ابتدا باید به پنل مدیریت خود بازگردید و سپس وارد پنل همکار دیگری شوید.',
+    });
+  }
+
+  const adminCtx = getRequestUser(req);
+  if (!adminCtx.isAuthenticated) {
+    return res.status(401).json({
+      error: 'UNAUTHORIZED',
+      message: 'برای استفاده از این قابلیت ابتدا وارد حساب مدیریتی خود شوید.',
+    });
+  }
+
+  // Only verified Super Admins or Organization Admins / Owners may impersonate
+  if (!adminCtx.isSuperAdmin && !adminCtx.isAdmin) {
+    return res.status(403).json({
+      error: 'FORBIDDEN',
+      message: 'فقط مدیر سیستم یا مدیر سازمان مجاز به ورود به پنل همکاران است.',
+    });
+  }
+
+  const targetPersonnelId = String(req.body?.target_personnel_id || '').trim();
+  if (!targetPersonnelId || targetPersonnelId.length > 100) {
+    return res.status(400).json({
+      error: 'INVALID_TARGET',
+      message: 'شناسه همکار هدف معتبر نیست.',
+    });
+  }
+
+  // Reject self-impersonation
+  if (
+    adminCtx.personnelId &&
+    String(adminCtx.personnelId).trim().toLowerCase() === targetPersonnelId.toLowerCase()
+  ) {
+    return res.status(400).json({
+      error: 'SELF_IMPERSONATE',
+      message: 'شما هم‌اکنون در حساب کاربری خودتان هستید.',
+    });
+  }
+
+  try {
+    let targetPersonnel: any = null;
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen()) {
+      const pRes = await directusFetch(
+        `/items/personnel/${encodeURIComponent(targetPersonnelId)}`
+      ).catch(() => null);
+      if (pRes?.data) targetPersonnel = pRes.data;
+    }
+    if (!targetPersonnel) {
+      targetPersonnel = personnelData.find(
+        (p) => p && String(p.id).trim().toLowerCase() === targetPersonnelId.toLowerCase()
+      );
+    }
+
+    if (!targetPersonnel) {
+      return res.status(404).json({
+        error: 'TARGET_NOT_FOUND',
+        message: 'اطلاعات همکار مورد نظر یافت نشد.',
+      });
+    }
+
+    if (targetPersonnel.status === 'inactive' || targetPersonnel.active === false) {
+      return res.status(400).json({
+        error: 'TARGET_INACTIVE',
+        message: 'این همکار غیرفعال است. ابتدا وضعیت حساب او را فعال کنید.',
+      });
+    }
+
+    // Security boundary 1: Never allow non-super-admin to impersonate a super_admin
+    if (isSuperAdminPersonnel(targetPersonnel) && !adminCtx.isSuperAdmin) {
+      return res.status(403).json({
+        error: 'FORBIDDEN_TARGET',
+        message: 'امکان ورود به پنل سوپر ادمین وجود ندارد.',
+      });
+    }
+
+    // Security boundary 2: Strict tenant isolation for organization admins
+    if (!adminCtx.isSuperAdmin) {
+      const targetTenant = targetPersonnel.tenant_id;
+      const inAllowedTenant = adminCtx.allowedTenantIds.some((tid) =>
+        matchesTenant(targetTenant, tid)
+      );
+      if (!inAllowedTenant) {
+        return res.status(403).json({
+          error: 'CROSS_TENANT_FORBIDDEN',
+          message: 'شما فقط مجاز به ورود به پنل همکاران سازمان خود هستید.',
+        });
+      }
+    }
+
+    const { user, personnel } = await buildAuthPayloadForPersonnel(targetPersonnel);
+
+    // Ensure the original admin token stays valid in server memory if present
+    const adminOriginalToken = callerBearer || `adm_${crypto.randomBytes(24).toString('hex')}`;
+    if (!callerVerified) {
+      registerVerifiedSession(adminOriginalToken, {
+        userId: String(adminCtx.userId || adminCtx.personnelId),
+        personnelId: String(adminCtx.personnelId || adminCtx.userId),
+        email: String(adminCtx.userEmail || ''),
+        roleId: String(adminCtx.roleId || ''),
+        isDirectusAdmin: Boolean(adminCtx.isSuperAdmin),
+      });
+    }
+
+    const impersonationToken = `imp_${crypto.randomBytes(32).toString('hex')}`;
+    registerVerifiedSession(impersonationToken, {
+      userId: String(user.id),
+      personnelId: String(personnel.id),
+      email: String(user.email || ''),
+      roleId: '',
+      isDirectusAdmin: false,
+      expiresAt: Date.now() + IMPERSONATION_TTL_MS,
+      impersonatedBy: {
+        originalToken: adminOriginalToken,
+        adminUserId: String(adminCtx.userId || adminCtx.personnelId),
+        adminPersonnelId: String(adminCtx.personnelId || adminCtx.userId),
+        adminName: adminCtx.userName || 'مدیر سیستم',
+        adminEmail: adminCtx.userEmail || '',
+        adminRoleId: adminCtx.roleId || '',
+        adminIsDirectusAdmin: Boolean(callerVerified?.isDirectusAdmin || adminCtx.isSuperAdmin),
+        adminTenantId: adminCtx.tenantId || 'all',
+      },
+    });
+
+    console.info(
+      `[AUTH AUDIT] Impersonation started: admin=${adminCtx.personnelId} (${adminCtx.userName}) -> target=${personnel.id} (${personnel.name})`
+    );
+
+    return res.json({
+      success: true,
+      access_token: impersonationToken,
+      user,
+      personnel,
+      impersonation: {
+        active: true,
+        admin_name: adminCtx.userName || 'مدیر سیستم',
+        admin_id: String(adminCtx.personnelId || adminCtx.userId),
+      },
+      message: `با موفقیت وارد پنل «${personnel.name}» شدید.`,
+    });
+  } catch (err: any) {
+    console.error('Impersonate error:', err?.message || err);
+    return res.status(500).json({
+      error: 'IMPERSONATE_FAILED',
+      message: 'خطا در ورود به پنل همکار. لطفاً دوباره تلاش کنید.',
+    });
+  }
+});
+
+router.post('/stop-impersonate', async (req: Request, res: Response) => {
+  const reqAuth = (req.headers['authorization'] as string) || '';
+  const impBearer = reqAuth.replace(/^Bearer\s+/i, '').trim();
+  const impSession = impBearer ? getVerifiedSession(impBearer) : null;
+
+  if (!impSession || !impSession.impersonatedBy) {
+    return res.status(400).json({
+      error: 'NOT_IMPERSONATING',
+      message: 'نشست فعلی در حالت مشاهده پنل همکار نیست یا منقضی شده است.',
+    });
+  }
+
+  const origin = impSession.impersonatedBy;
+
+  // Immediately revoke the temporary impersonation token
+  clearVerifiedSession(impBearer);
+  revokeSessionToken(impBearer);
+
+  try {
+    let adminPersonnel: any = null;
+    if (directusUrl && directusAdminToken && !isDirectusCircuitOpen() && origin.adminPersonnelId) {
+      const pRes = await directusFetch(
+        `/items/personnel/${encodeURIComponent(origin.adminPersonnelId)}`
+      ).catch(() => null);
+      if (pRes?.data) adminPersonnel = pRes.data;
+    }
+    if (!adminPersonnel) {
+      adminPersonnel = personnelData.find(
+        (p) =>
+          p &&
+          ((origin.adminPersonnelId &&
+            String(p.id).trim().toLowerCase() === origin.adminPersonnelId.toLowerCase()) ||
+            (origin.adminEmail &&
+              p.email &&
+              p.email.toLowerCase() === origin.adminEmail.toLowerCase()))
+      );
+    }
+
+    if (!adminPersonnel) {
+      return res.status(401).json({
+        error: 'ADMIN_SESSION_UNAVAILABLE',
+        message: 'اطلاعات حساب مدیر یافت نشد. لطفاً مجدداً وارد حساب خود شوید.',
+      });
+    }
+
+    const { user, personnel } = await buildAuthPayloadForPersonnel(adminPersonnel);
+
+    // Ensure the original admin token is registered & valid in server memory
+    registerVerifiedSession(origin.originalToken, {
+      userId: origin.adminUserId || String(user.id),
+      personnelId: origin.adminPersonnelId || String(personnel.id),
+      email: origin.adminEmail || String(user.email || ''),
+      roleId: origin.adminRoleId || '',
+      isDirectusAdmin: origin.adminIsDirectusAdmin,
+    });
+
+    console.info(
+      `[AUTH AUDIT] Impersonation stopped: admin=${origin.adminPersonnelId} (${origin.adminName}) returned from target=${impSession.personnelId}`
+    );
+
+    return res.json({
+      success: true,
+      access_token: origin.originalToken,
+      user,
+      personnel,
+      admin_tenant_id: origin.adminTenantId,
+      message: `با موفقیت به پنل مدیریت (${user.name}) بازگشتید.`,
+    });
+  } catch (err: any) {
+    console.error('Stop impersonate error:', err?.message || err);
+    return res.status(500).json({
+      error: 'STOP_IMPERSONATE_FAILED',
+      message: 'خطا در بازگشت به پنل مدیریت.',
+    });
+  }
 });
 
 router.post('/logout-all', async (req: Request, res: Response) => {

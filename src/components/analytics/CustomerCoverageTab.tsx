@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Customer } from '../../types';
 import { DailyCustomerStats, DailyRangeSelection } from './types';
+import { PersonnelNameWithAvatar } from '../PersonnelAvatar';
 import {
   formatStatusLabel,
   getStatusTheme,
@@ -344,7 +345,11 @@ export const CustomerCoverageTab: React.FC<CustomerCoverageTabProps> = ({
                           {toPersianDigits(item.latestReport.negotiation_score)}/10
                         </td>
                         <td className="py-3 px-3 text-slate-900 dark:text-white">
-                          {item.latestReport.negotiator_name}
+                          <PersonnelNameWithAvatar
+                            name={item.latestReport.negotiator_name}
+                            userId={item.latestReport.created_by}
+                            size="xs"
+                          />
                         </td>
                       </tr>
                     );

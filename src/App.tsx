@@ -17,6 +17,9 @@ import {
   Maximize2,
   AlertTriangle,
   CreditCard,
+  ShieldCheck,
+  ArrowRightCircle,
+  Loader2,
 } from 'lucide-react';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -44,6 +47,7 @@ import { SubscriptionBillingView } from './components/SubscriptionBillingView';
 import { SaaSAdminView } from './components/SaaSAdminView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { syncPersonnelAvatarRegistry, PersonnelAvatar } from './components/PersonnelAvatar';
 
 import {
   Customer,
@@ -54,6 +58,7 @@ import {
   BffStatus,
   AuthUser,
   AuthResponse,
+  ImpersonationInfo,
   LeaveRequest,
   SalaryAdvanceRequest,
   RequestStatus,
@@ -88,7 +93,9 @@ import {
   fetchBffStatus,
   setApiPersonnelContext,
   getStoredAuthSession,
+  getAuthSessionEpoch,
   saveAuthSession,
+  clearAuthSession,
   logoutUser,
   logoutAllUsers,
   fetchLeaveRequests,
@@ -109,6 +116,9 @@ import {
   fetchDashboardSummary,
   DashboardSummary,
   getMe,
+  getImpersonationState,
+  impersonateColleague,
+  stopImpersonation,
   triggerDailyCheckinIfNeeded,
   sendPresenceHeartbeat,
 } from './api';
@@ -121,7 +131,13 @@ export default function App() {
   // Authentication State
   const initialSession = getStoredAuthSession();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(initialSession.user);
+  const [impersonationInfo, setImpersonationInfo] = useState<ImpersonationInfo | null>(
+    () => initialSession.impersonation || getImpersonationState()
+  );
+  const [isSwitchingImpersonation, setIsSwitchingImpersonation] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authFormResetKey, setAuthFormResetKey] = useState(0);
+  const authEpochRef = useRef<number>(getAuthSessionEpoch());
   const isSavingCustomerRef = useRef(false);
 
   // Toast Notifications
@@ -381,6 +397,11 @@ export default function App() {
       window.removeEventListener('crm_tenant_settings_updated', onSettingsUpdated);
     };
   }, [loadTenantUnitSalesSettings, activeTenantId, currentUser?.id]);
+
+  // Keep global colleague avatar registry synchronized for all views
+  useEffect(() => {
+    syncPersonnelAvatarRegistry(personnelList, [currentPersonnel, currentUser]);
+  }, [personnelList, currentPersonnel, currentUser]);
 
   const activeTenantUnitSalesEnabled = React.useMemo(() => {
     if (activeTenantId === 'all') {
@@ -831,19 +852,30 @@ export default function App() {
     const forceRefresh = Boolean(options?.forceRefresh);
     const silent = Boolean(options?.silent);
 
+    // Never run authenticated data fetches when explicitly logged out
+    if (activeP === null && activeUser === null) {
+      return;
+    }
+
+    const storedNow = getStoredAuthSession();
+    const targetUser = activeUser !== undefined ? activeUser : currentUser;
+    if (!targetUser && !storedNow.token && !storedNow.user) {
+      return;
+    }
+
     // Reuse in-flight promise to avoid duplicate concurrent loading cascades (unless force-refreshing e.g. tenant switch)
     if (!forceRefresh && activeLoadPromiseRef.current) {
       return activeLoadPromiseRef.current;
     }
 
     const currentVersion = ++fetchVersionRef.current;
+    const startedAuthEpoch = authEpochRef.current;
     if (!silent && !hasCompletedInitialLoadRef.current && (!customers || customers.length === 0) && !currentUser) {
       setLoading(true);
     }
 
     const loadPromise = (async () => {
       try {
-        const targetUser = activeUser !== undefined ? activeUser : currentUser;
         const targetPContext = activeP !== undefined ? activeP : currentPersonnel;
 
         // 1. Fetch Core Metadata (personnel, tenants, status, summary, leave & advance requests, customers, reports)
@@ -858,8 +890,10 @@ export default function App() {
           fetchCustomerReports({ page: 1, limit: 10 }).catch(() => null),
         ]);
 
-        // If a newer fetch was started, discard stale results
-        if (currentVersion !== fetchVersionRef.current) return;
+        // If a newer fetch was started or user logged out/switched account in the meantime, discard stale results
+        if (currentVersion !== fetchVersionRef.current || startedAuthEpoch !== authEpochRef.current) return;
+        const latestSession = getStoredAuthSession();
+        if (!latestSession.token && !latestSession.user) return;
 
         const safePersonnel = Array.isArray(pData) ? pData : [];
         const safeTenants = Array.isArray(tData) ? tData : [];
@@ -887,11 +921,11 @@ export default function App() {
               (targetUser.id && (p.id === targetUser.id || p.user_id === targetUser.id))
           ) || null;
         }
-        if (!targetPersonnel && currentPersonnel) {
-          targetPersonnel = safePersonnel.find((p) => p.id === currentPersonnel.id) || currentPersonnel;
+        if (!targetPersonnel && targetPContext && targetUser) {
+          targetPersonnel = safePersonnel.find((p) => p.id === targetPContext.id) || targetPContext;
         }
 
-        if (targetPersonnel) {
+        if (targetPersonnel && startedAuthEpoch === authEpochRef.current) {
           if (targetPersonnel.status === 'inactive' || targetPersonnel.active === false) {
             showToast('حساب کاربری شما توسط مدیریت غیرفعال شده است.', 'error');
             handleLogout();
@@ -997,35 +1031,52 @@ export default function App() {
 
     const stored = getStoredAuthSession();
     if (stored.token || stored.user) {
+      const meStartEpoch = authEpochRef.current;
+      const apiStartEpoch = getAuthSessionEpoch();
+
       // Immediately load with stored context so the view renders right away
       loadAllData(stored.personnel, stored.user);
 
       // Send daily check-in SMS if entering a new workday (after 04:00 AM Tehran)
       checkDailyCheckin();
 
-      // Verify user context in background without resetting daily check-in state
+      // Verify user context in background without resurrecting a logged-out session
       getMe()
         .then((data) => {
+          // Abort if user logged out or switched accounts while getMe() was in flight
+          if (authEpochRef.current !== meStartEpoch || getAuthSessionEpoch() !== apiStartEpoch) {
+            return;
+          }
+          const latestStored = getStoredAuthSession();
+          if (!latestStored.token && !latestStored.user) {
+            return;
+          }
           if (data && data.user) {
-            setCurrentUser((prev) => ({ ...prev, ...data.user }));
+            setCurrentUser((prev) => (prev ? { ...prev, ...data.user } : null));
             if (data.personnel) {
-              setCurrentPersonnel((prev) => ({ ...prev, ...data.personnel }));
+              setCurrentPersonnel((prev) => (prev ? { ...prev, ...data.personnel } : data.personnel));
               setApiPersonnelContext(data.personnel);
             }
+            setImpersonationInfo(data.impersonation?.active ? data.impersonation : null);
             saveAuthSession(
               {
                 success: true,
-                access_token: stored.token || 'verified',
+                access_token: latestStored.token || stored.token || 'verified',
                 user: data.user,
-                personnel: data.personnel || stored.personnel,
+                personnel: data.personnel || latestStored.personnel || stored.personnel,
+                impersonation: data.impersonation?.active ? data.impersonation : undefined,
               },
-              { markCheckedInToday: false }
+              {
+                markCheckedInToday: false,
+                requireActiveSession: true,
+                expectedEpoch: apiStartEpoch,
+              }
             );
           }
         })
         .catch(() => {});
     } else {
-      loadAllData(null, null);
+      setLoading(false);
     }
 
     // Standard SWR background refresh:
@@ -1078,12 +1129,19 @@ export default function App() {
   };
 
   const handleAuthSuccess = (authData: AuthResponse) => {
+    authEpochRef.current = getAuthSessionEpoch();
+
     // 1. Immediately reset data state & switch view to dashboard
     setCustomers([]);
     setReports([]);
     setAdminReports([]);
+    setLeaveRequests([]);
+    setAdvanceRequests([]);
     setTenants([]);
     setDashboardSummary(null);
+    setCustomerModalCache({});
+    setActiveCustomerModalId(null);
+    setMinimizedCustomerIds([]);
     setActiveTab('dashboard');
     setIsAuthModalOpen(false);
     setLoading(true);
@@ -1120,34 +1178,69 @@ export default function App() {
     loadAllData(authData.personnel, authData.user, { forceRefresh: true });
   };
 
-  useEffect(() => {
-    const handleForceLogoutEvent = (e: any) => {
-      const msg = e.detail?.message || 'نشست کاری شما لغو شده است.';
-      setCurrentUser(null);
-      setCurrentPersonnel(null);
-      setApiPersonnelContext(null);
-      setCustomers([]);
-      setReports([]);
-      setAdminReports([]);
-      setDashboardSummary(null);
-      setIsAuthModalOpen(true);
-      showToast(msg, 'error');
-    };
-    window.addEventListener('crm_force_logout', handleForceLogoutEvent);
-    return () => window.removeEventListener('crm_force_logout', handleForceLogoutEvent);
-  }, []);
+  const performLocalLogoutStateReset = React.useCallback(() => {
+    // Invalidate any in-flight getMe / loadAllData / background sync promises immediately
+    authEpochRef.current = getAuthSessionEpoch() + 1;
+    fetchVersionRef.current += 1;
+    activeLoadPromiseRef.current = null;
+    isBackgroundSyncInFlightRef.current = false;
+    syncContextRef.current = { currentPersonnel: null, currentUser: null, activeTab: 'dashboard' };
 
-  const handleLogout = () => {
-    logoutUser();
     setCurrentUser(null);
     setCurrentPersonnel(null);
+    setImpersonationInfo(null);
     setApiPersonnelContext(null);
     setCustomers([]);
     setReports([]);
     setAdminReports([]);
+    setLeaveRequests([]);
+    setAdvanceRequests([]);
+    setPersonnelList([]);
+    setTenants([]);
     setDashboardSummary(null);
+    setCustomerModalCache({});
+    setActiveCustomerModalId(null);
+    setMinimizedCustomerIds([]);
+    setLoadingCustomerModalId(null);
+    setCustomerModalLoadError(null);
+    setActiveTenantIdState('all');
+    setActiveTab('dashboard');
+    setPortalSubTab('profile');
+    setIsAuthModalOpen(false);
+    setLoading(false);
+    setAuthFormResetKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    const handleForceLogoutEvent = (e: any) => {
+      const msg = e.detail?.message || 'نشست کاری شما لغو شده است.';
+      performLocalLogoutStateReset();
+      showToast(msg, 'error');
+    };
+
+    // Keep logout synchronized across all open browser tabs so another tab can never resurrect the session
+    const handleStorageEvent = (e: StorageEvent) => {
+      if (e.key === 'crm_auth_session' && !e.newValue) {
+        if (syncContextRef.current.currentUser || syncContextRef.current.currentPersonnel) {
+          clearAuthSession();
+          performLocalLogoutStateReset();
+          showToast('از حساب کاربری خود خارج شدید.', 'info');
+        }
+      }
+    };
+
+    window.addEventListener('crm_force_logout', handleForceLogoutEvent);
+    window.addEventListener('storage', handleStorageEvent);
+    return () => {
+      window.removeEventListener('crm_force_logout', handleForceLogoutEvent);
+      window.removeEventListener('storage', handleStorageEvent);
+    };
+  }, [performLocalLogoutStateReset]);
+
+  const handleLogout = () => {
+    void logoutUser();
+    performLocalLogoutStateReset();
     showToast('از حساب کاربری خود خارج شدید.', 'info');
-    loadAllData(null, null);
   };
 
   const handleLogoutAllUsers = async () => {
@@ -1157,6 +1250,90 @@ export default function App() {
       handleLogout();
     } catch (err: any) {
       showToast(err.message || 'خطا در خروج همگانی کاربران', 'error');
+    }
+  };
+
+  const applySwitchedSession = (
+    authData: AuthResponse,
+    options: { targetTab: NavTab; targetTeamSubTab?: TeamSubTab; restoreTenantId?: string }
+  ) => {
+    authEpochRef.current = getAuthSessionEpoch();
+    fetchVersionRef.current += 1;
+    activeLoadPromiseRef.current = null;
+
+    setCustomers([]);
+    setReports([]);
+    setAdminReports([]);
+    setLeaveRequests([]);
+    setAdvanceRequests([]);
+    setDashboardSummary(null);
+    setCustomerModalCache({});
+    setActiveCustomerModalId(null);
+    setMinimizedCustomerIds([]);
+    setLoading(true);
+
+    setCurrentUser(authData.user);
+    setCurrentPersonnel(authData.personnel || null);
+    setImpersonationInfo(authData.impersonation?.active ? authData.impersonation : null);
+
+    if (authData.personnel) {
+      setApiPersonnelContext(authData.personnel);
+    }
+
+    const isSwitchedSuper = isSuperAdminUser(authData.personnel, authData.user);
+    if (isSwitchedSuper && options.restoreTenantId) {
+      setActiveTenantId(options.restoreTenantId);
+      setActiveTenantIdState(options.restoreTenantId);
+    } else if (!isSwitchedSuper) {
+      const pTenant =
+        authData.personnel?.tenant_id ||
+        (Array.isArray(authData.personnel?.allowed_tenant_ids)
+          ? authData.personnel.allowed_tenant_ids.find((id) => id && id !== 'all')
+          : undefined) ||
+        authData.user?.tenant_id;
+      if (pTenant) {
+        const cleanT = String(pTenant);
+        setActiveTenantId(cleanT, authData.personnel?.tenant_name);
+        setActiveTenantIdState(cleanT);
+      }
+    }
+
+    setActiveTab(options.targetTab);
+    if (options.targetTeamSubTab) {
+      setTeamSubTab(options.targetTeamSubTab);
+    }
+    loadAllData(authData.personnel, authData.user, { forceRefresh: true });
+  };
+
+  const handleImpersonateColleague = async (target: Personnel) => {
+    if (isSwitchingImpersonation) return;
+    setIsSwitchingImpersonation(true);
+    try {
+      const res = await impersonateColleague(target.id);
+      applySwitchedSession(res, { targetTab: 'dashboard' });
+      showToast(res.message || `با موفقیت وارد پنل «${target.name}» شدید.`, 'info');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ورود به پنل همکار', 'error');
+    } finally {
+      setIsSwitchingImpersonation(false);
+    }
+  };
+
+  const handleStopImpersonation = async () => {
+    if (isSwitchingImpersonation) return;
+    setIsSwitchingImpersonation(true);
+    try {
+      const res = await stopImpersonation();
+      applySwitchedSession(res, {
+        targetTab: 'team',
+        targetTeamSubTab: 'colleagues_list',
+        restoreTenantId: res.admin_tenant_id,
+      });
+      showToast(res.message || 'با موفقیت به پنل مدیریت بازگشتید.', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در بازگشت به پنل مدیریت', 'error');
+    } finally {
+      setIsSwitchingImpersonation(false);
     }
   };
 
@@ -1847,7 +2024,7 @@ export default function App() {
             user: updatedUser,
             personnel: res.personnel,
           },
-          { markCheckedInToday: false }
+          { markCheckedInToday: false, requireActiveSession: true }
         );
       }
       setPersonnelList((prev) =>
@@ -1889,7 +2066,7 @@ export default function App() {
             user: updatedUser,
             personnel: updated,
           },
-          { markCheckedInToday: false }
+          { markCheckedInToday: false, requireActiveSession: true }
         );
       }
     }
@@ -2183,6 +2360,7 @@ export default function App() {
     return (
       <>
         <AuthModal
+          key={authFormResetKey}
           isOpen={true}
           isFullScreen={true}
           canClose={false}
@@ -2265,6 +2443,42 @@ export default function App() {
 
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Persistent Admin Impersonation Banner */}
+        {impersonationInfo?.active && (
+          <div className="bg-amber-500 text-black px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-md z-40 flex-shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="w-4 h-4 flex-shrink-0" />
+              <PersonnelAvatar
+                name={currentPersonnel?.name || currentUser?.name}
+                personnelId={currentPersonnel?.id}
+                avatar={currentPersonnel?.profile_image || currentPersonnel?.avatar || currentUser?.avatar}
+                personnelList={personnelList}
+                size="xs"
+                className="border-black/30 bg-black/15 text-black"
+              />
+              <span className="truncate">
+                در حال مشاهده پنل همکار «{currentPersonnel?.name || currentUser?.name}»
+                <span className="hidden sm:inline font-medium opacity-85 mr-1.5">
+                  (ورود مدیریتی توسط {impersonationInfo.admin_name})
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleStopImpersonation}
+              disabled={isSwitchingImpersonation}
+              className="px-3 py-1 rounded-lg bg-black hover:bg-zinc-900 text-amber-300 font-extrabold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 flex-shrink-0"
+            >
+              {isSwitchingImpersonation ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ArrowRightCircle className="w-3.5 h-3.5" />
+              )}
+              <span>بازگشت به پنل مدیریت</span>
+            </button>
+          </div>
+        )}
+
         {/* Top Header */}
         <Header
           searchQuery={globalSearchQuery}
@@ -2531,6 +2745,11 @@ export default function App() {
                     onUpdateLeaveStatus={handleUpdateLeaveStatus}
                     onSelectCustomer={openCustomerDetail}
                     onLogoutAllUsers={isSuperAdmin ? handleLogoutAllUsers : undefined}
+                    onImpersonateColleague={
+                      isStrictAdmin && !impersonationInfo?.active
+                        ? handleImpersonateColleague
+                        : undefined
+                    }
                     onRefreshData={loadAllData}
                     showToast={showToast}
                   />

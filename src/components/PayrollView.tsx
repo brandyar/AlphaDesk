@@ -65,6 +65,7 @@ import {
   isPersonnelActive,
   getAvatarUrl,
 } from '../utils';
+import { PersonnelAvatar } from './PersonnelAvatar';
 
 interface PayrollViewProps {
   personnelList: Personnel[];
@@ -1292,9 +1293,13 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                       <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1c] transition-colors">
                         <td className="p-3.5">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-[#282828] flex items-center justify-center font-bold text-xs text-slate-700 dark:text-[#1DB954] shrink-0">
-                              {p.name.charAt(0)}
-                            </div>
+                            <PersonnelAvatar
+                              name={p.name}
+                              personnelId={p.id}
+                              avatar={p.profile_image || p.avatar}
+                              personnelList={personnelList}
+                              size="md"
+                            />
                             <div>
                               <span className="font-bold text-slate-900 dark:text-white block">{p.name}</span>
                               <span className="text-[10px] text-slate-400">{p.email}</span>

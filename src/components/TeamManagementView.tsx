@@ -51,6 +51,7 @@ import {
   Database,
   List,
   LayoutGrid,
+  LogIn,
   LogOut,
   ShieldAlert,
   EyeOff,
@@ -68,6 +69,7 @@ import { LeaveApprovalsTab } from './team/LeaveApprovalsTab';
 import { ReviewRequestModal } from './team/ReviewRequestModal';
 import { PermissionsMatrix } from './team/PermissionsMatrix';
 import { PaginationControl } from './PaginationControl';
+import { BankAccountsEditor } from './BankAccountsEditor';
 import {
   Personnel,
   Customer,
@@ -78,6 +80,7 @@ import {
   PersonnelRole,
   PersonnelPermissions,
   PersonnelContactNumber,
+  PersonnelBankAccount,
   FamilyContact,
   Tenant,
   ProjectSettings,
@@ -89,10 +92,13 @@ import {
   getStatusTheme,
   toPersianDigits,
   getAvatarUrl,
+  getPersonnelBankAccounts,
   matchPersonnelToCustomer,
   isPersonnelActive,
   isPersonnelNeverExpiring,
   isCustomerNeverExpiring,
+  sanitizeDigits,
+  handleNumericFocus,
   isSuperAdminUser,
   compressImage,
 } from '../utils';
@@ -280,6 +286,7 @@ interface TeamManagementViewProps {
   onUpdateLeaveStatus: (id: string, status: RequestStatus, managerNote?: string) => Promise<void>;
   onSelectCustomer: (customer: Customer) => void;
   onLogoutAllUsers?: () => Promise<void>;
+  onImpersonateColleague?: (personnel: Personnel) => Promise<void>;
   onRefreshData?: () => Promise<void>;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -304,10 +311,12 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   onUpdateLeaveStatus,
   onSelectCustomer,
   onLogoutAllUsers,
+  onImpersonateColleague,
   onRefreshData,
   showToast,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<TeamSubTab>(initialSubTab);
+  const [impersonatingColleagueId, setImpersonatingColleagueId] = useState<string | null>(null);
 
   // Sync with prop when sidebar changes
   React.useEffect(() => {
@@ -334,6 +343,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [colleaguePhones, setColleaguePhones] = useState<Array<{ id: string; label: string; number: string }>>([
     { id: 'phone-1', label: 'موبایل اصلی', number: '' },
   ]);
+  const [colleagueBankAccounts, setColleagueBankAccounts] = useState<PersonnelBankAccount[]>([]);
 
   // Family Contacts State (اطلاعات تماس بستگان و خانواده همکار)
   const [colleagueFamilyContacts, setColleagueFamilyContacts] = useState<Array<{
@@ -494,6 +504,18 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         ? Array.from(new Set([colleagueTenantId, ...colleagueAllowedTenantIds]))
         : [colleagueTenantId || 'default'];
 
+      const cleanBankAccounts = colleagueBankAccounts
+        .map((a, idx) => ({
+          id: a.id || `ba-${idx + 1}`,
+          bank_name: (a.bank_name || '').trim() || (idx === 0 ? 'حساب اصلی' : `حساب ${idx + 1}`),
+          card_number: sanitizeDigits(a.card_number || '').slice(0, 16),
+          iban: (a.iban || '').trim().toUpperCase(),
+          account_number: sanitizeDigits(a.account_number || '').slice(0, 30),
+          is_default: Boolean(a.is_default),
+        }))
+        .filter((a) => a.card_number || a.iban || a.account_number);
+      const primaryNewBank = cleanBankAccounts.find((a) => a.is_default) || cleanBankAccounts[0];
+
       const permissions: PersonnelPermissions = {
         allowed_menus: allowedMenus,
         ...actionPermissions,
@@ -504,6 +526,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         allowed_tenant_ids: effectiveAllowed,
         report_view_scope: reportScope,
         visible_report_personnel_ids: reportScope === 'specific_personnel' ? visibleReportPersonnelIds : [],
+        bank_accounts: cleanBankAccounts,
       };
 
       await onCreatePersonnel({
@@ -512,6 +535,9 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         email: colleagueEmail.trim(),
         phone: primaryPhone,
         phones: cleanPhones,
+        bank_accounts: cleanBankAccounts,
+        bank_card_number: primaryNewBank?.card_number || '',
+        iban: primaryNewBank?.iban || '',
         tenant_id: colleagueTenantId || 'default',
         allowed_tenant_ids: effectiveAllowed,
         emergency_contact_name: primaryFamily?.name || undefined,
@@ -529,6 +555,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       setColleagueUsername('');
       setColleagueEmail('');
       setColleaguePhones([{ id: 'phone-1', label: 'موبایل اصلی', number: '' }]);
+      setColleagueBankAccounts([]);
       setColleagueFamilyContacts([{ id: 'fc-1', name: '', relation: 'پدر', phone: '', phone2: '', notes: '' }]);
       setColleagueAllowedTenantIds([]);
       setColleagueNeverExpire(false);
@@ -554,8 +581,9 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [isUploadingColleagueAvatar, setIsUploadingColleagueAvatar] = useState(false);
   const colleagueAvatarInputRef = useRef<HTMLInputElement>(null);
 
-  // Edit Colleague multi-phones, family contacts, and permissions state
+  // Edit Colleague multi-phones, bank accounts, family contacts, and permissions state
   const [editingPhones, setEditingPhones] = useState<Array<{ id: string; label: string; number: string }>>([]);
+  const [editingBankAccounts, setEditingBankAccounts] = useState<PersonnelBankAccount[]>([]);
   const [editingFamilyContacts, setEditingFamilyContacts] = useState<FamilyContact[]>([]);
   const [editingTenantId, setEditingTenantId] = useState<string>('default');
   const [editingAllowedTenantIds, setEditingAllowedTenantIds] = useState<string[]>([]);
@@ -674,6 +702,9 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     } else {
       setEditingPhones([{ id: 'ep-1', label: 'موبایل اصلی', number: '' }]);
     }
+
+    // Parse bank accounts
+    setEditingBankAccounts(getPersonnelBankAccounts(p));
 
     // Parse family contacts
     if (p.family_contacts && Array.isArray(p.family_contacts) && p.family_contacts.length > 0) {
@@ -797,6 +828,18 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         ? Array.from(new Set([editingTenantId, ...editingAllowedTenantIds]))
         : [editingTenantId || 'default'];
 
+      const cleanEditBankAccounts = editingBankAccounts
+        .map((a, idx) => ({
+          id: a.id || `ba-${idx + 1}`,
+          bank_name: (a.bank_name || '').trim() || (idx === 0 ? 'حساب اصلی' : `حساب ${idx + 1}`),
+          card_number: sanitizeDigits(a.card_number || '').slice(0, 16),
+          iban: (a.iban || '').trim().toUpperCase(),
+          account_number: sanitizeDigits(a.account_number || '').slice(0, 30),
+          is_default: Boolean(a.is_default),
+        }))
+        .filter((a) => a.card_number || a.iban || a.account_number);
+      const primaryEditBank = cleanEditBankAccounts.find((a) => a.is_default) || cleanEditBankAccounts[0];
+
       const permissions: PersonnelPermissions = {
         allowed_menus: editingAllowedMenus,
         ...editingActionPermissions,
@@ -808,6 +851,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         report_view_scope: editingReportScope,
         visible_report_personnel_ids:
           editingReportScope === 'specific_personnel' ? editingVisibleReportPersonnelIds : [],
+        bank_accounts: cleanEditBankAccounts,
       };
 
       await onUpdatePersonnel(editingColleague.id, {
@@ -816,6 +860,9 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         email: editingColleague.email,
         phone: primaryPhone,
         phones: cleanPhones,
+        bank_accounts: cleanEditBankAccounts,
+        bank_card_number: primaryEditBank?.card_number || '',
+        iban: primaryEditBank?.iban || '',
         profile_image: editingAvatar,
         avatar: editingAvatar,
         tenant_id: editingTenantId || 'default',
@@ -1730,6 +1777,14 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
               </div>
             </div>
 
+            {/* Section B2: Bank Accounts */}
+            <BankAccountsEditor
+              accounts={colleagueBankAccounts}
+              onChange={setColleagueBankAccounts}
+              title="۲-ب. شماره کارت‌ها و حساب‌های بانکی همکار (واریز مساعده و حقوق)"
+              subtitle="حساب‌هایی که اینجا ثبت می‌شوند هنگام ثبت درخواست مساعده برای انتخاب همکار و نمایش به مدیر استفاده خواهند شد."
+            />
+
             {/* Section C: Family & Emergency Contacts */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -2223,6 +2278,33 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                         {/* Actions */}
                         <td className="py-3.5 px-4 text-left whitespace-nowrap">
                           <div className="flex items-center gap-1.5 justify-end">
+                            {onImpersonateColleague &&
+                              String(p.id) !== String(currentPersonnel?.id || '') &&
+                              p.status !== 'inactive' &&
+                              p.active !== false &&
+                              (isSuperAdminProp || !isSuperAdminUser(p)) && (
+                                <button
+                                  type="button"
+                                  disabled={impersonatingColleagueId !== null}
+                                  onClick={async () => {
+                                    setImpersonatingColleagueId(String(p.id));
+                                    try {
+                                      await onImpersonateColleague(p);
+                                    } finally {
+                                      setImpersonatingColleagueId(null);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                                  title={`ورود به پنل همکار «${p.name}»`}
+                                >
+                                  {impersonatingColleagueId === String(p.id) ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <LogIn className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>ورود به پنل</span>
+                                </button>
+                              )}
                             <button
                               onClick={() => openEditColleague(p)}
                               className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#333] text-slate-600 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -2347,6 +2429,32 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1">
+                        {onImpersonateColleague &&
+                          String(p.id) !== String(currentPersonnel?.id || '') &&
+                          p.status !== 'inactive' &&
+                          p.active !== false &&
+                          (isSuperAdminProp || !isSuperAdminUser(p)) && (
+                            <button
+                              type="button"
+                              disabled={impersonatingColleagueId !== null}
+                              onClick={async () => {
+                                setImpersonatingColleagueId(String(p.id));
+                                try {
+                                  await onImpersonateColleague(p);
+                                } finally {
+                                  setImpersonatingColleagueId(null);
+                                }
+                              }}
+                              className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                              title={`ورود به پنل همکار «${p.name}»`}
+                            >
+                              {impersonatingColleagueId === String(p.id) ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <LogIn className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                         <button
                           onClick={() => openEditColleague(p)}
                           className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#333] text-slate-600 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -2627,12 +2735,18 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <input
-                      type="number"
-                      min={1}
-                      max={3650}
-                      value={customExtendDays}
-                      onChange={(e) => setCustomExtendDays(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-full h-10 px-3 pr-4 pl-12 bg-white dark:bg-[#121212] rounded-xl text-sm font-bold text-slate-900 dark:text-white border border-slate-200 dark:border-[#333] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      dir="ltr"
+                      value={customExtendDays === 0 ? '' : String(customExtendDays)}
+                      placeholder="30"
+                      onChange={(e) => {
+                        const d = sanitizeDigits(e.target.value);
+                        setCustomExtendDays(d ? Math.min(3650, parseInt(d, 10)) : 0);
+                      }}
+                      onFocus={(e) => handleNumericFocus(e, () => setCustomExtendDays(0))}
+                      className="w-full h-10 px-3 pr-4 pl-12 bg-white dark:bg-[#121212] rounded-xl text-sm font-mono tabular-nums font-bold text-slate-900 dark:text-white border border-slate-200 dark:border-[#333] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none"
                     />
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 dark:text-[#888]">
                       روز
@@ -3473,6 +3587,14 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* 2-B. Bank Accounts for Salary & Advance Payouts */}
+              <BankAccountsEditor
+                accounts={editingBankAccounts}
+                onChange={setEditingBankAccounts}
+                title="شماره کارت‌ها و حساب‌های بانکی همکار (جهت واریز مساعده و حقوق)"
+                subtitle="این حساب‌ها هنگام ثبت درخواست مساعده توسط همکار قابل انتخاب بوده و هنگام واریز به مدیر نمایش داده می‌شوند."
+              />
 
               {/* 3. Granular Permissions (Menus, Capabilities, Reports Scope) */}
               <div className="space-y-4 bg-slate-50 dark:bg-[#141414] p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-[#262626]">

@@ -13,6 +13,7 @@ import { sendIppanelSmsPattern, sendTenantAdminsSmsPattern, getPersonnelFullName
 import { resolvePersonnelId, getSafeDirectusPersonnelForeignKey, resolveDirectusTenantId } from '../directus/sync.ts';
 import { normalizePersianString } from '../services/phoneNormalizer.ts';
 import { SalaryAdvanceRequest } from '../types.ts';
+import { extractPersonnelBankAccounts } from './personnel.routes.ts';
 
 const router = Router();
 
@@ -44,7 +45,10 @@ const getAdvanceRequestsHandler = async (req: Request, res: Response) => {
     list = list.filter((r: any) => matchesTenant(r.tenant_id, tenantId));
   }
 
-  if (!isAdmin) {
+  const currentP = personnelData.find((p) => p.id === personnelId || (userId && p.user_id === userId));
+  const canViewAllAdvances = isAdmin || Boolean(currentP?.permissions?.can_approve_advances);
+
+  if (!canViewAllAdvances) {
     const normUser = normalizePersianString(userName);
     const cleanPId = personnelId ? String(personnelId).trim().toLowerCase() : '';
     const rawUid = cleanPId.replace(/^p-/, '');
@@ -63,6 +67,25 @@ const getAdvanceRequestsHandler = async (req: Request, res: Response) => {
       );
     });
   }
+
+  // Enrich legacy requests missing bank info with the colleague's primary saved bank account
+  list = list.map((r) => {
+    if (r.bank_card_number || r.iban) return r;
+    const matchedP = personnelData.find(
+      (p) =>
+        (r.personnel_id && (String(p.id) === String(r.personnel_id) || String(p.user_id || '') === String(r.personnel_id))) ||
+        (r.personnel_name && normalizePersianString(p.name) === normalizePersianString(r.personnel_name))
+    );
+    if (!matchedP) return r;
+    const accounts = extractPersonnelBankAccounts(matchedP);
+    const primary = accounts.find((a) => a.is_default) || accounts[0];
+    if (!primary) return r;
+    return {
+      ...r,
+      bank_card_number: primary.card_number || null,
+      iban: primary.iban || primary.account_number || null,
+    };
+  });
 
   res.json(list);
 };
@@ -95,6 +118,43 @@ router.post('/api/advance-requests', async (req: Request, res: Response) => {
     isoNeededDate = payload.needed_date.includes('T') ? payload.needed_date : `${payload.needed_date}T00:00:00.000Z`;
   }
 
+  const applicantP = personnelData.find(
+    (p) =>
+      (targetPersonnelId && (String(p.id) === String(targetPersonnelId) || String(p.user_id || '') === String(targetPersonnelId))) ||
+      (targetPersonnelName && normalizePersianString(p.name) === normalizePersianString(targetPersonnelName))
+  );
+  const savedBankAccounts = extractPersonnelBankAccounts(applicantP);
+  const cleanSubmittedCard = String(payload.bank_card_number || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[^0-9]/g, '')
+    .slice(0, 16);
+  const cleanSubmittedIban = String(payload.iban || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 34);
+
+  let finalBankCard: string | null = cleanSubmittedCard || null;
+  let finalIban: string | null = cleanSubmittedIban || null;
+
+  // Enforce strict selection from pre-defined accounts when the colleague has 2+ saved bank accounts
+  if (savedBankAccounts.length >= 2) {
+    const matchedAccount = savedBankAccounts.find((acc) => {
+      const accCard = acc.card_number || '';
+      const accIban = (acc.iban || acc.account_number || '').toUpperCase();
+      const cardMatch = cleanSubmittedCard && accCard && cleanSubmittedCard === accCard;
+      const ibanMatch = cleanSubmittedIban && accIban && cleanSubmittedIban === accIban;
+      return Boolean(cardMatch || ibanMatch);
+    });
+    if (!matchedAccount) {
+      return res.status(400).json({
+        error: 'INVALID_BANK_ACCOUNT',
+        message: 'لطفاً یکی از شماره کارت‌ها / شماره حساب‌های ثبت‌شده خود را برای واریز انتخاب نمایید.',
+      });
+    }
+    finalBankCard = matchedAccount.card_number || null;
+    finalIban = matchedAccount.iban || matchedAccount.account_number || null;
+  } else if (savedBankAccounts.length === 1 && !finalBankCard && !finalIban) {
+    finalBankCard = savedBankAccounts[0].card_number || null;
+    finalIban = savedBankAccounts[0].iban || savedBankAccounts[0].account_number || null;
+  }
+
   const newRequest: SalaryAdvanceRequest = {
     id: newId,
     tenant_id: targetTenantId,
@@ -104,8 +164,8 @@ router.post('/api/advance-requests', async (req: Request, res: Response) => {
     target_month: payload.target_month || '',
     needed_date: isoNeededDate,
     reason: payload.reason || '',
-    bank_card_number: payload.bank_card_number || null,
-    iban: payload.iban || null,
+    bank_card_number: finalBankCard,
+    iban: finalIban,
     status: 'pending',
     approved_amount: null,
     manager_note: null,
@@ -117,7 +177,6 @@ router.post('/api/advance-requests', async (req: Request, res: Response) => {
   let applicantPhone = '';
   const applicantInfo = await getPersonnelFullName(targetPersonnelId || rawPId, targetPersonnelName);
   const applicantFullName = applicantInfo.fullName || targetPersonnelName;
-  const applicantP = personnelData.find(p => p.id === targetPersonnelId || p.user_id === targetPersonnelId || p.name === targetPersonnelName);
   if (applicantInfo.phone) {
     applicantPhone = applicantInfo.phone;
   } else if (applicantP?.phone) {
@@ -168,8 +227,8 @@ router.post('/api/advance-requests', async (req: Request, res: Response) => {
         target_month: payload.target_month || '',
         needed_date: isoNeededDate,
         reason: payload.reason || '',
-        bank_card_number: payload.bank_card_number || null,
-        iban: payload.iban || null,
+        bank_card_number: finalBankCard,
+        iban: finalIban,
         status: 'pending',
         approved_amount: null,
         manager_note: null,

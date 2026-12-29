@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Customer, CustomerReport } from '../../types';
 import { DailyRangeSelection, DailyReportStats } from './types';
+import { PersonnelAvatar } from '../PersonnelAvatar';
 import {
   formatPersianDateTime,
   formatToman,
@@ -642,7 +643,14 @@ export const DailyReportsTab: React.FC<DailyReportsTabProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500 dark:text-[#888]">
-                        <span>کارشناس: {rep.negotiator_name}</span>
+                        <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-[#ccc] font-medium">
+                          <PersonnelAvatar
+                            name={rep.negotiator_name}
+                            userId={rep.created_by}
+                            size="2xs"
+                          />
+                          <span>کارشناس: {rep.negotiator_name}</span>
+                        </span>
                         <span>امتیاز: {toPersianDigits(rep.negotiation_score)}/۱۰</span>
                         <span className="font-mono">{formatPersianDateTime(rep.date_created)}</span>
                         {cust && onSelectCustomer && (

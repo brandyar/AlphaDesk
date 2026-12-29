@@ -31,7 +31,7 @@ import {
   fetchAdminBillingPlans,
   assignTenantSubscriptionByAdmin,
 } from '../api';
-import { toPersianDigits, isTenantIdMatch, formatPersianDate } from '../utils';
+import { toPersianDigits, isTenantIdMatch, formatPersianDate, sanitizeDigits, handleNumericFocus } from '../utils';
 
 interface TenantsManagementViewProps {
   tenants: Tenant[];
@@ -970,12 +970,17 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">مدت اعتبار (روز)</label>
                   <input
-                    type="number"
-                    min={1}
-                    max={3650}
-                    value={subForm.duration_days}
-                    onChange={(e) => setSubForm((prev) => ({ ...prev, duration_days: Number(e.target.value) }))}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={subForm.duration_days === 0 ? '' : String(subForm.duration_days)}
+                    placeholder="30"
+                    onChange={(e) => {
+                      const d = sanitizeDigits(e.target.value);
+                      setSubForm((prev) => ({ ...prev, duration_days: d ? Math.min(3650, Number(d)) : 0 }));
+                    }}
+                    onFocus={(e) => handleNumericFocus(e, () => setSubForm((prev) => ({ ...prev, duration_days: 0 })))}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono tabular-nums"
                     dir="ltr"
                   />
                 </div>
@@ -983,11 +988,17 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">سقف پرسنل (۰ = نامحدود)</label>
                   <input
-                    type="number"
-                    min={0}
-                    value={subForm.max_personnel}
-                    onChange={(e) => setSubForm((prev) => ({ ...prev, max_personnel: Number(e.target.value) }))}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={subForm.max_personnel === 0 ? '' : String(subForm.max_personnel)}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const d = sanitizeDigits(e.target.value);
+                      setSubForm((prev) => ({ ...prev, max_personnel: d ? Number(d) : 0 }));
+                    }}
+                    onFocus={(e) => handleNumericFocus(e, () => setSubForm((prev) => ({ ...prev, max_personnel: 0 })))}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono tabular-nums"
                     dir="ltr"
                   />
                 </div>
@@ -995,11 +1006,17 @@ export const TenantsManagementView: React.FC<TenantsManagementViewProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-[#bbb] mb-1">سقف مشتریان (۰ = نامحدود)</label>
                   <input
-                    type="number"
-                    min={0}
-                    value={subForm.max_customers}
-                    onChange={(e) => setSubForm((prev) => ({ ...prev, max_customers: Number(e.target.value) }))}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={subForm.max_customers === 0 ? '' : String(subForm.max_customers)}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const d = sanitizeDigits(e.target.value);
+                      setSubForm((prev) => ({ ...prev, max_customers: d ? Number(d) : 0 }));
+                    }}
+                    onFocus={(e) => handleNumericFocus(e, () => setSubForm((prev) => ({ ...prev, max_customers: 0 })))}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#333] text-slate-900 dark:text-white font-mono tabular-nums"
                     dir="ltr"
                   />
                 </div>

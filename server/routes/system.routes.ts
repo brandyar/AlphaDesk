@@ -797,6 +797,7 @@ router.post('/api/auth/update-profile', async (req: Request, res: Response) => {
     avatar,
     bank_card_number,
     iban,
+    bank_accounts,
     national_id,
     emergency_contact_name,
     emergency_contact_phone,
@@ -863,8 +864,30 @@ router.post('/api/auth/update-profile', async (req: Request, res: Response) => {
     if (emergency_contact_relation !== undefined) personnelPatch.emergency_contact_relation = String(emergency_contact_relation).trim();
     if (family_contacts !== undefined) personnelPatch.family_contacts = family_contacts;
   }
-  if (bank_card_number !== undefined) personnelPatch.bank_card_number = String(bank_card_number).trim();
-  if (iban !== undefined) personnelPatch.iban = String(iban).trim();
+  if (Array.isArray(bank_accounts)) {
+    const cleanAccounts = bank_accounts
+      .filter((a: any) => a && typeof a === 'object')
+      .slice(0, 15)
+      .map((a: any, idx: number) => ({
+        id: String(a.id || `ba-${idx + 1}`).slice(0, 64),
+        bank_name: String(a.bank_name || '').trim().slice(0, 60) || (idx === 0 ? 'حساب اصلی' : `حساب ${idx + 1}`),
+        card_number: String(a.card_number || '').replace(/[^0-9]/g, '').slice(0, 16),
+        iban: String(a.iban || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 34),
+        account_number: String(a.account_number || '').replace(/[^0-9]/g, '').slice(0, 30),
+        is_default: Boolean(a.is_default) || idx === 0,
+      }))
+      .filter((a: any) => a.card_number || a.iban || a.account_number);
+    const primaryAcc = cleanAccounts.find((a: any) => a.is_default) || cleanAccounts[0];
+    personnelPatch.bank_card_number = primaryAcc?.card_number || '';
+    personnelPatch.iban = primaryAcc?.iban || '';
+    personnelPatch.permissions = {
+      ...(existingPersonnel?.permissions || { allowed_menus: [] }),
+      bank_accounts: cleanAccounts,
+    };
+  } else {
+    if (bank_card_number !== undefined) personnelPatch.bank_card_number = String(bank_card_number).trim();
+    if (iban !== undefined) personnelPatch.iban = String(iban).trim();
+  }
 
   let targetPersonnel: any = null;
 

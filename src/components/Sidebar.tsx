@@ -31,8 +31,62 @@ import {
   Settings2,
 } from 'lucide-react';
 import { Personnel, AuthUser, TeamSubTab, Tenant } from '../types';
-import { getAvatarUrl, getUserAllowedTenants, isTenantIdMatch, isSystemAdminUser, isSuperAdminUser } from '../utils';
+import {
+  getAvatarUrl,
+  getUserAllowedTenants,
+  isTenantIdMatch,
+  isSystemAdminUser,
+  isSuperAdminUser,
+  getTehranDateParts,
+  gregorianToJalali,
+  JALALI_MONTH_NAMES,
+  JALALI_WEEK_DAYS_FULL,
+  toPersianDigits,
+} from '../utils';
 import { BrandLogo } from './BrandLogo';
+
+const SidebarLiveClock: React.FC = React.memo(() => {
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const parts = getTehranDateParts(now);
+  const { jy, jm, jd } = gregorianToJalali(parts.year, parts.month, parts.day);
+  const dayOfWeek = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+  const persianWeekIdx = (dayOfWeek + 1) % 7;
+  const weekdayName = JALALI_WEEK_DAYS_FULL[persianWeekIdx] || '';
+  const monthName = JALALI_MONTH_NAMES[jm - 1] || '';
+
+  const hh = String(parts.hour).padStart(2, '0');
+  const mm = String(parts.minute).padStart(2, '0');
+  const ss = String(parts.second).padStart(2, '0');
+
+  return (
+    <div
+      className="mt-3 px-2.5 py-2 rounded-xl bg-slate-100/90 dark:bg-[#111111] border border-slate-200/80 dark:border-[#222222] flex items-center justify-between gap-2"
+      aria-label="تاریخ و ساعت فعلی"
+    >
+      <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-semibold text-slate-600 dark:text-[#B3B3B3]">
+        <CalendarDays className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954] flex-shrink-0" />
+        <span className="truncate">
+          {weekdayName} {toPersianDigits(jd)} {monthName} {toPersianDigits(jy)}
+        </span>
+      </div>
+      <div
+        dir="ltr"
+        className="flex items-center gap-1 text-[11px] font-mono font-bold tabular-nums text-emerald-700 dark:text-[#1DB954] bg-white dark:bg-[#1A1A1A] border border-slate-200 dark:border-[#2A2A2A] px-2 py-0.5 rounded-lg flex-shrink-0"
+      >
+        <span>{toPersianDigits(`${hh}:${mm}:${ss}`)}</span>
+      </div>
+    </div>
+  );
+});
+SidebarLiveClock.displayName = 'SidebarLiveClock';
 
 export type NavTab =
   | 'dashboard'
@@ -281,30 +335,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
             : 'translate-x-full opacity-0 invisible pointer-events-none'
         }`}
       >
-        {/* Brand Header */}
-        <div className="p-4 sm:p-6 pb-4 flex items-center justify-between border-b border-slate-200 dark:border-[#181818] lg:border-none">
-          <div className="flex items-center gap-3">
-            <BrandLogo size="sm" />
-            <div>
-              <h1 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-1.5">
-                <span>AlphaDesk</span>
-                <span className="text-emerald-700 bg-emerald-100 dark:text-[#1DB954] dark:bg-[#1DB954]/15 text-xs font-mono font-bold px-1.5 py-0.5 rounded">
-                  CRM
-                </span>
-              </h1>
-              <p className="text-slate-500 dark:text-[#A7A7A7] text-[11px]">آلفادسک • مدیریت ارتباط و پرسنل</p>
+        {/* Brand Header + Always-Visible Live Persian Date & Clock */}
+        <div className="p-4 sm:px-5 sm:pt-5 pb-3 border-b border-slate-200 dark:border-[#181818] lg:border-none">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <BrandLogo size="sm" />
+              <div>
+                <h1 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-1.5">
+                  <span>AlphaDesk</span>
+                  <span className="text-emerald-700 bg-emerald-100 dark:text-[#1DB954] dark:bg-[#1DB954]/15 text-xs font-mono font-bold px-1.5 py-0.5 rounded">
+                    CRM
+                  </span>
+                </h1>
+                <p className="text-slate-500 dark:text-[#A7A7A7] text-[11px]">آلفادسک • مدیریت ارتباط و پرسنل</p>
+              </div>
             </div>
+
+            {/* Close button on mobile */}
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#181818] text-slate-600 hover:text-slate-900 dark:text-[#A7A7A7] dark:hover:text-white border border-slate-200 dark:border-transparent transition-colors cursor-pointer"
+              aria-label="بستن منو"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          {/* Close button on mobile */}
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#181818] text-slate-600 hover:text-slate-900 dark:text-[#A7A7A7] dark:hover:text-white border border-slate-200 dark:border-transparent transition-colors cursor-pointer"
-            aria-label="بستن منو"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <SidebarLiveClock />
         </div>
 
         {/* Active Organization Switcher in Sidebar */}

@@ -36,12 +36,15 @@ import {
   Camera,
   ImageIcon,
   Award,
+  Copy,
+  Landmark,
 } from 'lucide-react';
 import {
   LeaveRequest,
   SalaryAdvanceRequest,
   PayrollAdjustment,
   Personnel,
+  PersonnelBankAccount,
   AuthUser,
   LeaveType,
   RequestStatus,
@@ -53,11 +56,17 @@ import {
   formatPersianDateTime,
   formatToman,
   toPersianDigits,
+  formatMoneyInput,
+  parseMoneyInput,
+  handleNumericFocus,
   gregorianIsoToJalali,
   getTodayJalali,
   JALALI_MONTH_NAMES,
   getAvatarUrl,
+  computeInclusiveLeaveDays,
   compressImage,
+  getPersonnelBankAccounts,
+  formatCardNumber,
 } from '../utils';
 import { PersianDatePicker } from './PersianDatePicker';
 import { uploadAvatar, fetchLeaveRequests, fetchAdvanceRequests, fetchPayrollAdjustments } from '../api';
@@ -66,6 +75,7 @@ import { PasswordTab } from './personal-portal/PasswordTab';
 import { LeaveRequestsTab } from './personal-portal/LeaveRequestsTab';
 import { AdvanceRequestsTab } from './personal-portal/AdvanceRequestsTab';
 import { BonusRequestsTab } from './personal-portal/BonusRequestsTab';
+import { PersonnelNameWithAvatar } from './PersonnelAvatar';
 
 export type PortalTab = 'profile' | 'advance' | 'leave' | 'bonuses' | 'logout';
 
@@ -172,12 +182,22 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   const [profileAvatar, setProfileAvatar] = useState(
     currentPersonnel?.profile_image || currentPersonnel?.avatar || (currentPersonnel as any)?.avater || currentUser?.avatar || (currentUser as any)?.avater || ''
   );
-  const [profileBankCard, setProfileBankCard] = useState(currentPersonnel?.bank_card_number || '');
-  const [profileIban, setProfileIban] = useState(currentPersonnel?.iban || '');
+  const [profileBankAccounts, setProfileBankAccounts] = useState<PersonnelBankAccount[]>(() =>
+    getPersonnelBankAccounts(currentPersonnel)
+  );
   const [profileNationalId, setProfileNationalId] = useState(currentPersonnel?.national_id || '');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const savedBankAccounts = useMemo(
+    () => getPersonnelBankAccounts(currentPersonnel),
+    [currentPersonnel]
+  );
+
+  const canApproveAdvances = Boolean(
+    isAdmin || currentPersonnel?.permissions?.can_approve_advances
+  );
 
   useEffect(() => {
     const avatarToUse =
@@ -189,8 +209,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
     if (currentPersonnel?.name || currentUser?.name) setProfileName(currentPersonnel?.name || currentUser?.name || '');
     if (currentPersonnel?.username || currentUser?.username) setProfileUsername(currentPersonnel?.username || currentUser?.username || '');
     if (currentPersonnel?.phone) setProfilePhone(currentPersonnel.phone);
-    if (currentPersonnel?.bank_card_number) setProfileBankCard(currentPersonnel.bank_card_number);
-    if (currentPersonnel?.iban) setProfileIban(currentPersonnel.iban);
+    setProfileBankAccounts(getPersonnelBankAccounts(currentPersonnel));
     if (currentPersonnel?.national_id) setProfileNationalId(currentPersonnel.national_id);
   }, [currentPersonnel, currentUser]);
 
@@ -199,6 +218,26 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
       ? currentPersonnel.role === 'admin'
       : Boolean(isAdmin && currentUser?.is_admin && currentUser?.app_role === 'admin')
   );
+
+  const buildProfileBankPayload = () => {
+    const cleanAccounts = profileBankAccounts
+      .filter(
+        (acc) =>
+          (acc.card_number || '').trim() ||
+          (acc.iban || '').trim() ||
+          (acc.account_number || '').trim()
+      )
+      .map((acc, idx, arr) => ({
+        ...acc,
+        is_default: arr.some((x) => x.is_default) ? Boolean(acc.is_default) : idx === 0,
+      }));
+    const primary = cleanAccounts.find((a) => a.is_default) || cleanAccounts[0];
+    return {
+      bank_accounts: cleanAccounts,
+      bank_card_number: primary?.card_number || '',
+      iban: primary?.iban || primary?.account_number || '',
+    };
+  };
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -221,6 +260,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
         setProfileAvatar(res.avatarUrl);
         // Immediately persist to profile so header, sidebar, and colleague list update instantly
         try {
+          const bankPayload = buildProfileBankPayload();
           const updatePayload: UserProfileUpdatePayload = canEditIdentity
             ? {
                 name: profileName,
@@ -228,15 +268,13 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
                 phone: profilePhone,
                 profile_image: res.avatarUrl,
                 avatar: res.avatarUrl,
-                bank_card_number: profileBankCard,
-                iban: profileIban,
+                ...bankPayload,
                 national_id: profileNationalId,
               }
             : {
                 profile_image: res.avatarUrl,
                 avatar: res.avatarUrl,
-                bank_card_number: profileBankCard,
-                iban: profileIban,
+                ...bankPayload,
               };
           await onUpdateProfile(updatePayload);
         } catch {}
@@ -271,15 +309,55 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
 
   // Salary Advance Form State
-  const [advanceAmount, setAdvanceAmount] = useState<string>('5000000');
+  const [advanceAmount, setAdvanceAmount] = useState<string>('');
   const [advanceMonth, setAdvanceMonth] = useState('مهر ۱۴۰۵');
   const [advanceNeededDate, setAdvanceNeededDate] = useState(
     new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
   );
   const [advanceReason, setAdvanceReason] = useState('');
-  const [advanceCard, setAdvanceCard] = useState(profileBankCard || '');
-  const [advanceIban, setAdvanceIban] = useState(profileIban || '');
+  const [selectedAdvanceAccountId, setSelectedAdvanceAccountId] = useState<string>(() => {
+    const accs = getPersonnelBankAccounts(currentPersonnel);
+    if (accs.length > 0) {
+      const def = accs.find((a) => a.is_default) || accs[0];
+      return def.id;
+    }
+    return 'manual';
+  });
+  const [advanceCard, setAdvanceCard] = useState('');
+  const [advanceIban, setAdvanceIban] = useState('');
   const [isSubmittingAdvance, setIsSubmittingAdvance] = useState(false);
+
+  const prevSavedAccountsCountRef = useRef<number>(savedBankAccounts.length);
+  useEffect(() => {
+    if (savedBankAccounts.length >= 2) {
+      const exists = savedBankAccounts.some((a) => a.id === selectedAdvanceAccountId);
+      if (!exists) {
+        const def = savedBankAccounts.find((a) => a.is_default) || savedBankAccounts[0];
+        setSelectedAdvanceAccountId(def.id);
+      }
+    } else if (savedBankAccounts.length === 1) {
+      const exists = savedBankAccounts.some((a) => a.id === selectedAdvanceAccountId);
+      if (prevSavedAccountsCountRef.current === 0 || (!exists && selectedAdvanceAccountId !== 'manual')) {
+        setSelectedAdvanceAccountId(savedBankAccounts[0].id);
+      }
+    } else {
+      setSelectedAdvanceAccountId('manual');
+    }
+    prevSavedAccountsCountRef.current = savedBankAccounts.length;
+  }, [savedBankAccounts, selectedAdvanceAccountId]);
+
+  const [copiedBankKey, setCopiedBankKey] = useState<string | null>(null);
+  const handleCopyBankField = async (value: string, key: string, label: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedBankKey(key);
+      showToast(`${label} با موفقیت کپی شد.`, 'success');
+      setTimeout(() => setCopiedBankKey((prev) => (prev === key ? null : prev)), 2000);
+    } catch {
+      showToast('امکان کپی خودکار وجود نداشت.', 'error');
+    }
+  };
 
   // Admin Review State
   const [reviewModalItem, setReviewModalItem] = useState<{
@@ -315,6 +393,12 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
     }
   }, [leaveType, leaveStartTime, leaveEndTime]);
 
+  // Auto calculate daily duration (inclusive days)
+  const calculatedDailyDuration = useMemo(() => {
+    if (leaveType !== 'daily' || !leaveStartDate) return 0;
+    return computeInclusiveLeaveDays(leaveStartDate, leaveEndDate || leaveStartDate);
+  }, [leaveType, leaveStartDate, leaveEndDate]);
+
   // Handle Profile Update
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -324,6 +408,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
     }
     setIsSavingProfile(true);
     try {
+      const bankPayload = buildProfileBankPayload();
       const payload: UserProfileUpdatePayload = canEditIdentity
         ? {
             name: profileName,
@@ -331,22 +416,20 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
             phone: profilePhone,
             profile_image: profileAvatar,
             avatar: profileAvatar,
-            bank_card_number: profileBankCard,
-            iban: profileIban,
+            ...bankPayload,
             national_id: profileNationalId,
           }
         : {
             profile_image: profileAvatar,
             avatar: profileAvatar,
-            bank_card_number: profileBankCard,
-            iban: profileIban,
+            ...bankPayload,
           };
 
       await onUpdateProfile(payload);
       showToast(
         canEditIdentity
           ? 'مشخصات پروفایل با موفقیت ذخیره شد.'
-          : 'تصویر پروفایل و اطلاعات بانکی با موفقیت ذخیره شد.',
+          : 'تصویر پروفایل و حساب‌های بانکی با موفقیت ذخیره شد.',
         'success'
       );
     } catch (err: any) {
@@ -387,6 +470,10 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   // Handle Submit Leave Request
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (leaveType === 'daily' && calculatedDailyDuration <= 0) {
+      showToast('تاریخ پایان مرخصی نمی‌تواند قبل از تاریخ شروع باشد.', 'error');
+      return;
+    }
     if (!leaveReason.trim()) {
       showToast('لطفاً علت مرخصی را شرح دهید.', 'error');
       return;
@@ -400,6 +487,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
         start_time: leaveType === 'hourly' ? leaveStartTime : null,
         end_time: leaveType === 'hourly' ? leaveEndTime : null,
         hours_count: leaveType === 'hourly' ? calculatedHourlyDuration : null,
+        days_count: leaveType === 'daily' ? calculatedDailyDuration : null,
         reason: leaveReason,
         personnel_id: currentPersonnel?.id || currentUser?.id || 'p-1',
         personnel_name: currentPersonnel?.name || currentUser?.name || 'کارشناس شرکت',
@@ -417,7 +505,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
   // Handle Submit Advance Request
   const handleSubmitAdvance = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numAmount = Number(advanceAmount.replace(/[^0-9]/g, ''));
+    const numAmount = parseMoneyInput(advanceAmount);
     if (!numAmount || numAmount <= 0) {
       showToast('لطفاً مبلغ معتبری برای مساعده وارد کنید.', 'error');
       return;
@@ -426,6 +514,31 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
       showToast('لطفاً علت درخواست مساعده را ذکر کنید.', 'error');
       return;
     }
+
+    let bankCardToSend = '';
+    let ibanToSend = '';
+
+    if (savedBankAccounts.length >= 2) {
+      const chosen = savedBankAccounts.find((a) => a.id === selectedAdvanceAccountId);
+      if (!chosen) {
+        showToast('لطفاً یکی از شماره حساب‌های ثبت‌شده خود را برای واریز انتخاب کنید.', 'error');
+        return;
+      }
+      bankCardToSend = chosen.card_number || '';
+      ibanToSend = chosen.iban || chosen.account_number || '';
+    } else if (savedBankAccounts.length === 1 && selectedAdvanceAccountId !== 'manual') {
+      const chosen = savedBankAccounts[0];
+      bankCardToSend = chosen.card_number || '';
+      ibanToSend = chosen.iban || chosen.account_number || '';
+    } else {
+      bankCardToSend = advanceCard.trim();
+      ibanToSend = advanceIban.trim().toUpperCase();
+      if (!bankCardToSend && !ibanToSend) {
+        showToast('لطفاً شماره کارت یا شماره شبا جهت واریز را وارد کنید.', 'error');
+        return;
+      }
+    }
+
     setIsSubmittingAdvance(true);
     try {
       await onCreateAdvanceRequest({
@@ -433,13 +546,18 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
         target_month: advanceMonth,
         needed_date: advanceNeededDate,
         reason: advanceReason,
-        bank_card_number: advanceCard || profileBankCard,
-        iban: advanceIban || profileIban,
+        bank_card_number: bankCardToSend,
+        iban: ibanToSend,
         personnel_id: currentPersonnel?.id || currentUser?.id || 'p-1',
         personnel_name: currentPersonnel?.name || currentUser?.name || 'کارشناس شرکت',
       });
       showToast('درخواست مساعده با موفقیت ثبت شد و در صف بررسی مدیریت قرار گرفت.', 'success');
+      setAdvanceAmount('');
       setAdvanceReason('');
+      if (selectedAdvanceAccountId === 'manual') {
+        setAdvanceCard('');
+        setAdvanceIban('');
+      }
       reloadRequests();
     } catch (err: any) {
       showToast(err.message || 'خطا در ثبت درخواست مساعده', 'error');
@@ -466,7 +584,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
       } else {
         const approvedNum =
           reviewAction === 'approved' && reviewApprovedAmount
-            ? Number(reviewApprovedAmount.replace(/[^0-9]/g, ''))
+            ? parseMoneyInput(reviewApprovedAmount)
             : (reviewModalItem.item as SalaryAdvanceRequest).amount;
 
         await onUpdateAdvanceStatus(
@@ -700,10 +818,8 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
               setProfileNationalId={setProfileNationalId}
               currentPersonnel={currentPersonnel}
               currentUser={currentUser}
-              profileBankCard={profileBankCard}
-              setProfileBankCard={setProfileBankCard}
-              profileIban={profileIban}
-              setProfileIban={setProfileIban}
+              profileBankAccounts={profileBankAccounts}
+              setProfileBankAccounts={setProfileBankAccounts}
               profileAvatar={profileAvatar}
               setProfileAvatar={setProfileAvatar}
               isSavingProfile={isSavingProfile}
@@ -747,6 +863,7 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
           leaveEndTime={leaveEndTime}
           setLeaveEndTime={setLeaveEndTime}
           calculatedHourlyDuration={calculatedHourlyDuration}
+          calculatedDailyDuration={calculatedDailyDuration}
           leaveReason={leaveReason}
           setLeaveReason={setLeaveReason}
           isSubmittingLeave={isSubmittingLeave}
@@ -776,6 +893,9 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
           setAdvanceMonth={setAdvanceMonth}
           advanceNeededDate={advanceNeededDate}
           setAdvanceNeededDate={setAdvanceNeededDate}
+          savedBankAccounts={savedBankAccounts}
+          selectedAdvanceAccountId={selectedAdvanceAccountId}
+          setSelectedAdvanceAccountId={setSelectedAdvanceAccountId}
           advanceCard={advanceCard}
           setAdvanceCard={setAdvanceCard}
           advanceIban={advanceIban}
@@ -785,6 +905,10 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
           isSubmittingAdvance={isSubmittingAdvance}
           handleSubmitAdvance={handleSubmitAdvance}
           isAdmin={isAdmin}
+          canApproveAdvances={canApproveAdvances}
+          personnelList={personnelList}
+          onGoToProfile={() => setActiveTab('profile')}
+          showToast={showToast}
           filteredAdvanceRequests={filteredAdvanceRequests}
           advanceStatusFilter={advanceStatusFilter}
           setAdvanceStatusFilter={setAdvanceStatusFilter}
@@ -846,18 +970,137 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
             </div>
 
             <div className="space-y-3 bg-slate-50 dark:bg-[#121212] p-3.5 rounded-xl border border-slate-200 dark:border-[#222] text-xs">
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center">
                 <span className="text-slate-500 dark:text-[#888]">کارشناس متقاضی:</span>
-                <span className="font-bold text-slate-900 dark:text-white">{reviewModalItem.item.personnel_name}</span>
+                <PersonnelNameWithAvatar
+                  name={reviewModalItem.item.personnel_name}
+                  personnelId={reviewModalItem.item.personnel_id}
+                  size="sm"
+                  textClassName="font-bold text-slate-900 dark:text-white"
+                />
               </div>
-              {reviewModalItem.type === 'advance' && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-[#888]">مبلغ درخواستی:</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954]">
-                    {formatToman((reviewModalItem.item as SalaryAdvanceRequest).amount)}
-                  </span>
-                </div>
-              )}
+              {reviewModalItem.type === 'advance' && (() => {
+                const advReq = reviewModalItem.item as SalaryAdvanceRequest;
+                const applicantP = personnelList.find(
+                  (p) =>
+                    (advReq.personnel_id && (String(p.id) === String(advReq.personnel_id) || String(p.user_id || '') === String(advReq.personnel_id))) ||
+                    (advReq.personnel_name && p.name === advReq.personnel_name)
+                );
+                const applicantAccounts = getPersonnelBankAccounts(applicantP);
+                const matchedAcc = applicantAccounts.find(
+                  (a) =>
+                    (advReq.bank_card_number && a.card_number && a.card_number === advReq.bank_card_number) ||
+                    (advReq.iban && (a.iban === advReq.iban || a.account_number === advReq.iban))
+                );
+                const fallbackAcc = applicantAccounts.find((a) => a.is_default) || applicantAccounts[0];
+                const payoutCard = advReq.bank_card_number || fallbackAcc?.card_number || '';
+                const payoutIban = advReq.iban || fallbackAcc?.iban || fallbackAcc?.account_number || '';
+                const payoutAccountNo = matchedAcc?.account_number && matchedAcc.account_number !== payoutIban ? matchedAcc.account_number : '';
+                const payoutBankName = matchedAcc?.bank_name || (!advReq.bank_card_number && !advReq.iban ? fallbackAcc?.bank_name : '') || '';
+
+                return (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 dark:text-[#888]">مبلغ درخواستی:</span>
+                      <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954]">
+                        {formatToman(advReq.amount)}
+                      </span>
+                    </div>
+
+                    {/* Payout Bank Details Box for Manager */}
+                    <div className="p-3 rounded-xl bg-emerald-500/8 dark:bg-[#1DB954]/10 border border-emerald-500/30 dark:border-[#1DB954]/30 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-emerald-700 dark:text-[#1DB954] font-bold text-[11px]">
+                          <Landmark className="w-3.5 h-3.5" />
+                          <span>اطلاعات حساب بانکی همکار جهت واریز</span>
+                        </div>
+                        {payoutBankName && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-[#1DB954] font-bold">
+                            {payoutBankName}
+                          </span>
+                        )}
+                      </div>
+
+                      {payoutCard || payoutIban ? (
+                        <div className="space-y-1.5">
+                          {payoutCard && (
+                            <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#181818] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2c2c2c]">
+                              <span className="text-[11px] text-slate-500 dark:text-[#999]">شماره کارت:</span>
+                              <div className="flex items-center gap-2">
+                                <span dir="ltr" className="font-mono font-bold text-xs text-slate-900 dark:text-white tracking-wider">
+                                  {formatCardNumber(payoutCard)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyBankField(payoutCard, 'modal-card', 'شماره کارت')}
+                                  className="p-1 rounded-md bg-slate-100 hover:bg-emerald-500/15 dark:bg-[#242424] dark:hover:bg-[#1DB954]/20 text-slate-600 dark:text-[#bbb] hover:text-emerald-600 dark:hover:text-[#1DB954] transition-colors cursor-pointer"
+                                  title="کپی شماره کارت"
+                                >
+                                  {copiedBankKey === 'modal-card' ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {payoutIban && (
+                            <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#181818] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2c2c2c]">
+                              <span className="text-[11px] text-slate-500 dark:text-[#999]">شماره شبا / حساب:</span>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span dir="ltr" className="font-mono font-bold text-[11px] text-slate-900 dark:text-white truncate">
+                                  {payoutIban}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyBankField(payoutIban, 'modal-iban', 'شماره شبا / حساب')}
+                                  className="p-1 rounded-md bg-slate-100 hover:bg-emerald-500/15 dark:bg-[#242424] dark:hover:bg-[#1DB954]/20 text-slate-600 dark:text-[#bbb] hover:text-emerald-600 dark:hover:text-[#1DB954] transition-colors shrink-0 cursor-pointer"
+                                  title="کپی شماره شبا / حساب"
+                                >
+                                  {copiedBankKey === 'modal-iban' ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {payoutAccountNo && (
+                            <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#181818] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2c2c2c]">
+                              <span className="text-[11px] text-slate-500 dark:text-[#999]">شماره حساب:</span>
+                              <div className="flex items-center gap-2">
+                                <span dir="ltr" className="font-mono font-bold text-[11px] text-slate-900 dark:text-white">
+                                  {payoutAccountNo}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyBankField(payoutAccountNo, 'modal-acc', 'شماره حساب')}
+                                  className="p-1 rounded-md bg-slate-100 hover:bg-emerald-500/15 dark:bg-[#242424] dark:hover:bg-[#1DB954]/20 text-slate-600 dark:text-[#bbb] hover:text-emerald-600 dark:hover:text-[#1DB954] transition-colors cursor-pointer"
+                                  title="کپی شماره حساب"
+                                >
+                                  {copiedBankKey === 'modal-acc' ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                          شماره کارت یا شماره حسابی برای این درخواست ثبت نشده است.
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
               <div>
                 <span className="text-slate-500 dark:text-[#888] block mb-1">شرح علت:</span>
                 <p className="text-slate-800 dark:text-white leading-relaxed bg-white dark:bg-[#181818] p-2 rounded-lg border border-slate-200 dark:border-[#282828]">
@@ -907,10 +1150,13 @@ export const PersonalPortalView: React.FC<PersonalPortalViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9,]*"
                     dir="ltr"
-                    value={reviewApprovedAmount}
-                    onChange={(e) => setReviewApprovedAmount(e.target.value)}
-                    className="w-full h-10 px-3 bg-slate-50 dark:bg-[#121212] rounded-xl text-xs text-slate-900 dark:text-white border border-slate-200 dark:border-[#2c2c2c] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono font-bold"
+                    value={formatMoneyInput(reviewApprovedAmount)}
+                    onChange={(e) => setReviewApprovedAmount(formatMoneyInput(e.target.value))}
+                    onFocus={(e) => handleNumericFocus(e, () => setReviewApprovedAmount(''))}
+                    className="w-full h-10 px-3 bg-slate-50 dark:bg-[#121212] rounded-xl text-xs text-slate-900 dark:text-white border border-slate-200 dark:border-[#2c2c2c] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono font-bold tabular-nums"
                   />
                 </div>
               )}

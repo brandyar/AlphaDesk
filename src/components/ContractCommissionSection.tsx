@@ -1,7 +1,7 @@
 import React from 'react';
 import { Percent, PackagePlus, Plus, Trash2, Info, Calculator } from 'lucide-react';
 import { ReportCommissionType } from '../types';
-import { formatToman, toPersianDigits } from '../utils';
+import { formatToman, toPersianDigits, sanitizeDigits, formatMoneyInput, handleNumericFocus } from '../utils';
 
 export interface UnitItemDraft {
   id: string;
@@ -63,21 +63,14 @@ export const ContractCommissionSection: React.FC<ContractCommissionSectionProps>
   onUnitItemsChange,
   compact = false,
 }) => {
-  const formatDigitsInput = (raw: string) => {
-    const digits = raw.replace(/[^\d]/g, '');
-    if (!digits) return '';
-    return parseInt(digits, 10).toLocaleString('en-US');
-  };
-
   const handleUpdateRow = (id: string, field: keyof UnitItemDraft, value: string) => {
     const next = unitItems.map((row) => {
       if (row.id !== id) return row;
       if (field === 'quantity') {
-        const digits = value.replace(/[^\d]/g, '');
-        return { ...row, quantity: digits };
+        return { ...row, quantity: sanitizeDigits(value) };
       }
       if (field === 'unit_commission') {
-        return { ...row, unit_commission: formatDigitsInput(value) };
+        return { ...row, unit_commission: formatMoneyInput(value) };
       }
       return { ...row, [field]: value };
     });
@@ -231,10 +224,12 @@ export const ContractCommissionSection: React.FC<ContractCommissionSectionProps>
                       type="text"
                       dir="ltr"
                       inputMode="numeric"
+                      pattern="[0-9]*"
                       value={row.quantity}
                       onChange={(e) => handleUpdateRow(row.id, 'quantity', e.target.value)}
+                      onFocus={(e) => handleNumericFocus(e, () => handleUpdateRow(row.id, 'quantity', ''))}
                       placeholder="1"
-                      className="w-full h-8.5 px-2 bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] rounded-lg text-xs text-center font-mono font-bold text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                      className="w-full h-8.5 px-2 bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] rounded-lg text-xs text-center font-mono font-bold tabular-nums text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                     />
                   </div>
 
@@ -247,10 +242,12 @@ export const ContractCommissionSection: React.FC<ContractCommissionSectionProps>
                       type="text"
                       dir="ltr"
                       inputMode="numeric"
+                      pattern="[0-9,]*"
                       value={row.unit_commission}
                       onChange={(e) => handleUpdateRow(row.id, 'unit_commission', e.target.value)}
+                      onFocus={(e) => handleNumericFocus(e, () => handleUpdateRow(row.id, 'unit_commission', ''))}
                       placeholder="500,000"
-                      className="w-full h-8.5 px-2.5 bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] rounded-lg text-xs font-mono font-bold text-left text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                      className="w-full h-8.5 px-2.5 bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] rounded-lg text-xs font-mono font-bold tabular-nums text-left text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                     />
                   </div>
 

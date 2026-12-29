@@ -157,6 +157,822 @@ router.post('/check-duplicate', async (req: Request, res: Response) => {
   res.json(dup || { isDuplicate: false });
 });
 
+// ---------------------------------------------------------------------------
+// LIVE CUSTOMER / PHONE FILE IMPORT (PREVIEW + COMMIT)
+// ---------------------------------------------------------------------------
+interface ParsedPhoneItem {
+  raw: string;
+  normalized: string;
+  channel: 'mobile' | 'landline';
+}
+
+function sanitizeImportText(val: unknown, maxLen = 180): string {
+  if (val === null || val === undefined) return '';
+  return String(val).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function extractImportPhones(row: Record<string, any>): {
+  validPhones: ParsedPhoneItem[];
+  invalidPhones: string[];
+} {
+  const validPhones: ParsedPhoneItem[] = [];
+  const invalidPhones: string[] = [];
+  const seen = new Set<string>();
+
+  const pushRawValue = (rawVal: unknown, hint: 'mobile' | 'landline' | 'auto') => {
+    if (rawVal === null || rawVal === undefined) return;
+    const str = String(rawVal).trim();
+    if (!str) return;
+
+    // Split multi-phone cells by comma, Arabic comma, semicolon, slash, pipe, or newline
+    const tokens = str
+      .split(/[,،;/|\n\r]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    for (const token of tokens) {
+      const normalized = normalizeContactValue(token, hint === 'auto' ? 'mobile' : hint);
+      const digitsOnly = normalized.replace(/[^\d]/g, '');
+
+      // Reject clearly invalid numbers (too short, too long, or all zeros)
+      if (!digitsOnly || digitsOnly.length < 7 || digitsOnly.length > 15 || /^0+$/.test(digitsOnly)) {
+        invalidPhones.push(token.slice(0, 40));
+        continue;
+      }
+
+      // Normalize 10-digit Iranian mobile starting with 9 -> 09xxxxxxxxx
+      let finalNorm = digitsOnly;
+      if (/^9\d{9}$/.test(finalNorm)) {
+        finalNorm = `0${finalNorm}`;
+      } else if (/^989\d{9}$/.test(finalNorm)) {
+        finalNorm = `0${finalNorm.slice(2)}`;
+      } else if (/^00989\d{9}$/.test(finalNorm)) {
+        finalNorm = `0${finalNorm.slice(4)}`;
+      }
+
+      // Iranian mobile numbers starting with 09 must be exactly 11 digits
+      if (finalNorm.startsWith('09') && finalNorm.length !== 11) {
+        invalidPhones.push(token.slice(0, 40));
+        continue;
+      }
+
+      if (seen.has(finalNorm)) continue;
+      seen.add(finalNorm);
+
+      const channel: 'mobile' | 'landline' =
+        hint === 'landline' && !/^09\d{9}$/.test(finalNorm)
+          ? 'landline'
+          : /^09\d{9}$/.test(finalNorm)
+          ? 'mobile'
+          : 'landline';
+
+      validPhones.push({
+        raw: token.slice(0, 40),
+        normalized: finalNorm,
+        channel,
+      });
+    }
+  };
+
+  if (Array.isArray(row.phones)) {
+    for (const p of row.phones) pushRawValue(p, 'auto');
+  }
+  pushRawValue(row.phone, 'auto');
+  pushRawValue(row.mobile, 'mobile');
+  pushRawValue(row.mobile_number, 'mobile');
+  pushRawValue(row.landline, 'landline');
+  pushRawValue(row.manager_phone, 'auto');
+
+  return { validPhones, invalidPhones };
+}
+
+function isMeaningfulCompanyName(name: string): boolean {
+  const cleaned = sanitizeImportText(name, 160);
+  if (cleaned.length < 3) return false;
+  // Do not match on generic placeholders or pure phone numbers
+  const norm = normalizePersianString(cleaned);
+  if (!norm || norm === 'بدون نام' || norm === 'مشتری' || norm === 'مشتری جدید' || norm === 'نامشخص') {
+    return false;
+  }
+  const digits = norm.replace(/[^\d]/g, '');
+  if (digits.length >= 7 && digits.length >= norm.replace(/\s/g, '').length - 2) {
+    return false;
+  }
+  return true;
+}
+
+function collectCustomerNormalizedPhones(c: any): Set<string> {
+  const set = new Set<string>();
+  const addVal = (val: any) => {
+    if (!val) return;
+    const norm = normalizeContactValue(String(val), 'mobile');
+    const digits = norm.replace(/[^\d]/g, '');
+    if (digits.length >= 7) set.add(digits);
+  };
+
+  const fields = [
+    ...(Array.isArray(c.mobile_numbers) ? c.mobile_numbers : [c.mobile_numbers]),
+    ...(Array.isArray(c.landline_numbers) ? c.landline_numbers : [c.landline_numbers]),
+    ...(Array.isArray(c.manager_phones) ? c.manager_phones : [c.manager_phones]),
+    ...(Array.isArray(c.negotiator_phones) ? c.negotiator_phones : [c.negotiator_phones]),
+    c.telegram_phone,
+  ];
+  fields.forEach(addVal);
+
+  if (Array.isArray(c.contacts)) {
+    for (const ct of c.contacts) {
+      if (ct?.value) addVal(ct.value);
+      if (ct?.normalized_value) addVal(ct.normalized_value);
+    }
+  }
+  return set;
+}
+
+async function buildTenantImportIndex(effectiveTenantId: string, forceRefresh = false) {
+  let allCustomers: any[] = [];
+  if (directusUrl && directusAdminToken) {
+    allCustomers = await ensureCustomersCache(forceRefresh);
+  } else {
+    allCustomers = customersData;
+  }
+
+  const tenantCustomers = allCustomers.filter((c) => matchesTenant(c, effectiveTenantId));
+  const phoneToCustomer = new Map<string, any>();
+  const companyToCustomer = new Map<string, any>();
+
+  for (const c of tenantCustomers) {
+    const phones = collectCustomerNormalizedPhones(c);
+    for (const ph of phones) {
+      if (!phoneToCustomer.has(ph)) {
+        phoneToCustomer.set(ph, c);
+      }
+    }
+    if (isMeaningfulCompanyName(c.company_name || '')) {
+      const compKey = normalizePersianString(c.company_name);
+      if (compKey && !companyToCustomer.has(compKey)) {
+        companyToCustomer.set(compKey, c);
+      }
+    }
+  }
+
+  return { tenantCustomers, phoneToCustomer, companyToCustomer };
+}
+
+router.post('/import/preview', async (req: Request, res: Response) => {
+  const userCtx = getRequestUser(req);
+  if (!userCtx.isAuthenticated) {
+    return res.status(401).json({
+      error: 'UNAUTHORIZED',
+      message: 'برای بررسی فایل ورود مشتریان، ابتدا وارد حساب کاربری خود شوید.',
+    });
+  }
+
+  const requestedTenantId =
+    userCtx.isSuperAdmin && req.body?.tenant_id && req.body.tenant_id !== 'all'
+      ? String(req.body.tenant_id)
+      : getRequestTenantId(req) || userCtx.tenantId || '';
+
+  if (!requestedTenantId || requestedTenantId === 'all') {
+    return res.status(400).json({
+      error: 'TENANT_REQUIRED',
+      message: 'لطفاً ابتدا یک سازمان مشخص را از منوی بالا انتخاب کنید و سپس فایل را بارگذاری نمایید.',
+    });
+  }
+
+  const rawRows = req.body?.rows;
+  if (!Array.isArray(rawRows) || rawRows.length === 0) {
+    return res.status(400).json({
+      error: 'EMPTY_ROWS',
+      message: 'هیچ ردیفی برای بررسی در فایل یافت نشد.',
+    });
+  }
+  if (rawRows.length > 2000) {
+    return res.status(400).json({
+      error: 'ROW_LIMIT_EXCEEDED',
+      message: 'حداکثر ۲٬۰۰۰ ردیف در هر فایل قابل بررسی است. لطفاً فایل را به بخش‌های کوچک‌تر تقسیم کنید.',
+    });
+  }
+
+  try {
+    const { phoneToCustomer, companyToCustomer } = await buildTenantImportIndex(requestedTenantId, true);
+
+    const seenPhonesInFile = new Map<string, { rowNumber: number; label: string }>();
+    const seenCompaniesInFile = new Map<string, number>();
+
+    let newCount = 0;
+    let appendCount = 0;
+    let duplicateCount = 0;
+    let invalidCount = 0;
+
+    const previewRows = rawRows.map((row: any, idx: number) => {
+      const rowNumber = Number(row?.row_number) || idx + 1;
+      const companyName = sanitizeImportText(row?.company_name, 160);
+      const managerName = sanitizeImportText(row?.manager_name, 120);
+      const businessType = sanitizeImportText(row?.business_type, 100);
+      const province = sanitizeImportText(row?.province, 80);
+      const city = sanitizeImportText(row?.city, 80);
+      const notes = sanitizeImportText(row?.notes, 500);
+
+      const { validPhones, invalidPhones } = extractImportPhones(row || {});
+
+      if (validPhones.length === 0) {
+        invalidCount++;
+        const reason =
+          invalidPhones.length > 0
+            ? `فرمت شماره نامعتبر است (${invalidPhones.slice(0, 2).join('، ')})`
+            : 'هیچ شماره تماسی در این ردیف وجود ندارد';
+        return {
+          row_number: rowNumber,
+          company_name: companyName,
+          manager_name: managerName,
+          business_type: businessType,
+          province,
+          city,
+          notes,
+          phones: [],
+          invalid_phones: invalidPhones,
+          status: 'invalid' as const,
+          reason,
+        };
+      }
+
+      // Check existing customers in CRM by phone first
+      let matchedCustomer: any = null;
+      const existingPhones: string[] = [];
+      const brandNewPhones: ParsedPhoneItem[] = [];
+
+      for (const p of validPhones) {
+        const foundCust = phoneToCustomer.get(p.normalized);
+        if (foundCust) {
+          existingPhones.push(p.normalized);
+          if (!matchedCustomer) matchedCustomer = foundCust;
+        } else {
+          brandNewPhones.push(p);
+        }
+      }
+
+      // If no phone matched an existing customer, check exact meaningful company name match in same tenant
+      if (!matchedCustomer && isMeaningfulCompanyName(companyName)) {
+        const compKey = normalizePersianString(companyName);
+        if (compKey && companyToCustomer.has(compKey)) {
+          matchedCustomer = companyToCustomer.get(compKey);
+        }
+      }
+
+      if (matchedCustomer) {
+        const existingSet = collectCustomerNormalizedPhones(matchedCustomer);
+        const phonesToAdd = brandNewPhones.filter(
+          (p) => !existingSet.has(p.normalized) && !seenPhonesInFile.has(p.normalized)
+        );
+        const custLabel = matchedCustomer.company_name || matchedCustomer.manager_name || 'مشتری موجود';
+        const marketerLabel = matchedCustomer.assigned_marketer_name || 'تخصیص نیافته';
+
+        if (phonesToAdd.length > 0) {
+          appendCount++;
+          phonesToAdd.forEach((p) =>
+            seenPhonesInFile.set(p.normalized, { rowNumber, label: custLabel })
+          );
+          return {
+            row_number: rowNumber,
+            company_name: companyName || custLabel,
+            manager_name: managerName,
+            business_type: businessType,
+            province,
+            city,
+            notes,
+            phones: validPhones.map((p) => p.normalized),
+            new_phones_to_add: phonesToAdd.map((p) => p.normalized),
+            existing_phones: existingPhones,
+            invalid_phones: invalidPhones,
+            matched_customer_id: String(matchedCustomer.id),
+            matched_customer_name: custLabel,
+            matched_marketer_name: marketerLabel,
+            status: 'append_existing' as const,
+            reason: `${phonesToAdd.length} شماره جدید به مشتری از قبل موجود «${custLabel}» (بازاریاب: ${marketerLabel}) اضافه می‌شود`,
+          };
+        }
+
+        duplicateCount++;
+        return {
+          row_number: rowNumber,
+          company_name: companyName || custLabel,
+          manager_name: managerName,
+          business_type: businessType,
+          province,
+          city,
+          notes,
+          phones: validPhones.map((p) => p.normalized),
+          existing_phones: existingPhones,
+          invalid_phones: invalidPhones,
+          matched_customer_id: String(matchedCustomer.id),
+          matched_customer_name: custLabel,
+          matched_marketer_name: marketerLabel,
+          status: 'duplicate' as const,
+          reason: `شماره قبلاً برای مشتری «${custLabel}» (بازاریاب: ${marketerLabel}) در سیستم ثبت شده است`,
+        };
+      }
+
+      // Check duplicates against earlier rows inside the SAME uploaded file
+      const fileNewPhones: ParsedPhoneItem[] = [];
+      let fileConflictRow: { rowNumber: number; label: string } | null = null;
+      for (const p of validPhones) {
+        const prev = seenPhonesInFile.get(p.normalized);
+        if (prev) {
+          if (!fileConflictRow) fileConflictRow = prev;
+        } else {
+          fileNewPhones.push(p);
+        }
+      }
+
+      if (fileNewPhones.length === 0 && fileConflictRow) {
+        duplicateCount++;
+        return {
+          row_number: rowNumber,
+          company_name: companyName,
+          manager_name: managerName,
+          business_type: businessType,
+          province,
+          city,
+          notes,
+          phones: validPhones.map((p) => p.normalized),
+          invalid_phones: invalidPhones,
+          status: 'duplicate' as const,
+          reason: `شماره تکراری درون فایل (مشابه ردیف ${fileConflictRow.rowNumber}${
+            fileConflictRow.label ? ` — ${fileConflictRow.label}` : ''
+          })`,
+        };
+      }
+
+      // Check if an earlier row in this same file already has the exact same meaningful company name
+      const compKey = isMeaningfulCompanyName(companyName) ? normalizePersianString(companyName) : '';
+      const earlierCompanyRow = compKey ? seenCompaniesInFile.get(compKey) : undefined;
+
+      fileNewPhones.forEach((p) =>
+        seenPhonesInFile.set(p.normalized, { rowNumber, label: companyName || managerName || p.normalized })
+      );
+      if (compKey && !earlierCompanyRow) {
+        seenCompaniesInFile.set(compKey, rowNumber);
+      }
+
+      if (earlierCompanyRow) {
+        appendCount++;
+        return {
+          row_number: rowNumber,
+          company_name: companyName,
+          manager_name: managerName,
+          business_type: businessType,
+          province,
+          city,
+          notes,
+          phones: validPhones.map((p) => p.normalized),
+          new_phones_to_add: fileNewPhones.map((p) => p.normalized),
+          invalid_phones: invalidPhones,
+          matched_customer_name: companyName,
+          status: 'append_existing' as const,
+          reason: `شماره جدید به مشتری «${companyName}» (ثبت‌شده در ردیف ${earlierCompanyRow} همین فایل) اضافه می‌شود`,
+        };
+      }
+
+      newCount++;
+      return {
+        row_number: rowNumber,
+        company_name: companyName || managerName || fileNewPhones[0].normalized,
+        manager_name: managerName,
+        business_type: businessType,
+        province,
+        city,
+        notes,
+        phones: fileNewPhones.map((p) => p.normalized),
+        invalid_phones: invalidPhones,
+        status: 'new' as const,
+        reason:
+          invalidPhones.length > 0
+            ? `آماده ثبت مشتری جدید (${invalidPhones.length} مورد نامعتبر در همین ردیف نادیده گرفته شد)`
+            : 'آماده ثبت به عنوان مشتری جدید',
+      };
+    });
+
+    return res.json({
+      summary: {
+        total: rawRows.length,
+        new_count: newCount,
+        append_count: appendCount,
+        duplicate_count: duplicateCount,
+        invalid_count: invalidCount,
+      },
+      rows: previewRows,
+    });
+  } catch (err: any) {
+    console.error('Customer import preview error:', err?.message || err);
+    return res.status(500).json({
+      error: 'IMPORT_PREVIEW_FAILED',
+      message: 'خطا در بررسی فایل ورودی مشتریان. لطفاً دوباره تلاش کنید.',
+    });
+  }
+});
+
+router.post('/import/commit', async (req: Request, res: Response) => {
+  const userCtx = getRequestUser(req);
+  if (!userCtx.isAuthenticated) {
+    return res.status(401).json({
+      error: 'UNAUTHORIZED',
+      message: 'برای درون‌ریزی مشتریان باید وارد حساب کاربری خود شوید.',
+    });
+  }
+
+  const requestedTenantId =
+    userCtx.isSuperAdmin && req.body?.tenant_id && req.body.tenant_id !== 'all'
+      ? String(req.body.tenant_id)
+      : getRequestTenantId(req) || userCtx.tenantId || '';
+
+  if (!requestedTenantId || requestedTenantId === 'all') {
+    return res.status(400).json({
+      error: 'TENANT_REQUIRED',
+      message: 'لطفاً ابتدا یک سازمان مشخص را انتخاب کنید.',
+    });
+  }
+
+  const rawRows = req.body?.rows;
+  if (!Array.isArray(rawRows) || rawRows.length === 0) {
+    return res.status(400).json({
+      error: 'EMPTY_ROWS',
+      message: 'هیچ ردیفی برای ثبت ارسال نشده است.',
+    });
+  }
+  if (rawRows.length > 250) {
+    return res.status(400).json({
+      error: 'CHUNK_TOO_LARGE',
+      message: 'حداکثر ۲۵۰ ردیف در هر بسته قابل ثبت است.',
+    });
+  }
+
+  const options = req.body?.options || {};
+  const appendToExisting = options.append_to_existing !== false;
+  const durationDaysRaw = parseInt(String(options.assignment_duration_days || 10), 10);
+  const assignmentDurationDays =
+    Number.isFinite(durationDaysRaw) && durationDaysRaw >= 1 && durationDaysRaw <= 365
+      ? durationDaysRaw
+      : 10;
+  const defaultStatus = sanitizeImportText(options.default_status || 'تماس برقرار نشده', 60) || 'تماس برقرار نشده';
+
+  // Role-safe marketer assignment: non-admins can ONLY assign to themselves
+  const canAssignOthers = Boolean(
+    userCtx.isSuperAdmin ||
+      userCtx.isAdmin ||
+      userCtx.userRole === 'admin' ||
+      userCtx.userRole === 'sales_manager'
+  );
+
+  let marketerId: string | null =
+    canAssignOthers && options.assigned_marketer_id
+      ? sanitizeImportText(options.assigned_marketer_id, 100)
+      : userCtx.personnelId || userCtx.userId || null;
+  let marketerName: string =
+    canAssignOthers && options.assigned_marketer_name
+      ? sanitizeImportText(options.assigned_marketer_name, 120)
+      : userCtx.userName || 'تخصیص نیافته';
+
+  if (marketerId) {
+    const resolved = await resolvePersonnelId(marketerId, marketerName);
+    marketerId = resolved.personnelId;
+    if (resolved.personnelName) marketerName = resolved.personnelName;
+  }
+
+  try {
+    const { phoneToCustomer, companyToCustomer } = await buildTenantImportIndex(requestedTenantId, false);
+
+    // Check remaining tenant customer quota once upfront for non-super-admins
+    let remainingQuota = Infinity;
+    let quotaMaxLabel = 0;
+    if (!userCtx.isSuperAdmin) {
+      const quota = await checkCustomerQuota(requestedTenantId);
+      quotaMaxLabel = quota.max ?? 0;
+      if (!quota.allowed) {
+        remainingQuota = 0;
+      } else if (typeof quota.max === 'number' && quota.max > 0) {
+        remainingQuota = Math.max(0, quota.max - quota.current);
+      }
+    }
+
+    let importedCount = 0;
+    let appendedCount = 0;
+    let duplicateCount = 0;
+    let failedCount = 0;
+    let anyMutation = false;
+
+    const results: Array<{
+      row_number: number;
+      company_name: string;
+      phones: string[];
+      outcome: 'imported' | 'appended' | 'duplicate' | 'failed';
+      reason: string;
+      customer_id?: string;
+      matched_customer_name?: string;
+      added_phones?: string[];
+    }> = [];
+
+    for (let idx = 0; idx < rawRows.length; idx++) {
+      const row = rawRows[idx] || {};
+      const rowNumber = Number(row.row_number) || idx + 1;
+      const companyName = sanitizeImportText(row.company_name, 160);
+      const managerName = sanitizeImportText(row.manager_name, 120);
+      const businessType = sanitizeImportText(row.business_type, 100);
+      const province = sanitizeImportText(row.province, 80);
+      const city = sanitizeImportText(row.city, 80);
+      const notes = sanitizeImportText(row.notes, 500);
+
+      const { validPhones, invalidPhones } = extractImportPhones(row);
+
+      if (validPhones.length === 0) {
+        failedCount++;
+        results.push({
+          row_number: rowNumber,
+          company_name: companyName,
+          phones: [],
+          outcome: 'failed',
+          reason:
+            invalidPhones.length > 0
+              ? `شماره تماس نامعتبر (${invalidPhones.slice(0, 2).join('، ')})`
+              : 'شماره تماس وارد نشده است',
+        });
+        continue;
+      }
+
+      // Live re-check against current index (including items created earlier in this batch)
+      let matchedCustomer: any = null;
+      for (const p of validPhones) {
+        const existing = phoneToCustomer.get(p.normalized);
+        if (existing) {
+          matchedCustomer = existing;
+          break;
+        }
+      }
+      if (!matchedCustomer && isMeaningfulCompanyName(companyName)) {
+        const compKey = normalizePersianString(companyName);
+        if (compKey && companyToCustomer.has(compKey)) {
+          matchedCustomer = companyToCustomer.get(compKey);
+        }
+      }
+
+      // CASE 1: Existing customer matched -> Append new phones or skip as duplicate
+      if (matchedCustomer) {
+        const existingSet = collectCustomerNormalizedPhones(matchedCustomer);
+        const phonesToAdd = validPhones.filter(
+          (p) => !existingSet.has(p.normalized) && !phoneToCustomer.has(p.normalized)
+        );
+        const custLabel = matchedCustomer.company_name || matchedCustomer.manager_name || 'مشتری موجود';
+        const marketerLabel = matchedCustomer.assigned_marketer_name || 'تخصیص نیافته';
+
+        if (phonesToAdd.length === 0) {
+          duplicateCount++;
+          results.push({
+            row_number: rowNumber,
+            company_name: companyName || custLabel,
+            phones: validPhones.map((p) => p.normalized),
+            outcome: 'duplicate',
+            customer_id: String(matchedCustomer.id),
+            matched_customer_name: custLabel,
+            reason: `شماره تکراری — قبلاً برای «${custLabel}» (${marketerLabel}) ثبت شده است`,
+          });
+          continue;
+        }
+
+        if (!appendToExisting) {
+          duplicateCount++;
+          results.push({
+            row_number: rowNumber,
+            company_name: companyName || custLabel,
+            phones: validPhones.map((p) => p.normalized),
+            outcome: 'duplicate',
+            customer_id: String(matchedCustomer.id),
+            matched_customer_name: custLabel,
+            reason: `مشتری «${custLabel}» از قبل وجود دارد (گزینه افزودن به مشتری موجود غیرفعال بود)`,
+          });
+          continue;
+        }
+
+        try {
+          const existingMobiles = Array.isArray(matchedCustomer.mobile_numbers)
+            ? [...matchedCustomer.mobile_numbers]
+            : matchedCustomer.mobile_numbers
+            ? [String(matchedCustomer.mobile_numbers)]
+            : [];
+          const existingLandlines = Array.isArray(matchedCustomer.landline_numbers)
+            ? [...matchedCustomer.landline_numbers]
+            : matchedCustomer.landline_numbers
+            ? [String(matchedCustomer.landline_numbers)]
+            : [];
+
+          const newContactRecords: CustomerContact[] = [];
+          const nowIso = new Date().toISOString();
+
+          for (const p of phonesToAdd) {
+            if (p.channel === 'mobile') {
+              if (!existingMobiles.includes(p.normalized)) existingMobiles.push(p.normalized);
+            } else {
+              if (!existingLandlines.includes(p.normalized)) existingLandlines.push(p.normalized);
+            }
+            newContactRecords.push({
+              id: crypto.randomUUID(),
+              customer_id: String(matchedCustomer.id),
+              channel_type: p.channel,
+              value: p.normalized,
+              normalized_value: p.normalized,
+              contact_name: managerName || matchedCustomer.manager_name || 'شماره اضافه‌شده از فایل',
+              contact_role: p.channel === 'mobile' ? 'موبایل اضافی' : 'تلفن ثابت اضافی',
+              is_primary: false,
+              notes: notes || 'افزوده‌شده از طریق ایمپورت فایل',
+              date_created: nowIso,
+              date_updated: nowIso,
+            });
+          }
+
+          const patchBody: Record<string, any> = {
+            mobile_numbers: existingMobiles,
+            landline_numbers: existingLandlines,
+            date_updated: nowIso,
+          };
+
+          if (directusUrl && directusAdminToken) {
+            await directusFetch(`/items/customers/${encodeURIComponent(String(matchedCustomer.id))}`, {
+              method: 'PATCH',
+              body: JSON.stringify(patchBody),
+            });
+            for (const ct of newContactRecords) {
+              await directusFetch('/items/customer_contacts', {
+                method: 'POST',
+                body: JSON.stringify(ct),
+              }).catch((ctErr: any) => {
+                console.warn('Import append contact notice:', ctErr?.message);
+              });
+            }
+          } else {
+            newContactRecords.forEach((ct) => contactsData.unshift(ct));
+          }
+
+          // Update in-memory customer & live indexes
+          matchedCustomer.mobile_numbers = existingMobiles;
+          matchedCustomer.landline_numbers = existingLandlines;
+          matchedCustomer.contacts = [
+            ...(Array.isArray(matchedCustomer.contacts) ? matchedCustomer.contacts : []),
+            ...newContactRecords,
+          ];
+          upsertCustomerInCache(computeCustomerExpiration(matchedCustomer));
+          phonesToAdd.forEach((p) => phoneToCustomer.set(p.normalized, matchedCustomer));
+
+          appendedCount++;
+          anyMutation = true;
+          results.push({
+            row_number: rowNumber,
+            company_name: custLabel,
+            phones: validPhones.map((p) => p.normalized),
+            added_phones: phonesToAdd.map((p) => p.normalized),
+            outcome: 'appended',
+            customer_id: String(matchedCustomer.id),
+            matched_customer_name: custLabel,
+            reason: `${phonesToAdd.length} شماره جدید (${phonesToAdd.map((p) => p.normalized).join('، ')}) به مشتری «${custLabel}» اضافه شد`,
+          });
+        } catch (appendErr: any) {
+          failedCount++;
+          results.push({
+            row_number: rowNumber,
+            company_name: custLabel,
+            phones: validPhones.map((p) => p.normalized),
+            outcome: 'failed',
+            reason: `خطا در افزودن شماره به مشتری موجود: ${appendErr?.message || 'خطای سرور'}`,
+          });
+        }
+        continue;
+      }
+
+      // CASE 2: Brand-new customer -> enforce subscription quota
+      if (remainingQuota <= 0) {
+        failedCount++;
+        results.push({
+          row_number: rowNumber,
+          company_name: companyName || managerName || validPhones[0].normalized,
+          phones: validPhones.map((p) => p.normalized),
+          outcome: 'failed',
+          reason: `سقف مجاز پرونده‌های مشتری در پلن اشتراک سازمان (${quotaMaxLabel} پرونده) تکمیل شده است`,
+        });
+        continue;
+      }
+
+      try {
+        const newId = crypto.randomUUID();
+        const mobiles = validPhones.filter((p) => p.channel === 'mobile').map((p) => p.normalized);
+        const landlines = validPhones.filter((p) => p.channel === 'landline').map((p) => p.normalized);
+        const finalCompanyName = companyName || managerName || validPhones[0].normalized;
+
+        const payload = {
+          company_name: finalCompanyName,
+          manager_name: managerName,
+          business_type: businessType,
+          province,
+          city,
+          mobile_numbers: mobiles,
+          landline_numbers: landlines,
+          interview_report: notes,
+          status: defaultStatus,
+          assignment_duration_days: assignmentDurationDays,
+          tenant_id: requestedTenantId,
+        };
+
+        const cleanPayload = cleanCustomerPayloadForDirectus(payload, newId, marketerId, marketerName);
+        const finalContacts = extractCustomerContacts(payload, newId);
+
+        let createdCustomer: any;
+        if (directusUrl && directusAdminToken) {
+          const createdRes = await directusFetch('/items/customers', {
+            method: 'POST',
+            body: JSON.stringify(cleanPayload),
+          });
+          const createdContactsData: CustomerContact[] = [];
+          for (const ct of finalContacts) {
+            try {
+              const ctRes = await directusFetch('/items/customer_contacts', {
+                method: 'POST',
+                body: JSON.stringify(ct),
+              });
+              createdContactsData.push(ctRes?.data || ct);
+            } catch (ctErr: any) {
+              console.warn('Import new contact notice:', ctErr?.message);
+              createdContactsData.push(ct);
+            }
+          }
+          createdCustomer = computeCustomerExpiration({
+            ...(createdRes?.data || cleanPayload),
+            contacts: createdContactsData,
+          });
+          upsertCustomerInCache(createdCustomer);
+        } else {
+          createdCustomer = computeCustomerExpiration({
+            ...cleanPayload,
+            contacts: finalContacts,
+          });
+          customersData.unshift(createdCustomer);
+          finalContacts.forEach((ct) => contactsData.unshift(ct));
+        }
+
+        // Update live indexes immediately so subsequent rows see the newly created customer
+        validPhones.forEach((p) => phoneToCustomer.set(p.normalized, createdCustomer));
+        if (isMeaningfulCompanyName(finalCompanyName)) {
+          const compKey = normalizePersianString(finalCompanyName);
+          if (compKey && !companyToCustomer.has(compKey)) {
+            companyToCustomer.set(compKey, createdCustomer);
+          }
+        }
+
+        if (Number.isFinite(remainingQuota)) {
+          remainingQuota = Math.max(0, remainingQuota - 1);
+        }
+        importedCount++;
+        anyMutation = true;
+
+        results.push({
+          row_number: rowNumber,
+          company_name: finalCompanyName,
+          phones: validPhones.map((p) => p.normalized),
+          outcome: 'imported',
+          customer_id: String(createdCustomer.id),
+          reason: 'با موفقیت به عنوان مشتری جدید ثبت شد',
+        });
+      } catch (createErr: any) {
+        failedCount++;
+        results.push({
+          row_number: rowNumber,
+          company_name: companyName || managerName || validPhones[0].normalized,
+          phones: validPhones.map((p) => p.normalized),
+          outcome: 'failed',
+          reason: `خطا در ثبت مشتری جدید: ${createErr?.message || 'خطای ارتباط با سرور'}`,
+        });
+      }
+    }
+
+    if (anyMutation) {
+      invalidateDashboardSummaryCache();
+      invalidateAnalyticsCache();
+    }
+
+    return res.json({
+      summary: {
+        total: rawRows.length,
+        imported_count: importedCount,
+        appended_count: appendedCount,
+        duplicate_count: duplicateCount,
+        failed_count: failedCount,
+      },
+      results,
+    });
+  } catch (err: any) {
+    console.error('Customer import commit error:', err?.message || err);
+    return res.status(500).json({
+      error: 'IMPORT_COMMIT_FAILED',
+      message: 'خطا در اجرای درون‌ریزی مشتریان. لطفاً دوباره تلاش کنید.',
+    });
+  }
+});
+
 export function matchesCustomerSearch(c: any, searchStr?: string | null): boolean {
   if (!c) return false;
   if (!searchStr || !searchStr.trim()) return true;

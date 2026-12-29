@@ -2,8 +2,9 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { X, MessageSquareText, Building, User, Calendar, Phone, FileCheck2, Hash, DollarSign, PackageCheck, AlertCircle, Lock, Loader2, MapPin } from 'lucide-react';
 import { Customer, CustomerReport, Personnel, NegotiationStatus, AuthUser, ReportCommissionType } from '../types';
 import { PersianDatePicker } from './PersianDatePicker';
-import { formatToman, getCustomerPhoneOptions, isPersonnelActive } from '../utils';
+import { formatToman, getCustomerPhoneOptions, isPersonnelActive, formatMoneyInput, handleNumericFocus } from '../utils';
 import { fetchCustomerById } from '../api';
+import { PersonnelAvatar } from './PersonnelAvatar';
 import {
   ContractCommissionSection,
   UnitItemDraft,
@@ -295,13 +296,7 @@ const AddReportModalContent: React.FC<AddReportModalProps> = ({
   };
 
   const handleAmountChange = (val: string) => {
-    const rawDigits = val.replace(/[^\d]/g, '');
-    if (!rawDigits) {
-      setContractAmount('');
-      return;
-    }
-    const num = parseInt(rawDigits, 10);
-    setContractAmount(num.toLocaleString('en-US'));
+    setContractAmount(formatMoneyInput(val));
   };
 
   return (
@@ -384,8 +379,17 @@ const AddReportModalContent: React.FC<AddReportModalProps> = ({
                           <span>{selectedCustomer.city}</span>
                         </span>
                       )}
-                      <span>
-                        بازاریاب: {selectedCustomer?.assigned_marketer_name || 'بدون بازاریاب'}
+                      <span className="inline-flex items-center gap-1">
+                        <span>بازاریاب:</span>
+                        {selectedCustomer?.assigned_marketer_name && selectedCustomer.assigned_marketer_name !== 'تخصیص نیافته' && (
+                          <PersonnelAvatar
+                            name={selectedCustomer.assigned_marketer_name}
+                            personnelId={selectedCustomer.assigned_marketer_id}
+                            personnelList={personnelList}
+                            size="2xs"
+                          />
+                        )}
+                        <span>{selectedCustomer?.assigned_marketer_name || 'بدون بازاریاب'}</span>
                       </span>
                     </div>
                   </div>
@@ -672,11 +676,14 @@ const AddReportModalContent: React.FC<AddReportModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9,]*"
                     dir="ltr"
                     value={contractAmount}
                     onChange={(e) => handleAmountChange(e.target.value)}
+                    onFocus={(e) => handleNumericFocus(e, () => setContractAmount(''))}
                     placeholder="مثلاً: 25,000,000"
-                    className="w-full h-9 px-3 bg-white dark:bg-[#181818] rounded-lg text-xs text-slate-900 dark:text-white border border-slate-300 dark:border-[#2a2a2a] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono font-bold text-left"
+                    className="w-full h-9 px-3 bg-white dark:bg-[#181818] rounded-lg text-xs text-slate-900 dark:text-white border border-slate-300 dark:border-[#2a2a2a] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono font-bold tabular-nums text-left"
                   />
                 </div>
 

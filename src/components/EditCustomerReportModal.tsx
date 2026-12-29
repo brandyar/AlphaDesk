@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { CustomerReport, NegotiationStatus } from '../types';
 import { updateCustomerReport } from '../api';
-import { NEGOTIATION_STATUS_OPTIONS, toPersianDigits } from '../utils';
+import { NEGOTIATION_STATUS_OPTIONS, toPersianDigits, formatMoneyInput, parseMoneyInput, handleNumericFocus, sanitizeDigits } from '../utils';
 import { PersianDatePicker } from './PersianDatePicker';
 
 interface EditCustomerReportModalProps {
@@ -58,7 +58,7 @@ export const EditCustomerReportModal: React.FC<EditCustomerReportModalProps> = (
       setContractDate(report.contract_date || '');
       setContractAmount(
         report.contract_amount !== null && report.contract_amount !== undefined && report.contract_amount !== 0
-          ? String(report.contract_amount)
+          ? formatMoneyInput(report.contract_amount)
           : ''
       );
       setContractItems(report.contract_items || '');
@@ -98,8 +98,8 @@ export const EditCustomerReportModal: React.FC<EditCustomerReportModalProps> = (
         payload.contract_number = contractNumber.trim() || undefined;
         payload.contract_date = contractDate || undefined;
         payload.contract_items = contractItems.trim() || undefined;
-        const cleanAmount = contractAmount.replace(/[^\d]/g, '');
-        payload.contract_amount = cleanAmount ? Number(cleanAmount) : undefined;
+        const parsedAmt = parseMoneyInput(contractAmount);
+        payload.contract_amount = parsedAmt > 0 ? parsedAmt : undefined;
       }
 
       const updated = await updateCustomerReport(report.id, payload);
@@ -181,9 +181,10 @@ export const EditCustomerReportModal: React.FC<EditCustomerReportModalProps> = (
               </label>
               <input
                 type="tel"
+                inputMode="tel"
                 dir="ltr"
                 value={negotiationPhone}
-                onChange={(e) => setNegotiationPhone(e.target.value)}
+                onChange={(e) => setNegotiationPhone(sanitizeDigits(e.target.value))}
                 className="w-full h-9 px-3 bg-slate-50 dark:bg-[#242424] border border-slate-300 dark:border-[#333] rounded-lg text-xs font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-[#1DB954]"
               />
             </div>
@@ -285,10 +286,14 @@ export const EditCustomerReportModal: React.FC<EditCustomerReportModalProps> = (
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9,]*"
                     dir="ltr"
-                    value={contractAmount}
-                    onChange={(e) => setContractAmount(e.target.value.replace(/[^\d]/g, ''))}
-                    className="w-full h-9 px-3 bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#333] rounded-lg text-xs font-mono"
+                    value={formatMoneyInput(contractAmount)}
+                    onChange={(e) => setContractAmount(formatMoneyInput(e.target.value))}
+                    onFocus={(e) => handleNumericFocus(e, () => setContractAmount(''))}
+                    placeholder="مثلاً: 15,000,000"
+                    className="w-full h-9 px-3 bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#333] rounded-lg text-xs font-mono tabular-nums"
                   />
                 </div>
               </div>

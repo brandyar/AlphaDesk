@@ -233,6 +233,7 @@ export interface PersonnelPermissions {
   never_expire_customers?: boolean;
   report_view_scope?: 'all' | 'own_only' | 'specific_personnel';
   visible_report_personnel_ids?: string[];
+  bank_accounts?: PersonnelBankAccount[];
 }
 
 export interface FamilyContact {
@@ -242,6 +243,15 @@ export interface FamilyContact {
   phone: string;
   phone2?: string;
   notes?: string;
+}
+
+export interface PersonnelBankAccount {
+  id: string;
+  bank_name?: string;
+  card_number?: string;
+  iban?: string;
+  account_number?: string;
+  is_default?: boolean;
 }
 
 export interface Personnel {
@@ -269,6 +279,7 @@ export interface Personnel {
   user_id?: string | null;
   bank_card_number?: string;
   iban?: string;
+  bank_accounts?: PersonnelBankAccount[];
   national_id?: string;
   is_super_admin?: boolean;
   is_tenant_owner?: boolean;
@@ -328,6 +339,7 @@ export interface UserProfileUpdatePayload {
   family_contacts?: FamilyContact[];
   bank_card_number?: string;
   iban?: string;
+  bank_accounts?: PersonnelBankAccount[];
   national_id?: string;
 }
 
@@ -524,6 +536,12 @@ export interface AuthUser {
   app_role: 'admin' | 'marketer' | 'sales_manager' | string;
 }
 
+export interface ImpersonationInfo {
+  active: boolean;
+  admin_name: string;
+  admin_id?: string;
+}
+
 export interface AuthResponse {
   success: boolean;
   access_token: string;
@@ -531,6 +549,8 @@ export interface AuthResponse {
   personnel: Personnel;
   message?: string;
   workday_key?: string;
+  impersonation?: ImpersonationInfo;
+  admin_tenant_id?: string;
 }
 
 export interface RegisterPayload {
@@ -590,6 +610,9 @@ export interface CreateColleaguePayload {
   never_expire_customers?: boolean;
   password?: string;
   status?: string;
+  bank_card_number?: string;
+  iban?: string;
+  bank_accounts?: PersonnelBankAccount[];
 }
 
 export interface BffStatus {

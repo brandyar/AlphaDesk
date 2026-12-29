@@ -36,6 +36,7 @@ import {
 import { Customer, CustomerReport, Personnel, NegotiationStatus, ChannelType, CustomerContact, AuthUser, CustomerPhoneOption, DuplicateCheckResult, ReportCommissionType } from '../types';
 import { checkDuplicateContact, deleteCustomerReport } from '../api';
 import { EditCustomerReportModal } from './EditCustomerReportModal';
+import { PersonnelAvatar } from './PersonnelAvatar';
 import {
   formatTimeRemaining,
   formatPersianDate,
@@ -51,6 +52,8 @@ import {
   isPersonnelActive,
   isPersonnelNeverExpiring,
   isCustomerNeverExpiring,
+  formatMoneyInput,
+  handleNumericFocus,
 } from '../utils';
 import { PersianDatePicker } from './PersianDatePicker';
 import { FreePoolDuplicateAlert } from './FreePoolDuplicateAlert';
@@ -650,7 +653,17 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                 <div>
                   <div className="text-xs text-slate-500 dark:text-[#A7A7A7]">بازاریاب متصل به مشتری</div>
                   <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                    <span>{customer.assigned_marketer_name || 'تخصیص نیافته'}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      {customer.assigned_marketer_name && customer.assigned_marketer_name !== 'تخصیص نیافته' && (
+                        <PersonnelAvatar
+                          name={customer.assigned_marketer_name}
+                          personnelId={customer.assigned_marketer_id}
+                          personnelList={personnelList}
+                          size="sm"
+                        />
+                      )}
+                      <span>{customer.assigned_marketer_name || 'تخصیص نیافته'}</span>
+                    </span>
                     {!hideExpiryForViewer && (
                       customerNeverExpires ? (
                         <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
@@ -709,8 +722,18 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                     </span>
                   </div>
                   {latestReport ? (
-                    <div className="text-[11px] text-slate-500 dark:text-[#777] truncate mt-0.5">
-                      ثبت‌شده توسط {latestReport.negotiator_name || 'کارشناس'} ({formatDisplayDateOnly(latestReport.date_created)})
+                    <div className="text-[11px] text-slate-500 dark:text-[#777] flex items-center gap-1.5 truncate mt-0.5">
+                      <span>ثبت‌شده توسط</span>
+                      <PersonnelAvatar
+                        name={latestReport.negotiator_name}
+                        userId={latestReport.created_by}
+                        personnelList={personnelList}
+                        size="2xs"
+                      />
+                      <span className="font-semibold text-slate-700 dark:text-[#ccc] truncate">
+                        {latestReport.negotiator_name || 'کارشناس'}
+                      </span>
+                      <span className="shrink-0">({formatDisplayDateOnly(latestReport.date_created)})</span>
                     </div>
                   ) : (
                     <div className="text-[11px] text-slate-400 dark:text-[#666] truncate mt-0.5">
@@ -1268,8 +1291,18 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                 </span>
               </div>
               {latestReport ? (
-                <div className="text-[11px] text-slate-500 dark:text-[#888] pt-1 leading-relaxed">
-                  این موعد بر اساس آخرین گزارش پیگیری ثبت‌شده توسط <span className="font-semibold text-slate-800 dark:text-white">{latestReport.negotiator_name || 'کارشناس'}</span> در تاریخ {formatPersianDate(latestReport.date_created)} تنظیم گردیده است.
+                <div className="text-[11px] text-slate-500 dark:text-[#888] pt-1 leading-relaxed flex items-center gap-1 flex-wrap">
+                  <span>این موعد بر اساس آخرین گزارش پیگیری ثبت‌شده توسط</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-white">
+                    <PersonnelAvatar
+                      name={latestReport.negotiator_name}
+                      userId={latestReport.created_by}
+                      personnelList={personnelList}
+                      size="2xs"
+                    />
+                    <span>{latestReport.negotiator_name || 'کارشناس'}</span>
+                  </span>
+                  <span>در تاریخ {formatPersianDate(latestReport.date_created)} تنظیم گردیده است.</span>
                 </div>
               ) : (
                 <div className="text-[11px] text-slate-500 dark:text-[#888] pt-1">
@@ -1566,14 +1599,14 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                         </label>
                         <input
                           type="text"
+                          inputMode="numeric"
+                          pattern="[0-9,]*"
                           dir="ltr"
                           value={contractAmount}
-                          onChange={(e) => {
-                            const raw = e.target.value.replace(/[^\d]/g, '');
-                            setContractAmount(raw ? parseInt(raw, 10).toLocaleString('en-US') : '');
-                          }}
+                          onChange={(e) => setContractAmount(formatMoneyInput(e.target.value))}
+                          onFocus={(e) => handleNumericFocus(e, () => setContractAmount(''))}
                           placeholder="مثلاً: 25,000,000"
-                          className="w-full h-8 px-2.5 bg-white dark:bg-[#181818] rounded text-xs text-slate-900 dark:text-white border border-slate-300 dark:border-[#2a2a2a] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono text-left font-bold"
+                          className="w-full h-8 px-2.5 bg-white dark:bg-[#181818] rounded text-xs text-slate-900 dark:text-white border border-slate-300 dark:border-[#2a2a2a] focus:border-emerald-500 dark:focus:border-[#1DB954] focus:outline-none font-mono tabular-nums text-left font-bold"
                         />
                       </div>
                       <div className="col-span-1 sm:col-span-2 lg:col-span-3">
@@ -1682,8 +1715,13 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                     >
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1">
-                            <User className="w-3.5 h-3.5 text-slate-400 dark:text-[#888]" />
+                          <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <PersonnelAvatar
+                              name={rep.negotiator_name}
+                              userId={rep.created_by}
+                              personnelList={personnelList}
+                              size="sm"
+                            />
                             <span>ثبت‌کننده: {rep.negotiator_name}</span>
                           </span>
                           {(rep.customer_negotiator_name || customer.negotiator_name) && (

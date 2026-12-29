@@ -26,8 +26,9 @@ import {
   updatePayrollAdjustment,
   deletePayrollAdjustment,
 } from '../../api';
-import { toPersianDigits, formatPersianDate, JALALI_MONTH_NAMES, isPersonnelActive } from '../../utils';
+import { toPersianDigits, formatPersianDate, JALALI_MONTH_NAMES, isPersonnelActive, formatMoneyInput, parseMoneyInput, handleNumericFocus } from '../../utils';
 import { ADJUSTMENT_CATEGORY_LABELS } from './PayrollAdjustmentsModal';
+import { PersonnelAvatar, PersonnelNameWithAvatar } from '../PersonnelAvatar';
 
 interface PayrollAdjustmentsTabProps {
   adjustments: PayrollAdjustment[];
@@ -115,7 +116,7 @@ export const PayrollAdjustmentsTab: React.FC<PayrollAdjustmentsTabProps> = ({
       showToast('لطفاً همکار مورد نظر را انتخاب کنید.', 'error');
       return;
     }
-    const numAmount = Number(formAmount.replace(/[^0-9]/g, ''));
+    const numAmount = parseMoneyInput(formAmount);
     if (!formTitle.trim() || !numAmount || numAmount <= 0) {
       showToast('عنوان و مبلغ معتبر الزامی است.', 'error');
       return;
@@ -158,7 +159,7 @@ export const PayrollAdjustmentsTab: React.FC<PayrollAdjustmentsTabProps> = ({
     try {
       const approvedNum =
         reviewAction === 'approved'
-          ? Number((reviewApprovedAmount || String(reviewingItem.amount)).replace(/[^0-9]/g, '')) ||
+          ? parseMoneyInput(reviewApprovedAmount || String(reviewingItem.amount)) ||
             reviewingItem.amount
           : null;
 
@@ -390,16 +391,19 @@ export const PayrollAdjustmentsTab: React.FC<PayrollAdjustmentsTabProps> = ({
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                pattern="[0-9,]*"
                 dir="ltr"
-                value={formAmount}
-                onChange={(e) => setFormAmount(e.target.value)}
-                placeholder="1000000"
+                value={formatMoneyInput(formAmount)}
+                onChange={(e) => setFormAmount(formatMoneyInput(e.target.value))}
+                onFocus={(e) => handleNumericFocus(e, () => setFormAmount(''))}
+                placeholder="1,000,000"
                 required
-                className="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#303030] text-xs font-mono font-bold text-slate-900 dark:text-white"
+                className="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#303030] text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white"
               />
-              {Number(formAmount.replace(/[^0-9]/g, '')) > 0 && (
+              {parseMoneyInput(formAmount) > 0 && (
                 <span className="text-[10px] font-mono text-emerald-600 dark:text-[#1DB954]">
-                  {formatNum(Number(formAmount.replace(/[^0-9]/g, '')))} تومان
+                  {formatNum(parseMoneyInput(formAmount))} تومان
                 </span>
               )}
             </div>
@@ -549,11 +553,21 @@ export const PayrollAdjustmentsTab: React.FC<PayrollAdjustmentsTabProps> = ({
                       className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1c] transition-colors"
                     >
                       <td className="p-3.5">
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {item.personnel_name || 'همکار'}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          ثبت: {item.date_created ? formatPersianDate(item.date_created) : '-'}
+                        <div className="flex items-center gap-2">
+                          <PersonnelAvatar
+                            name={item.personnel_name || 'همکار'}
+                            personnelId={item.personnel_id}
+                            personnelList={personnelList}
+                            size="sm"
+                          />
+                          <div>
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {item.personnel_name || 'همکار'}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              ثبت: {item.date_created ? formatPersianDate(item.date_created) : '-'}
+                            </div>
+                          </div>
                         </div>
                       </td>
 
@@ -723,11 +737,15 @@ export const PayrollAdjustmentsTab: React.FC<PayrollAdjustmentsTabProps> = ({
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#242424] space-y-1.5 text-xs">
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center">
                 <span className="text-slate-500">همکار متقاضی:</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  {reviewingItem.personnel_name}
-                </span>
+                <PersonnelNameWithAvatar
+                  name={reviewingItem.personnel_name}
+                  personnelId={reviewingItem.personnel_id}
+                  personnelList={personnelList}
+                  size="sm"
+                  textClassName="font-bold text-slate-900 dark:text-white"
+                />
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">عنوان:</span>
@@ -780,10 +798,13 @@ export const PayrollAdjustmentsTab: React.FC<PayrollAdjustmentsTabProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
                   dir="ltr"
-                  value={reviewApprovedAmount}
-                  onChange={(e) => setReviewApprovedAmount(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#303030] text-xs font-mono font-bold text-slate-900 dark:text-white"
+                  value={formatMoneyInput(reviewApprovedAmount)}
+                  onChange={(e) => setReviewApprovedAmount(formatMoneyInput(e.target.value))}
+                  onFocus={(e) => handleNumericFocus(e, () => setReviewApprovedAmount(''))}
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#303030] text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white"
                 />
               </div>
             )}

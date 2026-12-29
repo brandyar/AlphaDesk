@@ -11,6 +11,7 @@ import {
   LeadStatus,
   AuthUser,
   AuthResponse,
+  ImpersonationInfo,
   RegisterPayload,
   LeaveRequest,
   SalaryAdvanceRequest,
@@ -43,8 +44,14 @@ const TENANT_NAME_STORAGE_KEY = 'crm_active_tenant_name';
 let currentPersonnelContext: Personnel | null = null;
 let currentAuthUser: AuthUser | null = null;
 let currentAuthToken: string = '';
+let currentImpersonation: ImpersonationInfo | null = null;
 let currentTenantId: string = 'all';
 let currentTenantName: string = '';
+let authSessionEpoch: number = 1;
+
+export function getAuthSessionEpoch(): number {
+  return authSessionEpoch;
+}
 
 // Load initial stored auth session & tenant if available
 try {
@@ -243,6 +250,7 @@ try {
           profile_image: sanitizeAvatarForStorage(parsed.personnel.profile_image),
         }
       : null;
+    currentImpersonation = parsed.impersonation?.active ? parsed.impersonation : null;
     currentSessionIat = savedIat || Date.now();
 
     enforceAuthRole();
@@ -284,23 +292,52 @@ export function getApiPersonnelContext(): Personnel | null {
   return currentPersonnelContext;
 }
 
-export function getStoredAuthSession(): { user: AuthUser | null; personnel: Personnel | null; token: string; sessionIat: number } {
+export function getImpersonationState(): ImpersonationInfo | null {
+  return currentImpersonation;
+}
+
+export function getStoredAuthSession(): {
+  user: AuthUser | null;
+  personnel: Personnel | null;
+  token: string;
+  sessionIat: number;
+  impersonation: ImpersonationInfo | null;
+} {
   enforceAuthRole();
   return {
     user: currentAuthUser,
     personnel: currentPersonnelContext,
     token: currentAuthToken,
     sessionIat: currentSessionIat,
+    impersonation: currentImpersonation,
   };
 }
 
 export function saveAuthSession(
   data: AuthResponse,
-  options: { markCheckedInToday?: boolean } = { markCheckedInToday: true }
+  options: { markCheckedInToday?: boolean; requireActiveSession?: boolean; expectedEpoch?: number } = {
+    markCheckedInToday: true,
+  }
 ) {
+  // Never let a stale background request (like getMe or profile update) resurrect a logged-out session
+  if (options.expectedEpoch !== undefined && options.expectedEpoch !== authSessionEpoch) {
+    return;
+  }
+  if (options.requireActiveSession && !currentAuthToken && !currentAuthUser) {
+    return;
+  }
+  if (!options.requireActiveSession) {
+    authSessionEpoch += 1;
+  }
+
   currentAuthToken = data.access_token || '';
   currentAuthUser = data.user || null;
   currentPersonnelContext = data.personnel || null;
+  if (data.impersonation !== undefined) {
+    currentImpersonation = data.impersonation?.active ? data.impersonation : null;
+  } else if (!options.requireActiveSession) {
+    currentImpersonation = null;
+  }
 
   if (options.markCheckedInToday !== false) {
     currentSessionIat = Date.now();
@@ -320,6 +357,7 @@ export function saveAuthSession(
 
   const sessionToSave = {
     ...data,
+    impersonation: currentImpersonation || undefined,
     user: currentAuthUser
       ? {
           ...currentAuthUser,
@@ -342,14 +380,20 @@ export function saveAuthSession(
 }
 
 export function clearAuthSession() {
+  authSessionEpoch += 1;
   currentAuthToken = '';
   currentAuthUser = null;
   currentPersonnelContext = null;
+  currentImpersonation = null;
+  currentTenantId = 'all';
+  currentTenantName = '';
   currentSessionIat = 0;
   dailyCheckinPromise = null;
   clearStoredCheckinDay();
   try {
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    localStorage.removeItem(TENANT_STORAGE_KEY);
+    localStorage.removeItem(TENANT_NAME_STORAGE_KEY);
   } catch {}
 }
 
@@ -416,8 +460,9 @@ async function handleResponse<T>(res: globalThis.Response, defaultErrorMsg: stri
       errCode === 'ACCOUNT_INACTIVE' ||
       (res.status === 403 && (errorMsg.includes('غیرفعال') || errCode === 'ACCOUNT_INACTIVE'))
     ) {
+      const wasAuthenticated = Boolean(currentAuthToken || currentAuthUser);
       clearAuthSession();
-      if (typeof window !== 'undefined') {
+      if (wasAuthenticated && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('crm_force_logout', { detail: { message: errorMsg } }));
       }
     }
@@ -429,21 +474,138 @@ async function handleResponse<T>(res: globalThis.Response, defaultErrorMsg: stri
 
 // ----------------- Auth API ----------------- //
 
-export function getClientDeviceAndLocalTime(): {
-  device: 'موبایل' | 'دسکتاپ';
-  client_device: 'موبایل' | 'دسکتاپ';
-  client_time: string;
-  client_date: string;
-} {
-  let isMobile = false;
-  if (typeof window !== 'undefined') {
-    const ua = navigator?.userAgent || '';
-    const mobileRegex = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i;
-    const isTouch = 'ontouchstart' in window || (navigator?.maxTouchPoints || 0) > 0;
-    const isSmallScreen = window.matchMedia ? window.matchMedia('(max-width: 768px)').matches : false;
-    isMobile = mobileRegex.test(ua) || (isTouch && isSmallScreen);
+function detectBrowserFa(ua: string): string {
+  if (/Telegram/i.test(ua)) return 'تلگرام';
+  if (/Instagram/i.test(ua)) return 'اینستاگرام';
+  if (/WhatsApp/i.test(ua)) return 'واتساپ';
+  if (/SamsungBrowser/i.test(ua)) return 'مرورگر سامسونگ';
+  if (/EdgA|EdgiOS|Edg\//i.test(ua)) return 'اج (Edge)';
+  if (/OPR\/|Opera/i.test(ua)) return 'اپرا';
+  if (/FxiOS|Firefox/i.test(ua)) return 'فایرفاکس';
+  if (/CriOS/i.test(ua)) return 'کروم';
+  if (/Chrome|Chromium/i.test(ua) && !/Edg|OPR|SamsungBrowser/i.test(ua)) return 'کروم';
+  if (/Safari/i.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/i.test(ua)) return 'سافاری';
+  return 'مرورگر وب';
+}
+
+function guessIphoneModelFromScreen(): string {
+  if (typeof window === 'undefined' || !window.screen) return 'آیفون';
+  const w = Math.min(window.screen.width, window.screen.height);
+  const h = Math.max(window.screen.width, window.screen.height);
+  const dpr = window.devicePixelRatio || 1;
+
+  if (w === 440 && h === 956 && dpr >= 3) return 'آیفون ۱۶/۱۷ پرومکس';
+  if (w === 402 && h === 874 && dpr >= 3) return 'آیفون ۱۶/۱۷ پرو';
+  if (w === 430 && h === 932 && dpr >= 3) return 'آیفون ۱۴/۱۵/۱۶ پرومکس';
+  if (w === 393 && h === 852 && dpr >= 3) return 'آیفون ۱۴/۱۵/۱۶';
+  if (w === 428 && h === 926 && dpr >= 3) return 'آیفون ۱۲/۱۳/۱۴ پرومکس';
+  if (w === 390 && h === 844 && dpr >= 3) return 'آیفون ۱۲/۱۳/۱۴';
+  if (w === 375 && h === 812 && dpr >= 3) return 'آیفون X/۱۱ پرو';
+  if (w === 414 && h === 896 && dpr >= 3) return 'آیفون XS/۱۱ پرومکس';
+  if (w === 414 && h === 896 && dpr === 2) return 'آیفون XR/۱۱';
+  if (w === 414 && h === 736) return 'آیفون پلاس';
+  if (w === 375 && h === 667) return 'آیفون SE/8';
+  return 'آیفون';
+}
+
+function prettifyAndroidModel(rawModel: string): string {
+  const m = rawModel.replace(/Build\/.*$/i, '').replace(/wv\b/gi, '').trim();
+  if (!m || m.length <= 1 || m === 'K') return '';
+  const upper = m.toUpperCase();
+  if (upper.startsWith('SM-S938')) return 'سامسونگ S25 Ultra';
+  if (upper.startsWith('SM-S928')) return 'سامسونگ S24 Ultra';
+  if (upper.startsWith('SM-S918')) return 'سامسونگ S23 Ultra';
+  if (upper.startsWith('SM-S908')) return 'سامسونگ S22 Ultra';
+  if (upper.startsWith('SM-S93')) return 'سامسونگ سری S25';
+  if (upper.startsWith('SM-S92')) return 'سامسونگ سری S24';
+  if (upper.startsWith('SM-S91')) return 'سامسونگ سری S23';
+  if (upper.startsWith('SM-A')) return `سامسونگ گلکسی (${m})`;
+  if (upper.startsWith('SM-M')) return `سامسونگ گلکسی M (${m})`;
+  if (upper.startsWith('SM-F')) return `سامسونگ گلکسی Z (${m})`;
+  if (upper.startsWith('SM-')) return `سامسونگ (${m})`;
+  if (/samsung/i.test(m)) return `سامسونگ ${m.replace(/samsung/i, '').trim()}`.trim();
+  if (/redmi/i.test(m)) return `شیائومی ${m}`;
+  if (/poco/i.test(m)) return `پوکو ${m}`;
+  if (/xiaomi|mi\s/i.test(m)) return `شیائومی ${m.replace(/xiaomi/i, '').trim()}`.trim();
+  if (/pixel/i.test(m)) return `گوگل ${m}`;
+  if (/huawei/i.test(m)) return `هواوی ${m.replace(/huawei/i, '').trim()}`.trim();
+  if (/honor/i.test(m)) return `آنر ${m.replace(/honor/i, '').trim()}`.trim();
+  if (/oneplus/i.test(m)) return `وان‌پلاس ${m.replace(/oneplus/i, '').trim()}`.trim();
+  if (/nokia/i.test(m)) return `نوکیا ${m.replace(/nokia/i, '').trim()}`.trim();
+  return m.slice(0, 32);
+}
+
+function buildDeviceLabel(
+  ua: string,
+  hints?: { model?: string; platform?: string; platformVersion?: string; mobile?: boolean }
+): string {
+  const browser = detectBrowserFa(ua);
+  const isTouchMac =
+    typeof window !== 'undefined' &&
+    /Macintosh/i.test(ua) &&
+    (navigator?.maxTouchPoints || 0) > 1;
+
+  if (/iPhone/i.test(ua)) {
+    const iosMatch = ua.match(/OS (\d+)[._](\d+)/i);
+    const iosVer = iosMatch ? `iOS ${iosMatch[1]}` : '';
+    const model = guessIphoneModelFromScreen();
+    return `موبایل ${model}${iosVer ? ` (${iosVer})` : ''} با مرورگر ${browser}`;
   }
 
+  if (/iPad/i.test(ua) || isTouchMac) {
+    const iosMatch = ua.match(/OS (\d+)[._](\d+)/i);
+    const iosVer = iosMatch ? `iPadOS ${iosMatch[1]}` : '';
+    return `تبلت آیپد${iosVer ? ` (${iosVer})` : ''} با مرورگر ${browser}`;
+  }
+
+  if (/Android/i.test(ua) || hints?.platform === 'Android') {
+    const verMatch = ua.match(/Android\s+([\d.]+)/i);
+    const androidMajor = verMatch
+      ? verMatch[1].split('.')[0]
+      : hints?.platformVersion
+      ? String(hints.platformVersion).split('.')[0]
+      : '';
+    const isTablet = !/Mobile/i.test(ua) && hints?.mobile !== true;
+    const prefix = isTablet ? 'تبلت' : 'موبایل';
+
+    let rawModel = hints?.model?.trim() || '';
+    if (!rawModel) {
+      const mMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+      if (mMatch && mMatch[1]) rawModel = mMatch[1].trim();
+    }
+    const niceModel = prettifyAndroidModel(rawModel);
+    if (niceModel) {
+      return `${prefix} ${niceModel}${androidMajor ? ` (اندروید ${androidMajor})` : ''} با مرورگر ${browser}`;
+    }
+    return `${prefix} اندروید${androidMajor ? ` ${androidMajor}` : ''} با مرورگر ${browser}`;
+  }
+
+  if (/Windows/i.test(ua) || hints?.platform === 'Windows') {
+    let winVer = 'ویندوز';
+    if (hints?.platformVersion) {
+      const major = parseInt(String(hints.platformVersion).split('.')[0], 10);
+      if (!isNaN(major) && major >= 13) winVer = 'ویندوز ۱۱';
+      else if (!isNaN(major) && major >= 1) winVer = 'ویندوز ۱۰';
+    } else if (/Windows NT 10\.0/i.test(ua)) {
+      winVer = 'ویندوز ۱۰/۱۱';
+    }
+    return `دسکتاپ ${winVer} با مرورگر ${browser}`;
+  }
+
+  if (/Macintosh|Mac OS X/i.test(ua) || hints?.platform === 'macOS') {
+    return `دسکتاپ مک (macOS) با مرورگر ${browser}`;
+  }
+
+  if (/Linux/i.test(ua) || hints?.platform === 'Linux') {
+    return `دسکتاپ لینوکس با مرورگر ${browser}`;
+  }
+
+  const isMobileFallback =
+    /Mobile|BlackBerry|IEMobile|Opera Mini/i.test(ua) || Boolean(hints?.mobile);
+  return `${isMobileFallback ? 'موبایل' : 'دسکتاپ'} با مرورگر ${browser}`;
+}
+
+function getTehranClientDateTime(): { client_time: string; client_date: string } {
   const userNow = new Date();
   let client_time = '';
   try {
@@ -464,19 +626,74 @@ export function getClientDeviceAndLocalTime(): {
     const pad = (n: number) => String(n).padStart(2, '0');
     client_date = `${userNow.getFullYear()}/${pad(userNow.getMonth() + 1)}/${pad(userNow.getDate())}`;
   }
+  return { client_time, client_date };
+}
 
-  const devType: 'موبایل' | 'دسکتاپ' = isMobile ? 'موبایل' : 'دسکتاپ';
-
+export function getClientDeviceAndLocalTime(): {
+  device: string;
+  client_device: string;
+  client_time: string;
+  client_date: string;
+} {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const uaData = typeof navigator !== 'undefined' ? (navigator as any).userAgentData : undefined;
+  const devLabel = buildDeviceLabel(ua, {
+    platform: uaData?.platform,
+    mobile: uaData?.mobile,
+  });
+  const { client_time, client_date } = getTehranClientDateTime();
   return {
-    device: devType,
-    client_device: devType,
+    device: devLabel,
+    client_device: devLabel,
+    client_time,
+    client_date,
+  };
+}
+
+export async function getDetailedClientDeviceAndLocalTime(): Promise<{
+  device: string;
+  client_device: string;
+  client_time: string;
+  client_date: string;
+}> {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const uaData = typeof navigator !== 'undefined' ? (navigator as any).userAgentData : undefined;
+  let hints: { model?: string; platform?: string; platformVersion?: string; mobile?: boolean } = {
+    platform: uaData?.platform,
+    mobile: uaData?.mobile,
+  };
+
+  if (uaData && typeof uaData.getHighEntropyValues === 'function') {
+    try {
+      const high = await Promise.race([
+        uaData.getHighEntropyValues(['model', 'platform', 'platformVersion']),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 250)),
+      ]);
+      if (high && typeof high === 'object') {
+        hints = {
+          model: high.model || hints.model,
+          platform: high.platform || hints.platform,
+          platformVersion: high.platformVersion || hints.platformVersion,
+          mobile: uaData.mobile,
+        };
+      }
+    } catch {
+      // Ignore client-hints permission errors
+    }
+  }
+
+  const devLabel = buildDeviceLabel(ua, hints);
+  const { client_time, client_date } = getTehranClientDateTime();
+  return {
+    device: devLabel,
+    client_device: devLabel,
     client_time,
     client_date,
   };
 }
 
 export async function loginUser(identifier: string, password: string): Promise<AuthResponse> {
-  const deviceInfo = getClientDeviceAndLocalTime();
+  const deviceInfo = await getDetailedClientDeviceAndLocalTime();
   const res = await fetch(`${BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -497,7 +714,7 @@ export async function loginUser(identifier: string, password: string): Promise<A
 }
 
 export async function registerUser(payload: RegisterPayload): Promise<AuthResponse> {
-  const deviceInfo = getClientDeviceAndLocalTime();
+  const deviceInfo = await getDetailedClientDeviceAndLocalTime();
   const res = await fetch(`${BASE_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -520,8 +737,37 @@ export async function getMe(): Promise<any> {
   return handleResponse(res, 'خطا در احراز هویت');
 }
 
+export async function impersonateColleague(targetPersonnelId: string): Promise<AuthResponse> {
+  const res = await fetch(`${BASE_URL}/auth/impersonate`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ target_personnel_id: targetPersonnelId }),
+  });
+  const data = await handleResponse<AuthResponse>(res, 'خطا در ورود به پنل همکار');
+  if (data && data.success) {
+    saveAuthSession(data, { markCheckedInToday: false });
+  }
+  return data;
+}
+
+export async function stopImpersonation(): Promise<AuthResponse> {
+  const res = await fetch(`${BASE_URL}/auth/stop-impersonate`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+  });
+  const data = await handleResponse<AuthResponse>(res, 'خطا در بازگشت به پنل مدیریت');
+  if (data && data.success) {
+    saveAuthSession(
+      { ...data, impersonation: undefined },
+      { markCheckedInToday: false }
+    );
+  }
+  return data;
+}
+
 export async function triggerDailyCheckinIfNeeded(): Promise<void> {
   if (!currentAuthUser && !currentPersonnelContext && !currentAuthToken) return;
+  if (currentImpersonation?.active) return;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
   const identityKey = getCheckinIdentityKey(currentAuthUser, currentPersonnelContext);
@@ -536,7 +782,7 @@ export async function triggerDailyCheckinIfNeeded(): Promise<void> {
 
   dailyCheckinPromise = (async () => {
     try {
-      const deviceInfo = getClientDeviceAndLocalTime();
+      const deviceInfo = await getDetailedClientDeviceAndLocalTime();
       const res = await fetch(`${BASE_URL}/auth/daily-checkin`, {
         method: 'POST',
         headers: getBffHeaders({ 'Content-Type': 'application/json' }),
@@ -558,7 +804,22 @@ export async function triggerDailyCheckinIfNeeded(): Promise<void> {
 }
 
 export async function logoutUser(): Promise<void> {
+  const tokenToRevoke = currentAuthToken;
   clearAuthSession();
+  if (tokenToRevoke) {
+    try {
+      await fetch(`${BASE_URL}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokenToRevoke}`,
+          'Content-Type': 'application/json',
+        },
+        keepalive: true,
+      });
+    } catch {
+      // Best-effort server token revocation; local session is already cleared
+    }
+  }
 }
 
 export async function logoutAllUsers(): Promise<{ success: boolean; message: string }> {
@@ -2527,4 +2788,102 @@ export async function rollbackCrmNegotiationsMigration(payload: {
   return handleResponse(res, 'خطا در بازگردانی دسته درون‌ریزی مشتریان و گزارش‌های مذاکره');
 }
 
+// ---------------------------------------------------------------------------
+// LIVE CUSTOMER / PHONE FILE IMPORT API
+// ---------------------------------------------------------------------------
+export interface CustomerImportRowInput {
+  row_number: number;
+  phone?: string;
+  mobile?: string;
+  landline?: string;
+  phones?: string[];
+  company_name?: string;
+  manager_name?: string;
+  business_type?: string;
+  province?: string;
+  city?: string;
+  notes?: string;
+}
 
+export interface CustomerImportPreviewRow {
+  row_number: number;
+  company_name: string;
+  manager_name?: string;
+  business_type?: string;
+  province?: string;
+  city?: string;
+  notes?: string;
+  phones: string[];
+  new_phones_to_add?: string[];
+  existing_phones?: string[];
+  invalid_phones?: string[];
+  matched_customer_id?: string;
+  matched_customer_name?: string;
+  matched_marketer_name?: string;
+  status: 'new' | 'append_existing' | 'duplicate' | 'invalid';
+  reason: string;
+}
+
+export interface CustomerImportPreviewResponse {
+  summary: {
+    total: number;
+    new_count: number;
+    append_count: number;
+    duplicate_count: number;
+    invalid_count: number;
+  };
+  rows: CustomerImportPreviewRow[];
+}
+
+export interface CustomerImportCommitRowResult {
+  row_number: number;
+  company_name: string;
+  phones: string[];
+  outcome: 'imported' | 'appended' | 'duplicate' | 'failed';
+  reason: string;
+  customer_id?: string;
+  matched_customer_name?: string;
+  added_phones?: string[];
+}
+
+export interface CustomerImportCommitResponse {
+  summary: {
+    total: number;
+    imported_count: number;
+    appended_count: number;
+    duplicate_count: number;
+    failed_count: number;
+  };
+  results: CustomerImportCommitRowResult[];
+}
+
+export async function previewCustomerFileImport(payload: {
+  rows: CustomerImportRowInput[];
+  tenant_id?: string;
+}): Promise<CustomerImportPreviewResponse> {
+  const res = await fetch(`${BASE_URL}/customers/import/preview`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CustomerImportPreviewResponse>(res, 'خطا در بررسی زنده فایل شماره‌ها');
+}
+
+export async function commitCustomerFileImport(payload: {
+  rows: CustomerImportRowInput[];
+  tenant_id?: string;
+  options?: {
+    append_to_existing?: boolean;
+    assigned_marketer_id?: string;
+    assigned_marketer_name?: string;
+    assignment_duration_days?: number;
+    default_status?: string;
+  };
+}): Promise<CustomerImportCommitResponse> {
+  const res = await fetch(`${BASE_URL}/customers/import/commit`, {
+    method: 'POST',
+    headers: getBffHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CustomerImportCommitResponse>(res, 'خطا در ثبت مشتریان از فایل');
+}

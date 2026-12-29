@@ -15,6 +15,7 @@ import {
   JalaliMonthOption,
 } from '../../utils';
 import { PersianDatePicker } from '../PersianDatePicker';
+import { PersonnelAvatar } from '../PersonnelAvatar';
 
 interface TrendsLeaderboardTabProps {
   periodPreset: PeriodPreset;
@@ -357,7 +358,7 @@ export const TrendsLeaderboardTab: React.FC<TrendsLeaderboardTabProps> = ({
                       )}
                     </td>
                     <td className="py-3 px-3 font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <User className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+                      <PersonnelAvatar name={p.personnelName} size="sm" />
                       <span>{p.personnelName}</span>
                     </td>
                     <td className="py-3 px-3 font-mono text-slate-700 dark:text-[#ddd]">

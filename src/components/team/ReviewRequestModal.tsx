@@ -1,7 +1,8 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { LeaveRequest, RequestStatus } from '../../types';
-import { formatPersianDate } from '../../utils';
+import { formatPersianDate, toPersianDigits, computeInclusiveLeaveDays } from '../../utils';
+import { PersonnelNameWithAvatar } from '../PersonnelAvatar';
 
 export interface ReviewRequestModalProps {
   reviewingLeave: LeaveRequest | null;
@@ -51,17 +52,22 @@ export const ReviewRequestModal: React.FC<ReviewRequestModalProps> = ({
         </div>
 
         <div className="space-y-3 text-xs">
-          <div className="p-3 bg-slate-50 dark:bg-[#121212] rounded-xl text-slate-700 dark:text-[#B3B3B3] space-y-1 border border-slate-200 dark:border-transparent">
-            <div>
-              <span className="text-slate-500 dark:text-[#777]">متقاضی: </span>
-              <span className="text-slate-900 dark:text-white font-bold">{reviewingLeave.personnel_name}</span>
+          <div className="p-3 bg-slate-50 dark:bg-[#121212] rounded-xl text-slate-700 dark:text-[#B3B3B3] space-y-1.5 border border-slate-200 dark:border-transparent">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-500 dark:text-[#777]">متقاضی:</span>
+              <PersonnelNameWithAvatar
+                name={reviewingLeave.personnel_name}
+                personnelId={reviewingLeave.personnel_id}
+                size="sm"
+                textClassName="text-slate-900 dark:text-white font-bold"
+              />
             </div>
             <div>
               <span className="text-slate-500 dark:text-[#777]">نوع و تاریخ: </span>
               <span className="text-slate-900 dark:text-white">
                 {reviewingLeave.leave_type === 'daily'
-                  ? `روزانه (${formatPersianDate(reviewingLeave.start_date)})`
-                  : `ساعتی (${reviewingLeave.hours_count} ساعت)`}
+                  ? `روزانه (${toPersianDigits(computeInclusiveLeaveDays(reviewingLeave.start_date, reviewingLeave.end_date, reviewingLeave.days_count))} روز - ${formatPersianDate(reviewingLeave.start_date)}${reviewingLeave.end_date && reviewingLeave.end_date !== reviewingLeave.start_date ? ` الی ${formatPersianDate(reviewingLeave.end_date)}` : ''})`
+                  : `ساعتی (${toPersianDigits(reviewingLeave.hours_count || 0)} ساعت)`}
               </span>
             </div>
           </div>

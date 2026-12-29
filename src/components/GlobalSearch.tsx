@@ -38,6 +38,7 @@ import {
   DeepSearchLeadItem,
   DeepSearchPersonnelItem,
 } from '../types';
+import { PersonnelAvatar } from './PersonnelAvatar';
 import {
   normalizePersianText,
   matchesCustomerSearch,
@@ -1071,12 +1072,20 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                 <div className="font-bold text-amber-900 dark:text-amber-200">
                   این شماره در سیستم ثبت شده است
                 </div>
-                <div className="text-[11px] text-amber-800 dark:text-amber-300/90 leading-relaxed">
-                  پرونده «{externalOwnerConflict.matchedCustomer.company_name}» هم‌اکنون در اختیار{' '}
-                  <span className="font-bold">
-                    {externalOwnerConflict.matchedCustomer.assigned_marketer_name || 'همکار دیگر'}
-                  </span>{' '}
-                  است ({formatStatusLabel(externalOwnerConflict.matchedCustomer.status)}).
+                <div className="text-[11px] text-amber-800 dark:text-amber-300/90 leading-relaxed flex items-center gap-1 flex-wrap">
+                  <span>پرونده «{externalOwnerConflict.matchedCustomer.company_name}» هم‌اکنون در اختیار</span>
+                  <span className="inline-flex items-center gap-1 font-bold">
+                    {externalOwnerConflict.matchedCustomer.assigned_marketer_name && (
+                      <PersonnelAvatar
+                        name={externalOwnerConflict.matchedCustomer.assigned_marketer_name}
+                        personnelId={externalOwnerConflict.matchedCustomer.assigned_marketer_id}
+                        personnelList={personnelList}
+                        size="2xs"
+                      />
+                    )}
+                    <span>{externalOwnerConflict.matchedCustomer.assigned_marketer_name || 'همکار دیگر'}</span>
+                  </span>
+                  <span>است ({formatStatusLabel(externalOwnerConflict.matchedCustomer.status)}).</span>
                 </div>
               </div>
             </div>
@@ -1166,8 +1175,16 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                                 <span aria-hidden="true">·</span>
                               </>
                             )}
-                            <span className="truncate">
-                              {c.assigned_marketer_name || 'تخصیص نیافته'}
+                            <span className="inline-flex items-center gap-1 truncate">
+                              {c.assigned_marketer_name && c.assigned_marketer_name !== 'تخصیص نیافته' && (
+                                <PersonnelAvatar
+                                  name={c.assigned_marketer_name}
+                                  personnelId={c.assigned_marketer_id}
+                                  personnelList={personnelList}
+                                  size="2xs"
+                                />
+                              )}
+                              <span className="truncate">{c.assigned_marketer_name || 'تخصیص نیافته'}</span>
                             </span>
                           </div>
                         </div>
@@ -1357,6 +1374,19 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                                 <span aria-hidden="true">·</span>
                               </>
                             ) : null}
+                            {r.negotiator_name && (
+                              <>
+                                <span className="inline-flex items-center gap-1 shrink-0 text-slate-700 dark:text-[#ccc]">
+                                  <PersonnelAvatar
+                                    name={r.negotiator_name}
+                                    personnelList={personnelList}
+                                    size="2xs"
+                                  />
+                                  <span>{r.negotiator_name}</span>
+                                </span>
+                                <span aria-hidden="true">·</span>
+                              </>
+                            )}
                             <span className="truncate">{r.report_text || r.contract_items || '-'}</span>
                             <span aria-hidden="true">·</span>
                             <span className="shrink-0 tabular-nums">{formatDisplayDateOnly(r.date_created)}</span>
@@ -1456,9 +1486,12 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#242424] border border-slate-200 dark:border-[#333] flex items-center justify-center text-emerald-600 dark:text-[#1DB954] shrink-0">
-                          <UserCheck className="w-4 h-4" />
-                        </div>
+                        <PersonnelAvatar
+                          name={p.name}
+                          personnelId={p.id}
+                          personnelList={personnelList}
+                          size="md"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                             {p.name}

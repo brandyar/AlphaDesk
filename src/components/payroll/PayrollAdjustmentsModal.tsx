@@ -24,7 +24,7 @@ import {
   updatePayrollAdjustment,
   deletePayrollAdjustment,
 } from '../../api';
-import { toPersianDigits, JALALI_MONTH_NAMES } from '../../utils';
+import { toPersianDigits, JALALI_MONTH_NAMES, formatMoneyInput, parseMoneyInput, handleNumericFocus } from '../../utils';
 
 export const ADJUSTMENT_CATEGORY_LABELS: Record<string, string> = {
   sales_bonus: 'پاداش فروش',
@@ -128,7 +128,7 @@ export const PayrollAdjustmentsModal: React.FC<PayrollAdjustmentsModalProps> = (
 
   const handleAddDirect = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numericAmount = Number(amountInput.replace(/[^0-9]/g, ''));
+    const numericAmount = parseMoneyInput(amountInput);
     if (!title.trim()) {
       showToast('لطفاً عنوان پاداش یا کسری را وارد کنید.', 'error');
       return;
@@ -176,7 +176,7 @@ export const PayrollAdjustmentsModal: React.FC<PayrollAdjustmentsModalProps> = (
     try {
       const approvedNum =
         nextStatus === 'approved'
-          ? Number((reviewAmount || String(item.amount)).replace(/[^0-9]/g, '')) || item.amount
+          ? parseMoneyInput(reviewAmount || String(item.amount)) || item.amount
           : null;
 
       await updatePayrollAdjustment(item.id, {
@@ -344,20 +344,23 @@ export const PayrollAdjustmentsModal: React.FC<PayrollAdjustmentsModalProps> = (
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9,]*"
                   dir="ltr"
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  placeholder="1000000"
+                  value={formatMoneyInput(amountInput)}
+                  onChange={(e) => setAmountInput(formatMoneyInput(e.target.value))}
+                  onFocus={(e) => handleNumericFocus(e, () => setAmountInput(''))}
+                  placeholder="1,000,000"
                   required
-                  className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#303030] text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#303030] text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
-                {Number(amountInput.replace(/[^0-9]/g, '')) > 0 && (
+                {parseMoneyInput(amountInput) > 0 && (
                   <span
                     className={`text-[10px] font-mono block mt-0.5 ${
                       adjType === 'bonus' ? 'text-emerald-600 dark:text-[#1DB954]' : 'text-rose-500'
                     }`}
                   >
-                    {formatNum(Number(amountInput.replace(/[^0-9]/g, '')))} تومان
+                    {formatNum(parseMoneyInput(amountInput))} تومان
                   </span>
                 )}
               </div>
@@ -470,10 +473,13 @@ export const PayrollAdjustmentsModal: React.FC<PayrollAdjustmentsModalProps> = (
                             </label>
                             <input
                               type="text"
+                              inputMode="numeric"
+                              pattern="[0-9,]*"
                               dir="ltr"
-                              value={reviewAmount}
-                              onChange={(e) => setReviewAmount(e.target.value)}
-                              className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-xs font-mono font-bold text-slate-900 dark:text-white"
+                              value={formatMoneyInput(reviewAmount)}
+                              onChange={(e) => setReviewAmount(formatMoneyInput(e.target.value))}
+                              onFocus={(e) => handleNumericFocus(e, () => setReviewAmount(''))}
+                              className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-300 dark:border-[#333] text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white"
                             />
                           </div>
                           <div className="sm:col-span-2">

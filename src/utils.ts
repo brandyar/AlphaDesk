@@ -1,4 +1,4 @@
-import { NegotiationStatus, LeadStatus, Customer, CustomerPhoneOption } from './types';
+import { NegotiationStatus, LeadStatus, Customer, CustomerPhoneOption, Personnel, PersonnelBankAccount } from './types';
 
 export const JALALI_MONTH_NAMES = [
   'فروردین',
@@ -1566,3 +1566,184 @@ export function isPersonnelActive(
   }
   return true;
 }
+
+/**
+ * Converts Persian (۰-۹) and Arabic (٠-٩) digits to ASCII English digits (0-9).
+ */
+export function toEnglishDigits(val?: string | number | null): string {
+  if (val === undefined || val === null) return '';
+  return String(val)
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+/**
+ * Strips all non-digit characters after normalizing Persian/Arabic digits.
+ */
+export function sanitizeDigits(val?: string | number | null): string {
+  return toEnglishDigits(val).replace(/[^0-9]/g, '');
+}
+
+/**
+ * Sanitizes decimal numeric strings (e.g. commission percentages like 7.5).
+ */
+export function sanitizeDecimal(val?: string | number | null): string {
+  const normalized = toEnglishDigits(val).replace(/٫/g, '.').replace(/[^0-9.]/g, '');
+  const parts = normalized.split('.');
+  if (parts.length <= 1) return normalized;
+  return `${parts[0]}.${parts.slice(1).join('')}`;
+}
+
+/**
+ * Formats a numeric currency value with 3-digit comma separators (e.g. 1500000 -> "1,500,000").
+ * Returns empty string when no digits exist.
+ */
+export function formatMoneyInput(val?: string | number | null): string {
+  const rawDigits = sanitizeDigits(val);
+  if (!rawDigits) return '';
+  const stripped = rawDigits.replace(/^0+(?=\d)/, '');
+  return stripped.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/**
+ * Parses a formatted or raw numeric currency value into a safe non-negative integer.
+ */
+export function parseMoneyInput(val?: string | number | null): number {
+  const rawDigits = sanitizeDigits(val);
+  if (!rawDigits) return 0;
+  const num = Number(rawDigits);
+  return Number.isFinite(num) ? num : 0;
+}
+
+/**
+ * Focus handler for numeric/money inputs:
+ * - If current value is a zero default ("0" or "0.0") and onClear is provided, clears it immediately.
+ * - Otherwise selects the full text so typing immediately replaces any prefilled default without manual Backspace.
+ */
+export function handleNumericFocus(
+  e: React.FocusEvent<HTMLInputElement>,
+  onClear?: () => void
+): void {
+  const target = e.currentTarget;
+  const clean = toEnglishDigits(target.value).replace(/,/g, '').trim();
+  if ((clean === '0' || clean === '0.0' || clean === '0.00') && onClear) {
+    onClear();
+    return;
+  }
+  if (target.value) {
+    try {
+      target.select();
+    } catch {}
+  }
+}
+
+/**
+ * Computes inclusive calendar days between two ISO/date strings (YYYY-MM-DD or full ISO).
+ * Returns 0 if end date is earlier than start date or dates are invalid.
+ */
+export function computeInclusiveLeaveDays(
+  startDate?: string | null,
+  endDate?: string | null,
+  storedDays?: number | null
+): number {
+  const parseDateOnlyUtc = (val?: string | null): number | null => {
+    if (!val) return null;
+    const raw = String(val).trim();
+    const datePart = raw.split('T')[0].split(' ')[0];
+    const match = datePart.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      if (y && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return Date.UTC(y, m - 1, d);
+      }
+    }
+    const parsed = new Date(raw);
+    if (!isNaN(parsed.getTime())) {
+      return Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
+    }
+    return null;
+  };
+
+  const startUtc = parseDateOnlyUtc(startDate);
+  const effectiveEnd = endDate || startDate;
+  const endUtc = parseDateOnlyUtc(effectiveEnd);
+
+  if (startUtc !== null && endUtc !== null) {
+    if (endUtc < startUtc) return 0;
+    return Math.round((endUtc - startUtc) / 86400000) + 1;
+  }
+
+  if (typeof storedDays === 'number' && storedDays > 0) {
+    return storedDays;
+  }
+  return startDate ? 1 : 0;
+}
+
+/**
+ * Formats a 16-digit bank card number in 4-digit groups for clear display.
+ */
+export function formatCardNumber(card?: string | null): string {
+  const digits = sanitizeDigits(card);
+  if (!digits) return String(card || '').trim();
+  return digits.replace(/(\d{4})(?=\d)/g, '$1-');
+}
+
+/**
+ * Extracts and deduplicates a colleague's saved bank accounts from `bank_accounts`,
+ * `permissions.bank_accounts`, and legacy `bank_card_number` / `iban` fields.
+ */
+export function getPersonnelBankAccounts(personnel?: Partial<Personnel> | null): PersonnelBankAccount[] {
+  if (!personnel) return [];
+  const rawList: any[] = Array.isArray(personnel.bank_accounts) && personnel.bank_accounts.length > 0
+    ? personnel.bank_accounts
+    : Array.isArray(personnel.permissions?.bank_accounts) && personnel.permissions.bank_accounts.length > 0
+    ? personnel.permissions.bank_accounts
+    : [];
+
+  const result: PersonnelBankAccount[] = [];
+  const seenKeys = new Set<string>();
+
+  for (let i = 0; i < rawList.length; i++) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object') continue;
+    const card = sanitizeDigits(item.card_number || item.bank_card_number || '').slice(0, 16);
+    const iban = String(item.iban || '').trim().toUpperCase();
+    const accountNum = sanitizeDigits(item.account_number || '');
+    const bankName = String(item.bank_name || '').trim();
+    if (!card && !iban && !accountNum) continue;
+
+    const dedupeKey = `${card}|${iban}|${accountNum}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+
+    result.push({
+      id: String(item.id || `ba-${i + 1}`),
+      bank_name: bankName || (result.length === 0 ? 'حساب اصلی' : `حساب ${toPersianDigits(result.length + 1)}`),
+      card_number: card,
+      iban,
+      account_number: accountNum,
+      is_default: Boolean(item.is_default) || result.length === 0,
+    });
+  }
+
+  // Fallback to legacy single fields if not already included
+  const legacyCard = sanitizeDigits(personnel.bank_card_number || '').slice(0, 16);
+  const legacyIban = String(personnel.iban || '').trim().toUpperCase();
+  if (result.length === 0 && (legacyCard || legacyIban)) {
+    result.push({
+      id: 'primary',
+      bank_name: 'حساب اصلی',
+      card_number: legacyCard,
+      iban: legacyIban,
+      account_number: '',
+      is_default: true,
+    });
+  }
+
+  return result;
+}
+
+
+

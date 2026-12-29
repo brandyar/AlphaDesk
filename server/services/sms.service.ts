@@ -238,10 +238,16 @@ export function resolvePatternVariables(
     } else if (lower === 'ip') {
       cleanVars[ph] = cleanVars.ip || '127.0.0.1';
     } else if (lower === 'device' || lower === 'device_type' || lower === 'client_device') {
-      const rawDev = cleanVars.client_device || cleanVars.device || cleanVars.device_type;
-      if (rawDev && (rawDev.includes('موبایل') || rawDev.toLowerCase() === 'mobile')) {
+      const rawDev = String(cleanVars.client_device || cleanVars.device || cleanVars.device_type || '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+        .slice(0, 95);
+      if (rawDev && rawDev.toLowerCase() !== 'mobile' && rawDev.toLowerCase() !== 'desktop') {
+        cleanVars[ph] = rawDev;
+      } else if (rawDev && rawDev.toLowerCase() === 'mobile') {
         cleanVars[ph] = 'موبایل';
-      } else if (rawDev && (rawDev.includes('دسکتاپ') || rawDev.toLowerCase() === 'desktop')) {
+      } else if (rawDev && rawDev.toLowerCase() === 'desktop') {
         cleanVars[ph] = 'دسکتاپ';
       } else if (cleanVars.is_mobile === 'true') {
         cleanVars[ph] = 'موبایل';

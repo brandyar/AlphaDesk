@@ -2,6 +2,7 @@ import React from 'react';
 import { Unlock, Building2, User, FileText, ArrowLeft, Loader2 } from 'lucide-react';
 import { DuplicateCheckResult } from '../types';
 import { formatStatusLabel, toPersianDigits } from '../utils';
+import { PersonnelAvatar } from './PersonnelAvatar';
 
 interface FreePoolDuplicateAlertProps {
   duplicate: DuplicateCheckResult;
@@ -56,8 +57,15 @@ export const FreePoolDuplicateAlert: React.FC<FreePoolDuplicateAlertProps> = ({
 
         <div className="flex items-center gap-1.5 truncate">
           <span className="text-slate-500 dark:text-[#888]">بازاریاب قبلی:</span>
-          <span className="font-semibold text-slate-800 dark:text-white truncate">
-            {mc.assigned_marketer_name || 'تخصیص نیافته'}
+          <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-white truncate">
+            {mc.assigned_marketer_name && mc.assigned_marketer_name !== 'تخصیص نیافته' && (
+              <PersonnelAvatar
+                name={mc.assigned_marketer_name}
+                personnelId={mc.assigned_marketer_id}
+                size="2xs"
+              />
+            )}
+            <span className="truncate">{mc.assigned_marketer_name || 'تخصیص نیافته'}</span>
           </span>
         </div>
 

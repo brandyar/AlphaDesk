@@ -11,8 +11,10 @@ import { LeaveRequest, LeaveType, RequestStatus, SalaryAdvanceRequest } from '..
 import {
   toPersianDigits,
   gregorianIsoToJalali,
+  computeInclusiveLeaveDays,
 } from '../../utils';
 import { PersianDatePicker } from '../PersianDatePicker';
+import { PersonnelNameWithAvatar } from '../PersonnelAvatar';
 
 export interface LeaveRequestsTabProps {
   leaveType: LeaveType;
@@ -26,6 +28,7 @@ export interface LeaveRequestsTabProps {
   leaveEndTime: string;
   setLeaveEndTime: (time: string) => void;
   calculatedHourlyDuration: number;
+  calculatedDailyDuration: number;
   leaveReason: string;
   setLeaveReason: (reason: string) => void;
   isSubmittingLeave: boolean;
@@ -61,6 +64,7 @@ export const LeaveRequestsTab: React.FC<LeaveRequestsTabProps> = ({
   leaveEndTime,
   setLeaveEndTime,
   calculatedHourlyDuration,
+  calculatedDailyDuration,
   leaveReason,
   setLeaveReason,
   isSubmittingLeave,
@@ -187,6 +191,28 @@ export const LeaveRequestsTab: React.FC<LeaveRequestsTabProps> = ({
             </div>
           )}
 
+          {/* Duration Preview for Daily */}
+          {leaveType === 'daily' && (
+            <div
+              className={`text-xs p-2.5 rounded-xl border flex items-center justify-between ${
+                calculatedDailyDuration > 0
+                  ? 'text-slate-600 dark:text-[#A7A7A7] bg-slate-50 dark:bg-[#121212] border-slate-200 dark:border-[#282828]'
+                  : 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30'
+              }`}
+            >
+              <span>مدت مرخصی روزانه محاسبه شده:</span>
+              {calculatedDailyDuration > 0 ? (
+                <span className="text-emerald-600 dark:text-[#1DB954] font-bold font-mono text-sm">
+                  {toPersianDigits(calculatedDailyDuration)} روز
+                </span>
+              ) : (
+                <span className="font-bold text-xs">
+                  تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Duration Preview for Hourly */}
           {leaveType === 'hourly' && (
             <div className="text-xs text-slate-600 dark:text-[#A7A7A7] bg-slate-50 dark:bg-[#121212] p-2.5 rounded-xl border border-slate-200 dark:border-[#282828] flex items-center justify-between">
@@ -285,7 +311,11 @@ export const LeaveRequestsTab: React.FC<LeaveRequestsTabProps> = ({
                 return (
                   <tr key={req.id} className="hover:bg-slate-50 dark:hover:bg-[#202020] transition-colors">
                     <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">
-                      {req.personnel_name}
+                      <PersonnelNameWithAvatar
+                        name={req.personnel_name}
+                        personnelId={req.personnel_id}
+                        size="sm"
+                      />
                     </td>
                     <td className="py-3 px-3">
                       <span
@@ -308,10 +338,15 @@ export const LeaveRequestsTab: React.FC<LeaveRequestsTabProps> = ({
                         </div>
                       ) : (
                         <div>
-                          <span>{toPersianDigits(gregorianIsoToJalali(req.start_date))}</span>
-                          {req.end_date && req.end_date !== req.start_date && (
-                            <span className="text-slate-500 dark:text-[#888]"> الی {toPersianDigits(gregorianIsoToJalali(req.end_date))}</span>
-                          )}
+                          <div>
+                            <span>{toPersianDigits(gregorianIsoToJalali(req.start_date))}</span>
+                            {req.end_date && req.end_date !== req.start_date && (
+                              <span className="text-slate-500 dark:text-[#888]"> الی {toPersianDigits(gregorianIsoToJalali(req.end_date))}</span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-emerald-600 dark:text-[#1DB954] font-semibold mt-0.5">
+                            ({toPersianDigits(computeInclusiveLeaveDays(req.start_date, req.end_date, req.days_count))} روز)
+                          </div>
                         </div>
                       )}
                     </td>

@@ -26,11 +26,14 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
+  Upload,
 } from 'lucide-react';
 import { Customer, Personnel, NegotiationStatus, AuthUser } from '../types';
 import { formatTimeRemaining, formatPersianDate, formatDisplayDate, formatDisplayDateOnly, formatFollowupDateTime, formatFollowupRelativeBadge, getStatusTheme, formatStatusLabel, NEGOTIATION_STATUS_OPTIONS, toPersianDigits, isPersonnelActive, isPersonnelNeverExpiring, isCustomerNeverExpiring } from '../utils';
 import { fetchCustomersPaginated } from '../api';
 import { PaginationControl } from './PaginationControl';
+import { CustomerFileImportModal } from './CustomerFileImportModal';
+import { PersonnelAvatar } from './PersonnelAvatar';
 
 interface CustomersViewProps {
   customers: Customer[];
@@ -79,6 +82,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [sortOption, setSortOption] = useState<string>('next_followup_asc');
   const [followupFilter, setFollowupFilter] = useState<string>('active');
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState<boolean>(false);
+  const [isFileImportModalOpen, setIsFileImportModalOpen] = useState<boolean>(false);
 
   // Initialize with passed customers if available so we render smoothly without initial skeleton flash
   const [items, setItems] = useState<Customer[]>(() =>
@@ -481,6 +485,18 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             </button>
           )}
 
+          {/* Import Customers from File Button */}
+          <button
+            type="button"
+            onClick={() => setIsFileImportModalOpen(true)}
+            className="h-9 px-3 sm:px-3.5 rounded-full bg-white hover:bg-emerald-50 dark:bg-[#282828] dark:hover:bg-[#333333] text-slate-700 hover:text-emerald-700 dark:text-white border border-slate-200 hover:border-emerald-300 dark:border-[#3e3e3e] font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs flex-shrink-0 cursor-pointer"
+            title="ورود گروهی شماره‌ها و مشتریان از فایل اکسل/CSV با بررسی زنده تکراری"
+            aria-label="ورود از فایل"
+          >
+            <Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+            <span className="hidden sm:inline">ورود از فایل</span>
+          </button>
+
           {/* Quick Add Customer by Phone Button */}
           {onOpenQuickAddCustomer && (
             <button
@@ -831,7 +847,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
                         {/* Marketer */}
                         <td className="py-3.5 px-4 whitespace-nowrap text-slate-900 dark:text-white font-medium">
-                          {c.assigned_marketer_name || 'تخصیص نیافته'}
+                          {c.assigned_marketer_name && c.assigned_marketer_name !== 'تخصیص نیافته' ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <PersonnelAvatar
+                                name={c.assigned_marketer_name}
+                                personnelId={c.assigned_marketer_id}
+                                personnelList={personnelList}
+                                size="xs"
+                              />
+                              <span>{c.assigned_marketer_name}</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 dark:text-[#777]">تخصیص نیافته</span>
+                          )}
                         </td>
 
                         {/* Next Follow-up Date (Day, Month, Year and exact Time + Relative Badge) */}
@@ -980,8 +1008,16 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <div className="pt-3 border-t border-slate-100 dark:border-[#282828] space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500 dark:text-[#A7A7A7]">بازاریاب مسئول:</span>
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      {c.assigned_marketer_name || 'تخصیص نیافته'}
+                    <span className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                      {c.assigned_marketer_name && c.assigned_marketer_name !== 'تخصیص نیافته' && (
+                        <PersonnelAvatar
+                          name={c.assigned_marketer_name}
+                          personnelId={c.assigned_marketer_id}
+                          personnelList={personnelList}
+                          size="xs"
+                        />
+                      )}
+                      <span>{c.assigned_marketer_name || 'تخصیص نیافته'}</span>
                     </span>
                   </div>
 
@@ -1110,6 +1146,18 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         isLoading={isLoadingPage}
         onPageChange={(p) => setCurrentPage(p)}
         label="پرونده مشتری"
+      />
+
+      {/* Live Customer File Import Modal */}
+      <CustomerFileImportModal
+        isOpen={isFileImportModalOpen}
+        onClose={() => setIsFileImportModalOpen(false)}
+        personnelList={personnelList}
+        currentPersonnel={currentPersonnel}
+        currentUser={currentUser}
+        isAdmin={userIsAdmin}
+        activeTenantId={activeTenantId}
+        onImportCompleted={() => loadData(1)}
       />
     </div>
   );
