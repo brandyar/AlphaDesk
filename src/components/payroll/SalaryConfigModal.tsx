@@ -306,41 +306,42 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
-      <div className="relative w-full max-w-3xl bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#282828] rounded-2xl shadow-2xl overflow-hidden my-6 text-right">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-xs overflow-hidden animate-in fade-in duration-150">
+      <div className="relative w-full max-w-3xl max-h-[94vh] sm:max-h-[90vh] flex flex-col bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#282828] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden text-right">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-[#202020] bg-slate-50 dark:bg-[#181818]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 dark:bg-[#1DB954]/15 border border-emerald-500/20 dark:border-[#1DB954]/30 flex items-center justify-center text-emerald-600 dark:text-[#1DB954] flex-shrink-0">
-              <DollarSign className="w-5 h-5" />
+        <div className="shrink-0 flex items-center justify-between gap-2 p-3.5 sm:p-5 border-b border-slate-200 dark:border-[#202020] bg-slate-50 dark:bg-[#181818]">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 dark:bg-[#1DB954]/15 border border-emerald-500/20 dark:border-[#1DB954]/30 flex items-center justify-center text-emerald-600 dark:text-[#1DB954] shrink-0">
+              <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <span>تنظیم حکم حقوق و پورسانت</span>
-                <span className="text-xs px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] font-normal">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="whitespace-nowrap">تنظیم حکم حقوق و پورسانت</span>
+                <span className="text-[11px] sm:text-xs px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] font-semibold whitespace-nowrap truncate max-w-[160px] sm:max-w-none">
                   {personnel.name}
                 </span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-[#888]">
+              <p className="hidden sm:block text-xs text-slate-500 dark:text-[#888] mt-0.5">
                 تعیین حقوق ثابت، پورسانت پله‌ای یا درصدی بر مبنای قراردادهای ثبت‌شده
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="submit"
               form="salary-config-form"
               disabled={isSaving}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
+              className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-3.5 h-3.5 shrink-0" />
               <span>{isSaving ? 'در حال ذخیره‌سازی...' : 'ذخیره و فعال‌سازی حکم'}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-[#252525] transition-colors cursor-pointer"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-[#252525] transition-colors cursor-pointer shrink-0"
+              aria-label="بستن"
             >
               <X className="w-5 h-5" />
             </button>
@@ -348,7 +349,7 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form id="salary-config-form" onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+        <form id="salary-config-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-5 sm:space-y-6">
           {/* 1. Salary Type Selector */}
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-700 dark:text-[#CCCCCC] block">
@@ -406,12 +407,12 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
           {salaryType !== 'commission' && (
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#161616] border border-slate-200 dark:border-[#262626] space-y-4">
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-x-2 gap-y-1 flex-wrap">
                   <label className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                    <DollarSign className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+                    <DollarSign className="w-4 h-4 text-emerald-600 dark:text-[#1DB954] shrink-0" />
                     <span>مبلغ حقوق ثابت ماهانه (پایه):</span>
                   </label>
-                  <span className="text-xs font-mono font-bold text-emerald-600 dark:text-[#1DB954]">
+                  <span className="text-xs font-mono font-bold text-emerald-600 dark:text-[#1DB954] whitespace-nowrap shrink-0">
                     {formatToman(baseSalary)} تومان
                   </span>
                 </div>
@@ -472,13 +473,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {basisUsesAmount && (
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-x-2 gap-y-0.5 flex-wrap">
                             <label className="text-[11px] font-semibold text-slate-700 dark:text-[#CCC]">
                               {baseSalaryMinSalesBasis === 'total_sales_amount'
                                 ? 'حداقل مبلغ کل فروش (تومان):'
                                 : 'حداقل مبلغ فروش درصدی (تومان):'}
                             </label>
-                            <span className="text-[10px] font-mono text-emerald-600 dark:text-[#1DB954] font-bold">
+                            <span className="text-[11px] font-mono text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap shrink-0">
                               {formatToman(baseSalaryMinSalesAmount)} ت
                             </span>
                           </div>
@@ -497,13 +498,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
 
                       {basisUsesCount && (
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-x-2 gap-y-0.5 flex-wrap">
                             <label className="text-[11px] font-semibold text-slate-700 dark:text-[#CCC]">
                               {baseSalaryMinSalesBasis === 'contracts_count'
                                 ? 'حداقل تعداد قرارداد موفق:'
                                 : 'حداقل تعداد اقلام تعدادی (تاییدشده):'}
                             </label>
-                            <span className="text-[10px] font-mono text-emerald-600 dark:text-[#1DB954] font-bold">
+                            <span className="text-[11px] font-mono text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap shrink-0">
                               {toPersianDigits(Number(baseSalaryMinUnitsCount) || 0)} عدد
                             </span>
                           </div>
@@ -631,9 +632,9 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
               {/* A. If Flat Rate */}
               {commissionModel === 'flat' && (
                 <div className="p-3.5 rounded-xl bg-white dark:bg-[#1c1c1c] border border-slate-200 dark:border-[#303030] space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label className="text-xs font-semibold text-slate-800 dark:text-white">درصد پورسانت ثابت:</label>
-                    <span className="text-xs font-mono font-bold text-emerald-600 dark:text-[#1DB954]">
+                    <span className="text-xs font-mono font-bold text-emerald-600 dark:text-[#1DB954] whitespace-nowrap shrink-0">
                       {toPersianDigits(flatRatePercent)} ٪
                     </span>
                   </div>
@@ -647,7 +648,7 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                       placeholder="مثلاً: 5"
                       className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-hidden focus:border-emerald-500 dark:focus:border-[#1DB954] text-left ltr"
                     />
-                    <span className="text-xs font-bold text-slate-500">درصد</span>
+                    <span className="text-xs font-bold text-slate-500 whitespace-nowrap shrink-0">درصد</span>
                   </div>
                 </div>
               )}
@@ -716,69 +717,105 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                   </div>
 
                   {/* Tiers List Editor */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-bold text-slate-800 dark:text-white">جدول پله‌های فروش:</span>
                       <button
                         type="button"
                         onClick={handleAddTier}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
                         <span>افزودن پله</span>
                       </button>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {tiers.map((tier, idx) => (
                         <div
                           key={idx}
-                          className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-white dark:bg-[#1c1c1c] border border-slate-200 dark:border-[#2c2c2c]"
+                          className="p-3 sm:p-2.5 rounded-xl bg-white dark:bg-[#1c1c1c] border border-slate-200 dark:border-[#2c2c2c] flex flex-col sm:flex-row sm:items-end gap-2.5 sm:gap-2"
                         >
-                          <div className="flex items-center gap-1 text-xs font-bold text-slate-400 w-12 shrink-0">
+                          {/* Mobile Tier Header */}
+                          <div className="flex sm:hidden items-center justify-between pb-2 border-b border-slate-100 dark:border-[#262626]">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-[#1DB954] bg-emerald-50 dark:bg-[#1DB954]/10 px-2 py-0.5 rounded-md whitespace-nowrap">
+                              پله {toPersianDigits(idx + 1)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTier(idx)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer whitespace-nowrap"
+                              title="حذف این پله"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>حذف</span>
+                            </button>
+                          </div>
+
+                          {/* Desktop Tier Label */}
+                          <div className="hidden sm:flex items-center h-8 text-xs font-bold text-slate-400 w-12 shrink-0 whitespace-nowrap">
                             <span>پله {toPersianDigits(idx + 1)}:</span>
                           </div>
 
-                          <div className="flex-1 min-w-[130px]">
-                            <span className="text-[10px] text-slate-400 block mb-0.5">از مبلغ (تومان):</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9,]*"
-                              value={tier.from_amount ? formatMoneyInput(tier.from_amount) : ''}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const val = parseMoneyInput(e.target.value);
-                                handleUpdateTier(idx, 'from_amount', val);
-                              }}
-                              onFocus={(e) => handleNumericFocus(e)}
-                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white"
-                            />
+                          {/* Mobile 2-col row for From + Rate / Desktop flat flex items */}
+                          <div className="grid grid-cols-2 sm:contents gap-2">
+                            <div className="sm:flex-1 sm:min-w-[125px]">
+                              <span className="text-[10px] text-slate-500 dark:text-[#999] block mb-1 whitespace-nowrap">از مبلغ (تومان):</span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9,]*"
+                                value={tier.from_amount ? formatMoneyInput(tier.from_amount) : ''}
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const val = parseMoneyInput(e.target.value);
+                                  handleUpdateTier(idx, 'from_amount', val);
+                                }}
+                                onFocus={(e) => handleNumericFocus(e)}
+                                className="w-full px-2.5 py-2 sm:py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white"
+                              />
+                            </div>
+
+                            <div className="sm:order-4 sm:w-24 shrink-0">
+                              <span className="text-[10px] text-slate-500 dark:text-[#999] block mb-1 whitespace-nowrap">درصد پورسانت:</span>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={tier.rate_percent === 0 ? '' : String(tier.rate_percent)}
+                                  placeholder="0"
+                                  onChange={(e) => handleUpdateTier(idx, 'rate_percent', Number(sanitizeDecimal(e.target.value)) || 0)}
+                                  onFocus={(e) => handleNumericFocus(e)}
+                                  className="w-full px-2 py-2 sm:py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white font-bold"
+                                />
+                                <span className="text-xs font-bold text-slate-400 shrink-0">٪</span>
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="flex-1 min-w-[130px]">
-                            <span className="text-[10px] text-slate-400 block mb-0.5">تا مبلغ (تومان):</span>
-                            <div className="flex items-center gap-1">
+                          <div className="sm:order-3 sm:flex-1 sm:min-w-[165px]">
+                            <span className="text-[10px] text-slate-500 dark:text-[#999] block mb-1 whitespace-nowrap">تا مبلغ (تومان):</span>
+                            <div className="flex items-center gap-1.5">
                               <input
                                 type="text"
                                 inputMode="numeric"
                                 pattern="[0-9,]*"
                                 disabled={tier.to_amount === null}
                                 value={tier.to_amount !== null ? formatMoneyInput(tier.to_amount) : ''}
-                                placeholder="بدون سقف (نامحدود)"
+                                placeholder="بدون سقف"
                                 onChange={(e) => {
                                   const cleaned = sanitizeDigits(e.target.value);
                                   const val = cleaned ? Number(cleaned) : null;
                                   handleUpdateTier(idx, 'to_amount', val);
                                 }}
                                 onFocus={(e) => handleNumericFocus(e)}
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white disabled:opacity-50"
+                                className="w-full min-w-0 px-2.5 py-2 sm:py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white disabled:opacity-50"
                               />
                               <button
                                 type="button"
                                 title={tier.to_amount === null ? 'تعیین سقف' : 'بدون سقف'}
                                 onClick={() => handleUpdateTier(idx, 'to_amount', tier.to_amount === null ? 100000000 : null)}
-                                className={`text-[10px] px-1.5 py-1 rounded shrink-0 font-bold border cursor-pointer ${
+                                className={`text-[10px] px-2 py-2 sm:py-1.5 rounded-lg shrink-0 font-bold border cursor-pointer whitespace-nowrap ${
                                   tier.to_amount === null
                                     ? 'bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] border-emerald-300 dark:border-[#1DB954]/40'
                                     : 'bg-slate-100 dark:bg-[#252525] text-slate-600 dark:text-[#888] border-slate-200 dark:border-[#333]'
@@ -789,26 +826,11 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                             </div>
                           </div>
 
-                          <div className="w-24 shrink-0">
-                            <span className="text-[10px] text-slate-400 block mb-0.5">درصد پورسانت:</span>
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={tier.rate_percent === 0 ? '' : String(tier.rate_percent)}
-                                placeholder="0"
-                                onChange={(e) => handleUpdateTier(idx, 'rate_percent', Number(sanitizeDecimal(e.target.value)) || 0)}
-                                onFocus={(e) => handleNumericFocus(e)}
-                                className="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#333] text-xs font-mono tabular-nums text-left ltr text-slate-900 dark:text-white font-bold"
-                              />
-                              <span className="text-xs font-bold text-slate-400">٪</span>
-                            </div>
-                          </div>
-
+                          {/* Desktop Remove Button */}
                           <button
                             type="button"
                             onClick={() => handleRemoveTier(idx)}
-                            className="p-1.5 mt-4 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            className="hidden sm:flex sm:order-5 p-1.5 h-8 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                             title="حذف این پله"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -822,11 +844,11 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
 
               {/* Minimum Sales Target for Percentage Commission */}
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#1c1c1c] border border-slate-200 dark:border-[#303030] space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-x-2 gap-y-1 flex-wrap">
                   <label className="text-xs font-semibold text-slate-800 dark:text-white flex items-center gap-1.5">
-                    <span>کف فروش درصدی (حداقل فروش درصدی برای فعال شدن پورسانت درصدی):</span>
+                    <span>کف فروش درصدی (حداقل فروش برای فعال شدن پورسانت):</span>
                   </label>
-                  <span className="text-xs font-mono font-bold text-slate-500 dark:text-[#888] shrink-0">
+                  <span className="text-xs font-mono font-bold text-slate-500 dark:text-[#888] whitespace-nowrap shrink-0">
                     {Number(minSalesTarget) > 0 ? `${formatToman(minSalesTarget)} تومان` : 'بدون کف (از ریال اول)'}
                   </span>
                 </div>
@@ -907,9 +929,9 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
             </div>
 
             <div className="p-3 rounded-xl bg-white/75 dark:bg-[#181818]/80 border border-emerald-500/20 space-y-1.5">
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500 dark:text-[#888]">حقوق ثابت اعمالی:</span>
-                <div className="flex items-center gap-2 font-mono">
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">حقوق ثابت اعمالی:</span>
+                <div className="flex items-center gap-1.5 font-mono whitespace-nowrap shrink-0">
                   {!testBaseTargetMet && configuredBaseNum > 0 && (
                     <span className="line-through text-[11px] text-slate-400">{formatToman(configuredBaseNum)}</span>
                   )}
@@ -918,22 +940,22 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
                   </span>
                 </div>
               </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-500 dark:text-[#888]">پورسانت فروش درصدی:</span>
-                <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954]">{formatToman(testPercentageCommissionNum)} ت</span>
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">پورسانت فروش درصدی:</span>
+                <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954] whitespace-nowrap shrink-0">{formatToman(testPercentageCommissionNum)} ت</span>
               </div>
               {testUnitCommNum > 0 && (
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500 dark:text-[#888] flex items-center gap-1">
-                    <Package className="w-3 h-3 text-blue-500" />
+                <div className="flex justify-between items-center gap-2 text-xs">
+                  <span className="text-slate-500 dark:text-[#888] flex items-center gap-1 whitespace-nowrap">
+                    <Package className="w-3 h-3 text-blue-500 shrink-0" />
                     <span>پورسانت فروش تعدادی:</span>
                   </span>
-                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400">{formatToman(testUnitCommNum)} ت</span>
+                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0">{formatToman(testUnitCommNum)} ت</span>
                 </div>
               )}
-              <div className="border-t border-slate-200 dark:border-[#282828] pt-1.5 flex justify-between text-xs font-bold">
-                <span className="text-slate-900 dark:text-white">جمع کل پرداختی:</span>
-                <span className="font-mono text-emerald-700 dark:text-[#1DB954]">{formatToman(testTotalPayable)} تومان</span>
+              <div className="border-t border-slate-200 dark:border-[#282828] pt-1.5 flex justify-between items-center gap-2 text-xs font-bold">
+                <span className="text-slate-900 dark:text-white whitespace-nowrap">جمع کل پرداختی:</span>
+                <span className="font-mono text-emerald-700 dark:text-[#1DB954] whitespace-nowrap shrink-0">{formatToman(testTotalPayable)} تومان</span>
               </div>
             </div>
 
@@ -950,39 +972,40 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
           </div>
 
           {/* Active status checkbox */}
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-start sm:items-center gap-2 pt-1 pb-2">
             <input
               type="checkbox"
               id="is_active"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="w-4 h-4 rounded text-emerald-600 accent-emerald-600"
+              className="mt-0.5 sm:mt-0 w-4 h-4 rounded text-emerald-600 accent-emerald-600 shrink-0"
             />
-            <label htmlFor="is_active" className="text-xs font-semibold text-slate-700 dark:text-[#CCC] cursor-pointer">
+            <label htmlFor="is_active" className="text-xs font-semibold text-slate-700 dark:text-[#CCC] cursor-pointer leading-relaxed">
               این حکم حقوقی فعال است و در محاسبات ماهانه اعمال شود.
             </label>
           </div>
-
-          {/* Actions */}
-          <div className="pt-4 border-t border-slate-200 dark:border-[#202020] flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSaving}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#333] text-slate-700 dark:text-[#BBB] hover:bg-slate-100 dark:hover:bg-[#202020] text-xs font-bold transition-colors cursor-pointer"
-            >
-              انصراف
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-lg shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              <span>{isSaving ? 'در حال ذخیره‌سازی...' : 'ذخیره و فعال‌سازی حکم'}</span>
-            </button>
-          </div>
         </form>
+
+        {/* Sticky Footer Actions */}
+        <div className="shrink-0 px-3.5 py-3 sm:px-6 sm:py-4 border-t border-slate-200 dark:border-[#202020] bg-slate-50 dark:bg-[#181818] flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#333] text-slate-700 dark:text-[#BBB] hover:bg-slate-100 dark:hover:bg-[#202020] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            انصراف
+          </button>
+          <button
+            type="submit"
+            form="salary-config-form"
+            disabled={isSaving}
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-lg shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          >
+            <Save className="w-4 h-4 shrink-0" />
+            <span>{isSaving ? 'در حال ذخیره‌سازی...' : 'ذخیره و فعال‌سازی حکم'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

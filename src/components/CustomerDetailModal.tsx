@@ -32,6 +32,8 @@ import {
   Minus,
   Maximize2,
   Minimize2,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { Customer, CustomerReport, Personnel, NegotiationStatus, ChannelType, CustomerContact, AuthUser, CustomerPhoneOption, DuplicateCheckResult, ReportCommissionType } from '../types';
 import { checkDuplicateContact, deleteCustomerReport } from '../api';
@@ -372,6 +374,19 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   const showExpiredStyle = customer.status !== 'لیست سیاه' && !customerNeverExpires && !hideExpiryForViewer && timer.isExpired;
   const statusTheme = getStatusTheme(customer.status);
 
+  const isUnclaimedFreeCustomer =
+    customer.status !== 'لیست سیاه' &&
+    !customerNeverExpires &&
+    (!customer.assigned_marketer_id ||
+      customer.assigned_marketer_name === 'تخصیص نیافته' ||
+      Boolean(customer.is_expired) ||
+      timer.isExpired);
+
+  const isFreeContactsLocked =
+    !userIsAdmin &&
+    !justClaimedFromDuplicate &&
+    (isUnclaimedFreeCustomer || Boolean((customer as any).contacts_masked));
+
   const safeLandlineNumbers = Array.isArray(customer.landline_numbers) ? customer.landline_numbers : [];
   const safeManagerPhones = Array.isArray(customer.manager_phones) ? customer.manager_phones : [];
   const safeNegotiatorPhones = Array.isArray(customer.negotiator_phones) ? customer.negotiator_phones : [];
@@ -583,27 +598,31 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                 <GitMerge className="w-4 h-4" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onEdit(customer)}
-              className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-[#282828] dark:hover:bg-[#333333] dark:text-[#B3B3B3] dark:hover:text-white transition-colors cursor-pointer"
-              title="ویرایش پرونده"
-            >
-              <Edit2 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (confirm('آیا از حذف پرونده این مشتری اطمینان دارید؟ تمامی گزارش‌های پیگیری نیز حذف خواهند شد.')) {
-                  onDelete(customer.id);
-                  onClose();
-                }
-              }}
-              className="p-2 rounded-full bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-600 dark:bg-[#282828] dark:hover:bg-red-950/60 dark:text-[#A7A7A7] dark:hover:text-red-400 transition-colors cursor-pointer"
-              title="حذف مشتری"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            {!isFreeContactsLocked && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onEdit(customer)}
+                  className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-[#282828] dark:hover:bg-[#333333] dark:text-[#B3B3B3] dark:hover:text-white transition-colors cursor-pointer"
+                  title="ویرایش پرونده"
+                >
+                  <Edit2 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm('آیا از حذف پرونده این مشتری اطمینان دارید؟ تمامی گزارش‌های پیگیری نیز حذف خواهند شد.')) {
+                      onDelete(customer.id);
+                      onClose();
+                    }
+                  }}
+                  className="p-2 rounded-full bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-600 dark:bg-[#282828] dark:hover:bg-red-950/60 dark:text-[#A7A7A7] dark:hover:text-red-400 transition-colors cursor-pointer"
+                  title="حذف مشتری"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </>
+            )}
 
             {/* Minimize Button */}
             {onToggleMinimize && (
@@ -813,7 +832,61 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
             </div>
           )}
 
-          {/* Modular Contacts Directory */}
+          {/* Modular Contacts Directory & Quick Contacts */}
+          {isFreeContactsLocked ? (
+            <div className="relative overflow-hidden p-5 rounded-2xl bg-slate-50 dark:bg-[#121212] border border-amber-500/30 dark:border-amber-500/25">
+              {/* Blurred dummy contact rows behind lock banner */}
+              <div
+                aria-hidden="true"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 blur-[5px] opacity-35 select-none pointer-events-none"
+              >
+                <div className="p-3 rounded-xl bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2b2b2b] space-y-1.5">
+                  <div className="text-[11px] text-slate-500">تلفن همراه</div>
+                  <div dir="ltr" className="font-mono text-xs text-slate-900 dark:text-white">0912 ••• ••••</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2b2b2b] space-y-1.5">
+                  <div className="text-[11px] text-slate-500">تلفن ثابت / مدیریت</div>
+                  <div dir="ltr" className="font-mono text-xs text-slate-900 dark:text-white">021 •••• ••••</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2b2b2b] space-y-1.5">
+                  <div className="text-[11px] text-slate-500">تلگرام و اینستاگرام</div>
+                  <div dir="ltr" className="font-mono text-xs text-slate-900 dark:text-white">@••••••••••</div>
+                </div>
+              </div>
+
+              {/* Frosted Lock Overlay */}
+              <div className="absolute inset-0 bg-white/75 dark:bg-[#121212]/75 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-4 gap-2">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                  شماره و اطلاعات تماس این مشتری آزاد مخفی است
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-[#A7A7A7] max-w-md leading-relaxed">
+                  تا زمانی که این پرونده را از حوضچه مشتریان آزاد به خود اختصاص ندهید، اطلاعات تماس (موبایل، تلفن ثابت، تلگرام، اینستاگرام و ایمیل) قابل مشاهده نخواهد بود.
+                </p>
+                {onClaimFreeCustomer && (
+                  <button
+                    type="button"
+                    disabled={transferringCustomerId === customer.id}
+                    onClick={async () => {
+                      setTransferringCustomerId(customer.id);
+                      try {
+                        await onClaimFreeCustomer(customer.id);
+                      } finally {
+                        setTransferringCustomerId(null);
+                      }
+                    }}
+                    className="mt-1 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>{transferringCustomerId === customer.id ? 'در حال اختصاص...' : 'اختصاص پرونده به من و نمایش اطلاعات تماس'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+          <>
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1242,6 +1315,8 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                 )}
               </div>
             </div>
+          </>
+          )}
 
           {/* First Interview Report Box */}
           <div className="p-5 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#282828] space-y-3">
@@ -1730,9 +1805,19 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                             </span>
                           )}
                           {rep.negotiation_phone && (
-                            <span className="text-[11px] font-mono text-slate-500 dark:text-[#A7A7A7]" dir="ltr">
-                              ({rep.negotiation_phone})
-                            </span>
+                            isFreeContactsLocked ? (
+                              <span
+                                className="text-[11px] font-mono text-slate-400 dark:text-[#777] blur-[3.5px] opacity-50 select-none pointer-events-none"
+                                dir="ltr"
+                                aria-hidden="true"
+                              >
+                                (09•••••••••)
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-mono text-slate-500 dark:text-[#A7A7A7]" dir="ltr">
+                                ({rep.negotiation_phone})
+                              </span>
+                            )
                           )}
                           <span
                             className={`text-[11px] px-2.5 py-0.5 rounded-full border ${repTheme.bg} ${repTheme.color} font-medium`}

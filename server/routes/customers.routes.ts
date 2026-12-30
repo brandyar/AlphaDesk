@@ -1174,6 +1174,73 @@ export function sortCustomersList(items: any[], sortKey?: string): any[] {
   );
 }
 
+function isCustomerUnclaimedFreePool(c: any): boolean {
+  if (!c) return false;
+  if (c.status === 'لیست سیاه') return false;
+  if (c.never_expires) return false;
+  const isUnassigned = !c.assigned_marketer_id || c.assigned_marketer_name === 'تخصیص نیافته';
+  if (isUnassigned) return true;
+  if (c.assignment_deadline) {
+    const deadlineMs = new Date(c.assignment_deadline).getTime();
+    if (!isNaN(deadlineMs)) {
+      return Date.now() > deadlineMs;
+    }
+  }
+  return Boolean(c.is_expired);
+}
+
+function isRawPhoneLikeText(val?: string | null): boolean {
+  if (!val) return false;
+  const digits = String(val)
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[\s\-+()]/g, '');
+  return /^((0098|98)?0?9\d{9}|0\d{2,3}\d{7,8})$/.test(digits);
+}
+
+function maskFreeCustomerContacts(c: any): any {
+  if (!c) return c;
+  const hasItems = (arr: any) => Array.isArray(arr) && arr.length > 0;
+  const masked: any = {
+    ...c,
+    mobile_numbers: hasItems(c.mobile_numbers) ? ['09•••••••••'] : [],
+    landline_numbers: hasItems(c.landline_numbers) ? ['0••••••••••'] : [],
+    manager_phones: hasItems(c.manager_phones) ? ['09•••••••••'] : [],
+    negotiator_phones: hasItems(c.negotiator_phones) ? ['09•••••••••'] : [],
+    telegram_phone: c.telegram_phone ? '09•••••••••' : null,
+    telegram_ids: hasItems(c.telegram_ids) ? ['@••••••••'] : [],
+    instagram_ids: hasItems(c.instagram_ids) ? ['@••••••••'] : [],
+    emails: hasItems(c.emails) ? ['•••@••••.•••'] : [],
+    websites: hasItems(c.websites) ? ['••••••.••'] : [],
+    contacts_masked: true,
+  };
+
+  if (isRawPhoneLikeText(c.company_name)) {
+    masked.company_name = 'مشتری آزاد (شماره مخفی)';
+  }
+  if (isRawPhoneLikeText(c.manager_name)) {
+    masked.manager_name = 'مدیر (شماره مخفی)';
+  }
+  if (isRawPhoneLikeText(c.negotiator_name)) {
+    masked.negotiator_name = 'طرف مذاکره (شماره مخفی)';
+  }
+  if (Array.isArray(c.contacts)) {
+    masked.contacts = c.contacts.map((ct: any) => ({
+      ...ct,
+      value: '••••••••••',
+      normalized_value: '',
+    }));
+  }
+  if (Array.isArray(c.reports)) {
+    masked.reports = c.reports.map((rep: any) => ({
+      ...rep,
+      negotiation_phone: rep?.negotiation_phone ? '09•••••••••' : '',
+    }));
+  }
+
+  return masked;
+}
+
 router.get('/', async (req: Request, res: Response) => {
   const { search, status, marketer_id, expired_only, page, limit, free_only, all, sort, followup_filter } = req.query;
   const { userId, personnelId, isAdmin, userName, tenantId, canViewAllCustomers } = getRequestUser(req);
@@ -1261,6 +1328,9 @@ router.get('/', async (req: Request, res: Response) => {
     }
     list = await enrichCustomersWithLatestReportFollowup(list);
     list = sortCustomersList(list, sortKey);
+    if (isFreeOnly && !isAdmin) {
+      list = list.map(maskFreeCustomerContacts);
+    }
     return res.json(list);
   }
 
@@ -1396,6 +1466,9 @@ router.get('/', async (req: Request, res: Response) => {
 
           pagedItems = await enrichCustomersWithLatestReportFollowup(pagedItems);
           pagedItems = sortCustomersList(pagedItems, sortKey);
+          if (isFreeOnly && !isAdmin) {
+            pagedItems = pagedItems.map(maskFreeCustomerContacts);
+          }
 
           res.setHeader('X-Total-Count', String(filterCount));
           res.setHeader('X-Filter-Count', String(filterCount));
@@ -1674,6 +1747,9 @@ router.get('/', async (req: Request, res: Response) => {
 
         items = await enrichCustomersWithLatestReportFollowup(items);
         items = sortCustomersList(items, sortKey);
+        if (isFreeOnly && !isAdmin) {
+          items = items.map(maskFreeCustomerContacts);
+        }
 
         const filterCount = resData.meta?.filter_count ?? items.length;
         const totalCount = resData.meta?.total_count ?? filterCount;
@@ -1763,7 +1839,10 @@ router.get('/', async (req: Request, res: Response) => {
   const totalCount = list.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / reqLimit));
   const startIndex = (reqPage - 1) * reqLimit;
-  const paginatedList = list.slice(startIndex, startIndex + reqLimit);
+  let paginatedList = list.slice(startIndex, startIndex + reqLimit);
+  if (isFreeOnly && !isAdmin) {
+    paginatedList = paginatedList.map(maskFreeCustomerContacts);
+  }
 
   res.json({
     data: paginatedList,
@@ -1780,6 +1859,7 @@ router.get('/', async (req: Request, res: Response) => {
 // GET /api/customers/:id - Fetch single customer with full details, reports and contacts
 router.get('/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
+  const { isAdmin } = getRequestUser(req);
   const targetId = String(id || '').trim();
   if (!targetId) {
     return res.status(400).json({ error: 'Invalid customer id' });
@@ -1915,7 +1995,7 @@ router.get('/:id', async (req: Request, res: Response) => {
         cust.reports = customerReports;
         cust.contacts = customerContacts;
 
-        return res.json(cust);
+        return res.json(!isAdmin && isCustomerUnclaimedFreePool(cust) ? maskFreeCustomerContacts(cust) : cust);
       }
     } catch (e: any) {
       console.warn(`Error fetching customer ${targetId} from Directus:`, e.message);
@@ -1939,7 +2019,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   cust.reports = foundReports;
   cust.contacts = contactsData.filter((ct) => String(ct.customer_id) === targetId);
 
-  res.json(cust);
+  res.json(!isAdmin && isCustomerUnclaimedFreePool(cust) ? maskFreeCustomerContacts(cust) : cust);
 });
 
 // POST /api/customers/sync-followups - Trigger synchronization of all customers' next_followup_date with latest reports
@@ -1956,20 +2036,36 @@ router.post('/sync-followups', async (req: Request, res: Response) => {
 // GET /api/customers/:id/contacts - Get contacts for a customer
 router.get('/:id/contacts', async (req: Request, res: Response) => {
   const { id } = req.params;
+  const { isAdmin } = getRequestUser(req);
+
+  let shouldMask = false;
+  if (!isAdmin) {
+    const cachedList = await ensureCustomersCache().catch(() => customersData);
+    const targetCust = cachedList.find((c: any) => String(c.id) === String(id));
+    if (targetCust && isCustomerUnclaimedFreePool(computeCustomerExpiration(targetCust))) {
+      shouldMask = true;
+    }
+  }
+
+  const applyMask = (arr: any[]) =>
+    shouldMask
+      ? arr.map((ct: any) => ({ ...ct, value: '••••••••••', normalized_value: '' }))
+      : arr;
+
   if (directusUrl && directusAdminToken) {
     try {
       const contactsRes = await directusFetch(
         `/items/customer_contacts?filter[customer_id][_eq]=${encodeURIComponent(id)}&sort=-date_created`
       );
       if (contactsRes?.data && Array.isArray(contactsRes.data)) {
-        return res.json(contactsRes.data);
+        return res.json(applyMask(contactsRes.data));
       }
     } catch (e: any) {
       console.warn(`Error fetching contacts for customer ${id}:`, e.message);
     }
   }
   const filtered = contactsData.filter((ct) => String(ct.customer_id) === String(id));
-  return res.json(filtered);
+  return res.json(applyMask(filtered));
 });
 
 // POST /api/customers/bulk-set-deadline

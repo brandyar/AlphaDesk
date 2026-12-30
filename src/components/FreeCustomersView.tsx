@@ -29,6 +29,7 @@ import {
   FileCheck,
   Send,
   X,
+  Lock,
 } from 'lucide-react';
 import { Customer, CustomerReport, Personnel, AuthUser } from '../types';
 import { fetchProjectSettings, updateProjectSettings, fetchFreeCustomers, fetchCustomersPaginated } from '../api';
@@ -281,11 +282,13 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
           const matchBusiness = c.business_type?.toLowerCase().includes(q);
           const matchCity = c.city?.toLowerCase().includes(q);
           const matchProvince = c.province?.toLowerCase().includes(q);
-          const matchPhones = [
-            ...(c.mobile_numbers || []),
-            ...(c.manager_phones || []),
-            ...(c.landline_numbers || []),
-          ].some((ph) => ph.includes(q));
+          const matchPhones = isAdmin
+            ? [
+                ...(c.mobile_numbers || []),
+                ...(c.manager_phones || []),
+                ...(c.landline_numbers || []),
+              ].some((ph) => ph.includes(q))
+            : false;
 
           if (!matchCompany && !matchManager && !matchBusiness && !matchCity && !matchProvince && !matchPhones) {
             return false;
@@ -376,6 +379,19 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard?.writeText(text);
     showToast(`${label} کپی شد: ${toPersianDigits(text)}`, 'info');
+  };
+
+  const isRawPhoneText = (val?: string | null): boolean => {
+    if (!val) return false;
+    const digits = sanitizeDigits(val).replace(/[\s\-+()]/g, '');
+    return /^((0098|98)?0?9\d{9}|0\d{2,3}\d{7,8})$/.test(digits);
+  };
+
+  const getSafeCustomerLabel = (val?: string | null, fallback = 'مشتری آزاد'): string => {
+    const text = (val || '').trim();
+    if (!text) return fallback;
+    if (!isAdmin && isRawPhoneText(text)) return fallback;
+    return text;
   };
 
   return (
@@ -549,7 +565,11 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجو در نام شرکت، نام مدیر، شماره تماس، صنف، شهر..."
+              placeholder={
+                isAdmin
+                  ? 'جستجو در نام شرکت، نام مدیر، شماره تماس، صنف، شهر...'
+                  : 'جستجو در نام شرکت، نام مدیر، صنف، شهر...'
+              }
               className="w-full h-10 pr-10 pl-4 bg-slate-50 dark:bg-[#141414] border border-slate-300 dark:border-[#282828] rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#666] focus:border-emerald-600 dark:focus:border-[#1DB954] focus:outline-none transition-colors"
             />
             {searchQuery && (
@@ -697,13 +717,13 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                       <h4
                         onClick={() => onSelectCustomer(cust)}
                         className="text-base font-black text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-[#1DB954] cursor-pointer truncate transition-colors flex items-center gap-1.5"
-                        title={cust.manager_name || cust.company_name}
+                        title={getSafeCustomerLabel(cust.manager_name || cust.company_name)}
                       >
                         <User className="w-4 h-4 text-emerald-600 dark:text-[#1DB954] shrink-0" />
-                        <span>{cust.manager_name || cust.negotiator_name || cust.company_name}</span>
+                        <span>{getSafeCustomerLabel(cust.manager_name || cust.negotiator_name || cust.company_name)}</span>
                       </h4>
                       <p className="text-xs text-slate-500 dark:text-[#888] truncate mt-0.5">
-                        {cust.company_name} {cust.business_type ? `• ${cust.business_type}` : ''}
+                        {getSafeCustomerLabel(cust.company_name, 'کسب‌وکار آزاد')} {cust.business_type ? `• ${cust.business_type}` : ''}
                       </p>
                     </div>
 
@@ -718,10 +738,10 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
 
                   {/* Manager and Direct Contacts */}
                   <div className="bg-slate-50 dark:bg-[#141414] border border-slate-200 dark:border-[#262626] rounded-xl p-3 space-y-2 mb-3 text-xs">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-slate-700 dark:text-[#B3B3B3] truncate">
                         <Building className="w-3.5 h-3.5 text-slate-400 dark:text-[#888] shrink-0" />
-                        <span className="truncate">{cust.company_name} ({cust.business_type || 'صنف نامشخص'})</span>
+                        <span className="truncate">{getSafeCustomerLabel(cust.company_name, 'کسب‌وکار آزاد')} ({cust.business_type || 'صنف نامشخص'})</span>
                       </div>
                       {cust.status && (
                         <span className={`text-[10px] px-2 py-0.5 rounded font-bold shrink-0 ${getStatusBadgeClass(cust.status)}`}>
@@ -730,28 +750,46 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                       )}
                     </div>
 
-                    {primaryPhone && (
-                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-200 dark:border-[#222]">
-                        <div className="flex items-center gap-1.5 font-mono text-slate-900 dark:text-white text-xs">
-                          <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
-                          <span>{toPersianDigits(primaryPhone)}</span>
+                    {isAdmin ? (
+                      primaryPhone && (
+                        <div className="flex items-center justify-between pt-1.5 border-t border-slate-200 dark:border-[#222]">
+                          <div className="flex items-center gap-1.5 font-mono text-slate-900 dark:text-white text-xs">
+                            <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+                            <span>{toPersianDigits(primaryPhone)}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => copyToClipboard(primaryPhone, 'شماره تماس')}
+                              className="p-1 text-slate-400 dark:text-[#888] hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-[#222] rounded transition-colors"
+                              title="کپی شماره"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <a
+                              href={`tel:${primaryPhone}`}
+                              className="p-1 text-emerald-600 dark:text-[#1DB954] hover:bg-emerald-500/15 rounded transition-colors"
+                              title="تماس مستقیم"
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => copyToClipboard(primaryPhone, 'شماره تماس')}
-                            className="p-1 text-slate-400 dark:text-[#888] hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-[#222] rounded transition-colors"
-                            title="کپی شماره"
+                      )
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 dark:border-[#222]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span
+                            dir="ltr"
+                            aria-hidden="true"
+                            className="font-mono text-xs text-slate-400 dark:text-[#777] blur-[4px] opacity-50 select-none pointer-events-none"
                           >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                          <a
-                            href={`tel:${primaryPhone}`}
-                            className="p-1 text-emerald-600 dark:text-[#1DB954] hover:bg-emerald-500/15 rounded transition-colors"
-                            title="تماس مستقیم"
-                          >
-                            <Phone className="w-3.5 h-3.5" />
-                          </a>
+                            ۰۹۱۲ ••• ••••
+                          </span>
                         </div>
+                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-semibold whitespace-nowrap">
+                          نمایش پس از اختصاص پرونده
+                        </span>
                       </div>
                     )}
                   </div>
@@ -895,16 +933,32 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                           className="font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-[#1DB954] cursor-pointer flex items-center gap-1.5"
                         >
                           <User className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954] shrink-0" />
-                          <span>{cust.manager_name || cust.negotiator_name || cust.company_name}</span>
+                          <span>{getSafeCustomerLabel(cust.manager_name || cust.negotiator_name || cust.company_name)}</span>
                         </div>
-                        {primaryPhone && (
-                          <div className="text-[11px] font-mono text-emerald-600 dark:text-[#1DB954] mt-0.5" dir="ltr">
-                            {toPersianDigits(primaryPhone)}
+                        {isAdmin ? (
+                          primaryPhone && (
+                            <div className="text-[11px] font-mono text-emerald-600 dark:text-[#1DB954] mt-0.5" dir="ltr">
+                              {toPersianDigits(primaryPhone)}
+                            </div>
+                          )
+                        ) : (
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <Lock className="w-3 h-3 text-amber-500 shrink-0" />
+                            <span
+                              dir="ltr"
+                              aria-hidden="true"
+                              className="text-[11px] font-mono text-slate-400 dark:text-[#777] blur-[3.5px] opacity-50 select-none pointer-events-none"
+                            >
+                              ۰۹۱۲ ••• ••••
+                            </span>
+                            <span className="text-[10px] text-amber-600 dark:text-amber-400/90 font-medium">
+                              (مخفی تا اختصاص)
+                            </span>
                           </div>
                         )}
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="text-slate-900 dark:text-white font-semibold">{cust.company_name}</div>
+                        <div className="text-slate-900 dark:text-white font-semibold">{getSafeCustomerLabel(cust.company_name, 'کسب‌وکار آزاد')}</div>
                         <div className="text-[11px] text-slate-500 dark:text-[#777] mt-0.5">
                           {cust.business_type || 'صنف نامشخص'}
                         </div>
@@ -1029,11 +1083,11 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
             <div className="bg-slate-50 dark:bg-[#141414] border border-slate-200 dark:border-[#262626] rounded-xl p-3.5 space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 dark:text-[#888]">نام شرکت / کسب‌وکار:</span>
-                <span className="font-bold text-slate-900 dark:text-white text-sm">{claimingCustomer.company_name}</span>
+                <span className="font-bold text-slate-900 dark:text-white text-sm">{getSafeCustomerLabel(claimingCustomer.company_name, 'کسب‌وکار آزاد')}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 dark:text-[#888]">مدیریت:</span>
-                <span className="text-slate-900 dark:text-white">{claimingCustomer.manager_name || 'نامشخص'}</span>
+                <span className="text-slate-900 dark:text-white">{getSafeCustomerLabel(claimingCustomer.manager_name, 'نامشخص')}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 dark:text-[#888]">بازاریاب قبلی:</span>
@@ -1049,6 +1103,12 @@ export const FreeCustomersView: React.FC<FreeCustomersViewProps> = ({
                   <span>{claimingCustomer.assigned_marketer_name || 'تخصیص نیافته'}</span>
                 </span>
               </div>
+              {!isAdmin && (
+                <div className="pt-2 border-t border-slate-200 dark:border-[#242424] flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-[#1DB954]">
+                  <Unlock className="w-3.5 h-3.5 shrink-0" />
+                  <span>بلافاصله پس از اختصاص پرونده، شماره‌ها و اطلاعات تماس مشتری برای شما نمایش داده می‌شود.</span>
+                </div>
+              )}
             </div>
 
             {/* Select Deadline Days */}

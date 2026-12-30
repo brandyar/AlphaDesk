@@ -646,54 +646,54 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-right">
       {/* 1. Header Banner - Fixed Light & Dark Contrast */}
-      <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#282828] p-5 sm:p-6 shadow-sm dark:shadow-xl transition-colors">
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#1DB954]/20 dark:border-[#1DB954]/40 dark:text-[#1DB954] flex items-center justify-center shadow-xs shrink-0">
-              <WalletCards className="w-6 h-6 stroke-[2.2]" />
+      <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#121212] border border-slate-200 dark:border-[#282828] p-4 sm:p-6 shadow-sm dark:shadow-xl transition-colors">
+        <div className="relative z-10 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#1DB954]/20 dark:border-[#1DB954]/40 dark:text-[#1DB954] flex items-center justify-center shadow-xs shrink-0">
+              <WalletCards className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+            <div className="min-w-0">
+              <div className="flex items-center flex-wrap gap-2">
+                <h1 className="text-base sm:text-xl font-black text-slate-900 dark:text-white tracking-tight whitespace-nowrap">
                   مدیریت حقوق و دستمزد
                 </h1>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] font-bold">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954] font-bold whitespace-nowrap shrink-0">
                   ویژه مدیریت
                 </span>
               </div>
-              <p className="text-xs text-slate-600 dark:text-[#888] mt-1">
+              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-[#888] mt-1 leading-relaxed">
                 محاسبه پورسانت قراردادها، کسر مساعده‌ها و صدور فیش‌های مالی
               </p>
             </div>
           </div>
 
-          {/* SubTab Navigation Buttons - Shortened Labels */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2a2a2a] self-stretch md:self-auto overflow-x-auto">
+          {/* SubTab Navigation Buttons - 2x2 Grid on Mobile, Single Row on Desktop */}
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#2a2a2a] w-full lg:w-auto">
             <button
               onClick={() => setActiveSubTab('calculations')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeSubTab === 'calculations'
                   ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black shadow-md'
                   : 'text-slate-600 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Calculator className="w-3.5 h-3.5" />
+              <Calculator className="w-3.5 h-3.5 shrink-0" />
               <span>محاسبه ماهانه</span>
             </button>
 
             <button
               onClick={() => setActiveSubTab('adjustments')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeSubTab === 'adjustments'
                   ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black shadow-md'
                   : 'text-slate-600 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Award className="w-3.5 h-3.5" />
+              <Award className="w-3.5 h-3.5 shrink-0" />
               <span>پاداش و کسری</span>
               {totalPendingAdjustmentsCount > 0 && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold shrink-0 ${
                     activeSubTab === 'adjustments'
                       ? 'bg-black text-[#1DB954]'
                       : 'bg-amber-500 text-black'
@@ -706,28 +706,28 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
 
             <button
               onClick={() => setActiveSubTab('configs')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeSubTab === 'configs'
                   ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black shadow-md'
                   : 'text-slate-600 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Edit2 className="w-3.5 h-3.5" />
+              <Edit2 className="w-3.5 h-3.5 shrink-0" />
               <span>قرارداد پرسنل</span>
             </button>
 
             <button
               onClick={() => setActiveSubTab('slips')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeSubTab === 'slips'
                   ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black shadow-md'
                   : 'text-slate-600 dark:text-[#A7A7A7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <FileText className="w-3.5 h-3.5" />
+              <FileText className="w-3.5 h-3.5 shrink-0" />
               <span>آرشیو فیش‌ها</span>
               {payrollSlips.length > 0 && (
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-white/20 text-slate-800 dark:text-white font-mono font-bold">
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-white/20 text-slate-800 dark:text-white font-mono font-bold shrink-0">
                   {toPersianDigits(payrollSlips.length)}
                 </span>
               )}
@@ -742,84 +742,86 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
       {activeSubTab === 'calculations' && (
         <div className="space-y-5">
           {/* Month Selector Bar & Action Controls */}
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs">
             {/* Jalali Month Selector */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-[#CCC]">
-                <Calendar className="w-4 h-4 text-emerald-600 dark:text-[#1DB954]" />
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-[#CCC] whitespace-nowrap">
+                <Calendar className="w-4 h-4 text-emerald-600 dark:text-[#1DB954] shrink-0" />
                 <span>دوره محاسباتی:</span>
               </div>
 
-              {/* Month Dropdown */}
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#202020] border border-slate-300 dark:border-[#333] text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 cursor-pointer"
-              >
-                {JALALI_MONTH_NAMES.map((name, idx) => (
-                  <option key={idx + 1} value={idx + 1}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2 flex-1 sm:flex-initial">
+                {/* Month Dropdown */}
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="flex-1 sm:flex-initial min-w-[100px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#202020] border border-slate-300 dark:border-[#333] text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                >
+                  {JALALI_MONTH_NAMES.map((name, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
 
-              {/* Year Dropdown */}
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#202020] border border-slate-300 dark:border-[#333] text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 cursor-pointer"
-              >
-                {[todayJalali.jy - 1, todayJalali.jy, todayJalali.jy + 1].map((yr) => (
-                  <option key={yr} value={yr}>
-                    {toPersianDigits(yr)}
-                  </option>
-                ))}
-              </select>
+                {/* Year Dropdown */}
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#202020] border border-slate-300 dark:border-[#333] text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                >
+                  {[todayJalali.jy - 1, todayJalali.jy, todayJalali.jy + 1].map((yr) => (
+                    <option key={yr} value={yr}>
+                      {toPersianDigits(yr)}
+                    </option>
+                  ))}
+                </select>
 
-              {/* Quick Today Pill */}
-              <button
-                onClick={() => {
-                  setSelectedYear(todayJalali.jy);
-                  setSelectedMonth(todayJalali.jm);
-                }}
-                className="text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-[#1DB954]/10 dark:text-[#1DB954] dark:hover:bg-[#1DB954]/20 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
-              >
-                ماه جاری
-              </button>
+                {/* Quick Today Pill */}
+                <button
+                  onClick={() => {
+                    setSelectedYear(todayJalali.jy);
+                    setSelectedMonth(todayJalali.jm);
+                  }}
+                  className="text-[11px] px-2.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-[#1DB954]/10 dark:text-[#1DB954] dark:hover:bg-[#1DB954]/20 font-bold border border-emerald-500/30 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  ماه جاری
+                </button>
+              </div>
             </div>
 
             {/* Actions: On-demand Bulk or Partial */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
               <button
                 onClick={handleCalculateAll}
                 disabled={isBulkCalculating}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-slate-700 dark:text-[#CCC] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-3.5 py-2.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-slate-700 dark:text-[#CCC] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 title="محاسبه تمام پرسنلی که دارای حکم تعریف‌شده هستند"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isBulkCalculating ? 'animate-spin text-emerald-600' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isBulkCalculating ? 'animate-spin text-emerald-600' : ''}`} />
                 <span>محاسبه همه پرسنل</span>
               </button>
 
               <button
                 onClick={handleIssueCalculatedSlips}
                 disabled={calculatedItemsList.length === 0}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-bold shadow-md shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all cursor-pointer disabled:opacity-40"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black text-xs font-bold shadow-md shadow-emerald-600/20 dark:shadow-[#1DB954]/25 transition-all cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>صدور فیش‌های محاسبه‌شده ({toPersianDigits(calculatedItemsList.length)} نفر)</span>
               </button>
             </div>
           </div>
 
           {/* KPI Dashboard Cards (Only reflecting computed data) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between">
-              <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <span className="text-xs text-slate-500 dark:text-[#888] block mb-1">خالص پرداختی افراد محاسبه‌شده:</span>
-                <span className="text-xl font-black text-emerald-600 dark:text-[#1DB954] font-mono">
+                <span className="text-base sm:text-xl font-black text-emerald-600 dark:text-[#1DB954] font-mono whitespace-nowrap block">
                   {formatToman(totalCalculatedPayable)} <span className="text-xs font-normal">تومان</span>
                 </span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">
+                <span className="text-[10px] text-slate-400 block mt-0.5 whitespace-nowrap">
                   ({toPersianDigits(calculatedItemsList.length)} از {toPersianDigits(activePersonnelList.length)} همکار)
                 </span>
               </div>
@@ -828,10 +830,10 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between">
-              <div>
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <span className="text-xs text-slate-500 dark:text-[#888] block mb-1">ارزش قراردادهای محاسبه‌شده:</span>
-                <span className="text-xl font-black text-slate-900 dark:text-white font-mono">
+                <span className="text-base sm:text-xl font-black text-slate-900 dark:text-white font-mono whitespace-nowrap block">
                   {formatToman(totalCalculatedSales)} <span className="text-xs font-normal">تومان</span>
                 </span>
               </div>
@@ -840,10 +842,10 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between">
-              <div>
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <span className="text-xs text-slate-500 dark:text-[#888] block mb-1">تعداد قراردادهای موفق:</span>
-                <span className="text-xl font-black text-slate-900 dark:text-white font-mono">
+                <span className="text-base sm:text-xl font-black text-slate-900 dark:text-white font-mono whitespace-nowrap block">
                   {toPersianDigits(totalCalculatedContracts)} <span className="text-xs font-normal">قرارداد</span>
                 </span>
               </div>
@@ -852,10 +854,10 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between">
-              <div>
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <span className="text-xs text-slate-500 dark:text-[#888] block mb-1">مساعده‌های کسر شده:</span>
-                <span className="text-xl font-black text-rose-500 font-mono">
+                <span className="text-base sm:text-xl font-black text-rose-500 font-mono whitespace-nowrap block">
                   {formatToman(totalCalculatedAdvances)} <span className="text-xs font-normal">تومان</span>
                 </span>
               </div>
@@ -877,27 +879,249 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
             />
           </div>
 
-          {/* Personnel Calculations Table - Supports Individual Processing */}
-          <div className="bg-white dark:bg-[#161616] rounded-2xl border border-slate-200 dark:border-[#262626] overflow-hidden shadow-xs">
+          {/* Personnel Calculations - Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {filteredPersonnel.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500 bg-white dark:bg-[#161616] rounded-2xl border border-slate-200 dark:border-[#262626]">
+                همکاری یافت نشد.
+              </div>
+            ) : (
+              filteredPersonnel.map((p) => {
+                const cfg = salaryConfigs.find((c) => String(c.personnel_id) === String(p.id) && c.is_active !== false);
+                const hasConfig = Boolean(cfg);
+                const calculatedItem = calculatedMap[p.id];
+                const isCalculatingThis = calculatingPersonnelIds.has(p.id);
+                const existingMonthSlip = findExistingSlipForPeriod(p.id, selectedYear, selectedMonth);
+                const liveSummary = getUnlinkedAdjustmentsForMonth(p.id);
+                const bonusVal = calculatedItem ? Number(calculatedItem.bonuses_amount || 0) : liveSummary.approvedBonus;
+                const dedVal = calculatedItem ? Number(calculatedItem.deductions_amount || 0) : liveSummary.approvedDeduction;
+                const pendCount = calculatedItem ? Number(calculatedItem.pending_adjustments_count || 0) : liveSummary.pendingCount;
+
+                return (
+                  <div
+                    key={p.id}
+                    className="p-3.5 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs space-y-3"
+                  >
+                    {/* Header: Personnel + Salary Model */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-[#282828] flex items-center justify-center font-bold text-xs text-slate-700 dark:text-[#1DB954] shrink-0 overflow-hidden relative">
+                          <span>{p.name.charAt(0)}</span>
+                          {getAvatarUrl(p.profile_image || p.avatar, p.name) ? (
+                            <img
+                              src={getAvatarUrl(p.profile_image || p.avatar, p.name)}
+                              alt={p.name}
+                              loading="eager"
+                              decoding="async"
+                              className="absolute inset-0 w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs text-slate-900 dark:text-white truncate">{p.name}</div>
+                          <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                              {p.role === 'admin' ? 'مدیر سیستم' : p.role === 'sales_manager' ? 'مدیر فروش' : 'کارشناس فروش'}
+                            </span>
+                            {existingMonthSlip && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewingSlip(existingMonthSlip);
+                                  setIsSlipModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
+                                <span>فیش صادر شده</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {!cfg ? (
+                        <button
+                          onClick={() => {
+                            setEditingPersonnel(p);
+                            setIsConfigModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-500/30 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          <span>تعریف نشده</span>
+                        </button>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap shrink-0 ${
+                            cfg.salary_type === 'fixed'
+                              ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400'
+                              : cfg.salary_type === 'commission'
+                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                              : 'bg-emerald-50 text-emerald-700 dark:bg-[#1DB954]/15 dark:text-[#1DB954]'
+                          }`}
+                        >
+                          {cfg.salary_type === 'fixed'
+                            ? 'حقوق ثابت'
+                            : cfg.salary_type === 'commission'
+                            ? `پورسانت (${cfg.commission_model === 'flat' ? 'ثابت' : 'پله‌ای'})`
+                            : `ثابت + پورسانت`}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Calculated Stats Grid */}
+                    {calculatedItem ? (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200/80 dark:border-[#242424] space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">قراردادهای ماه:</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBreakdownItem(calculatedItem);
+                              setIsBreakdownModalOpen(true);
+                            }}
+                            className="font-mono font-bold text-slate-900 dark:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                          >
+                            <span>{formatToman(calculatedItem.total_contracts_amount)} ت</span>
+                            <span className="text-[10px] text-slate-400 font-sans">({toPersianDigits(calculatedItem.contracts_count)})</span>
+                            <Eye className="w-3 h-3 text-emerald-600 dark:text-[#1DB954]" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">پورسانت:</span>
+                          <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954] whitespace-nowrap">
+                            {formatToman(calculatedItem.commission_amount)} ت
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">حقوق پایه:</span>
+                          <span className="font-mono font-bold text-slate-700 dark:text-[#CCC] whitespace-nowrap">
+                            {formatToman(calculatedItem.base_salary_amount)} ت
+                          </span>
+                        </div>
+
+                        {calculatedItem.advances_deducted > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">مساعده:</span>
+                            <span className="font-mono font-bold text-rose-500 whitespace-nowrap">
+                              - {formatToman(calculatedItem.advances_deducted)} ت
+                            </span>
+                          </div>
+                        )}
+
+                        {(bonusVal > 0 || dedVal > 0 || pendCount > 0) && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">پاداش / کسری:</span>
+                            <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold whitespace-nowrap">
+                              {bonusVal > 0 && <span className="text-emerald-600 dark:text-[#1DB954]">+{formatToman(bonusVal)} ت</span>}
+                              {dedVal > 0 && <span className="text-rose-500">-{formatToman(dedVal)} ت</span>}
+                              {pendCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-sans">
+                                  {toPersianDigits(pendCount)} در انتظار
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="pt-2 border-t border-slate-200 dark:border-[#242424] flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-800 dark:text-white whitespace-nowrap">خالص پرداختی:</span>
+                          <span className="font-mono font-black text-sm text-emerald-700 dark:text-[#1DB954] whitespace-nowrap">
+                            {formatToman(calculatedItem.net_payable)} تومان
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200/70 dark:border-[#242424] text-[11px]">
+                        <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">وضعیت پردازش:</span>
+                        <span className={hasConfig ? 'text-slate-400 italic whitespace-nowrap' : 'text-amber-600 dark:text-amber-400 font-bold whitespace-nowrap'}>
+                          {hasConfig ? 'نیازمند پردازش' : 'حکم تعریف نشده'}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Action Buttons */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {!hasConfig ? (
+                        <button
+                          onClick={() => {
+                            setEditingPersonnel(p);
+                            setIsConfigModalOpen(true);
+                          }}
+                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span>تعریف حکم</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => handleCalculateSingle(p.id)}
+                            disabled={isCalculatingThis}
+                            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                              calculatedItem
+                                ? 'bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] dark:hover:bg-[#282828] text-slate-700 dark:text-[#CCC]'
+                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-[#1DB954]/15 dark:text-[#1DB954] border border-emerald-500/30'
+                            }`}
+                          >
+                            <Play className={`w-3 h-3 shrink-0 ${isCalculatingThis ? 'animate-spin' : ''}`} />
+                            <span>{isCalculatingThis ? 'در حال محاسبه...' : calculatedItem ? 'محاسبه مجدد' : 'محاسبه حقوق'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setAdjustingPersonnel(p)}
+                            className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] text-slate-700 dark:text-[#CCC] text-xs font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            <Award className="w-3.5 h-3.5 shrink-0" />
+                            <span>پاداش / کسری</span>
+                          </button>
+
+                          {calculatedItem && (
+                            <button
+                              onClick={() => handleIssueSlip(calculatedItem)}
+                              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>صدور فیش رسمی</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Personnel Calculations Table - Desktop & Tablet Single-line */}
+          <div className="hidden md:block bg-white dark:bg-[#161616] rounded-2xl border border-slate-200 dark:border-[#262626] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
+              <table className="w-full min-w-max text-xs text-right">
                 <thead className="bg-slate-50 dark:bg-[#1a1a1a] text-slate-500 dark:text-[#888] font-bold border-b border-slate-200 dark:border-[#282828]">
                   <tr>
-                    <th className="p-3.5">همکار</th>
-                    <th className="p-3.5">ساختار حکم حقوقی</th>
-                    <th className="p-3.5">قراردادهای ماه</th>
-                    <th className="p-3.5">پورسانت</th>
-                    <th className="p-3.5">حقوق پایه</th>
-                    <th className="p-3.5">مساعده</th>
-                    <th className="p-3.5">پاداش / کسری</th>
-                    <th className="p-3.5">خالص پرداختی</th>
-                    <th className="p-3.5 text-center">پردازش و صدور</th>
+                    <th className="p-3.5 whitespace-nowrap">همکار</th>
+                    <th className="p-3.5 whitespace-nowrap">ساختار حکم حقوقی</th>
+                    <th className="p-3.5 whitespace-nowrap">قراردادهای ماه</th>
+                    <th className="p-3.5 whitespace-nowrap">پورسانت</th>
+                    <th className="p-3.5 whitespace-nowrap">حقوق پایه</th>
+                    <th className="p-3.5 whitespace-nowrap">مساعده</th>
+                    <th className="p-3.5 whitespace-nowrap">پاداش / کسری</th>
+                    <th className="p-3.5 whitespace-nowrap">خالص پرداختی</th>
+                    <th className="p-3.5 text-center whitespace-nowrap">پردازش و صدور</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#222]">
                   {filteredPersonnel.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="p-8 text-center text-slate-500">
+                      <td colSpan={9} className="p-8 text-center text-slate-500 whitespace-nowrap">
                         همکاری یافت نشد.
                       </td>
                     </tr>
@@ -915,7 +1139,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1c] transition-colors"
                         >
                           {/* Personnel Info */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-[#282828] flex items-center justify-center font-bold text-xs text-slate-700 dark:text-[#1DB954] shrink-0 overflow-hidden relative">
                                 <span>{p.name.charAt(0)}</span>
@@ -933,8 +1157,8 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                 ) : null}
                               </div>
                               <div>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-slate-900 dark:text-white">{p.name}</span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">{p.name}</span>
                                   {existingMonthSlip && (
                                     <button
                                       type="button"
@@ -950,7 +1174,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                     </button>
                                   )}
                                 </div>
-                                <span className="text-[10px] text-slate-400 block">
+                                <span className="text-[10px] text-slate-400 block whitespace-nowrap">
                                   {p.role === 'admin'
                                     ? 'مدیر سیستم'
                                     : p.role === 'sales_manager'
@@ -962,22 +1186,22 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Salary Model Badge - If undefined, explicit "تعریف نشده" */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {!cfg ? (
                               <button
                                 onClick={() => {
                                   setEditingPersonnel(p);
                                   setIsConfigModalOpen(true);
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-100 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-100 transition-colors cursor-pointer whitespace-nowrap"
                                 title="کلیک برای تعریف حکم حقوقی"
                               >
-                                <AlertTriangle className="w-3 h-3" />
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
                                 <span>تعریف نشده</span>
                               </button>
                             ) : (
                               <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap ${
                                   cfg.salary_type === 'fixed'
                                     ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400'
                                     : cfg.salary_type === 'commission'
@@ -994,13 +1218,12 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                             )}
                           </td>
 
-
                           {/* Contract Volume & Count */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {!hasConfig ? (
                               <span className="text-slate-400 text-xs">-</span>
                             ) : !calculatedItem ? (
-                              <span className="text-slate-400 text-xs italic">هنوز پردازش نشده</span>
+                              <span className="text-slate-400 text-xs italic whitespace-nowrap">هنوز پردازش نشده</span>
                             ) : (
                               <button
                                 onClick={() => {
@@ -1010,15 +1233,15 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                 className="inline-flex flex-col text-right group cursor-pointer transition-transform hover:scale-105"
                                 title="مشاهده ریز قراردادها و بررسی فروش‌های تعدادی"
                               >
-                                <span className="font-mono font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] flex items-center gap-1">
+                                <span className="font-mono font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] flex items-center gap-1 whitespace-nowrap">
                                   <span>{formatToman(calculatedItem.total_contracts_amount)} ت</span>
                                   <Eye className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                                 </span>
-                                <span className="text-[10px] text-slate-400">
+                                <span className="text-[10px] text-slate-400 whitespace-nowrap">
                                   {toPersianDigits(calculatedItem.contracts_count)} قرارداد
                                 </span>
                                 {Number(calculatedItem.pending_unit_commissions_count || 0) > 0 && (
-                                  <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold">
+                                  <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold whitespace-nowrap">
                                     <Clock className="w-2.5 h-2.5" />
                                     <span>{toPersianDigits(calculatedItem.pending_unit_commissions_count || 0)} تعدادی در انتظار تایید</span>
                                   </span>
@@ -1028,17 +1251,17 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Commission */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {!hasConfig || !calculatedItem ? (
                               <span className="text-slate-400 text-xs">-</span>
                             ) : (
                               <div className="flex flex-col">
-                                <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954]">
+                                <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954] whitespace-nowrap">
                                   {formatToman(calculatedItem.commission_amount)} ت
                                 </span>
                                 {(Number(calculatedItem.unit_commission_amount || 0) > 0 ||
                                   Number(calculatedItem.unit_contracts_count || 0) > 0) && (
-                                  <span className="text-[10px] font-mono text-slate-500 dark:text-[#888] mt-0.5">
+                                  <span className="text-[10px] font-mono text-slate-500 dark:text-[#888] mt-0.5 whitespace-nowrap">
                                     درصدی: {formatToman(calculatedItem.percentage_commission_amount ?? 0)} | تعدادی:{' '}
                                     {formatToman(calculatedItem.unit_commission_amount ?? 0)}
                                   </span>
@@ -1048,22 +1271,22 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Base Salary */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {!hasConfig || !calculatedItem ? (
                               <span className="text-slate-400 text-xs">-</span>
                             ) : (
                               <div className="flex flex-col">
-                                <span className="font-mono text-slate-700 dark:text-[#CCC] font-bold">
+                                <span className="font-mono text-slate-700 dark:text-[#CCC] font-bold whitespace-nowrap">
                                   {formatToman(calculatedItem.base_salary_amount)} ت
                                 </span>
                                 {calculatedItem.base_salary_threshold_breakdown?.threshold_active &&
                                   !calculatedItem.base_salary_threshold_breakdown.target_met && (
                                     <div className="flex flex-col gap-0.5 mt-0.5">
-                                      <span className="text-[10px] font-mono line-through text-slate-400">
+                                      <span className="text-[10px] font-mono line-through text-slate-400 whitespace-nowrap">
                                         {formatToman(calculatedItem.base_salary_threshold_breakdown.configured_base_salary)} ت
                                       </span>
                                       <span
-                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold w-fit"
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold w-fit whitespace-nowrap"
                                         title={calculatedItem.base_salary_threshold_breakdown.note}
                                       >
                                         {calculatedItem.base_salary_threshold_breakdown.below_target_mode === 'prorata'
@@ -1081,11 +1304,11 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Advances */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {!hasConfig || !calculatedItem ? (
                               <span className="text-slate-400 text-xs">-</span>
                             ) : calculatedItem.advances_deducted > 0 ? (
-                              <span className="font-mono text-rose-500 font-bold">
+                              <span className="font-mono text-rose-500 font-bold whitespace-nowrap">
                                 - {formatToman(calculatedItem.advances_deducted)} ت
                               </span>
                             ) : (
@@ -1094,7 +1317,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Bonuses & Deductions */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {(() => {
                               const liveSummary = getUnlinkedAdjustmentsForMonth(p.id);
                               const bonusVal = calculatedItem
@@ -1111,27 +1334,27 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setAdjustingPersonnel(p)}
-                                  className="inline-flex flex-col items-start gap-0.5 text-right group cursor-pointer px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242424] transition-colors"
+                                  className="inline-flex flex-col items-start gap-0.5 text-right group cursor-pointer px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242424] transition-colors whitespace-nowrap"
                                   title="مدیریت و ثبت پاداش یا کسری این همکار"
                                 >
                                   {bonusVal > 0 && (
-                                    <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954] text-[11px]">
+                                    <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954] text-[11px] whitespace-nowrap">
                                       + {formatToman(bonusVal)} ت
                                     </span>
                                   )}
                                   {dedVal > 0 && (
-                                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-[11px]">
+                                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-[11px] whitespace-nowrap">
                                       - {formatToman(dedVal)} ت
                                     </span>
                                   )}
                                   {pendCount > 0 && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold">
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold whitespace-nowrap">
                                       <Clock className="w-2.5 h-2.5" />
                                       <span>{toPersianDigits(pendCount)} در انتظار</span>
                                     </span>
                                   )}
                                   {bonusVal === 0 && dedVal === 0 && pendCount === 0 && (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-[#1DB954]">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-[#1DB954] whitespace-nowrap">
                                       <Plus className="w-3 h-3" />
                                       <span>ثبت پاداش / کسری</span>
                                     </span>
@@ -1142,20 +1365,20 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Net Payable */}
-                          <td className="p-3.5">
+                          <td className="p-3.5 whitespace-nowrap">
                             {!hasConfig ? (
-                              <span className="text-amber-600 dark:text-amber-400 text-xs font-semibold">حکم تعریف نشده</span>
+                              <span className="text-amber-600 dark:text-amber-400 text-xs font-semibold whitespace-nowrap">حکم تعریف نشده</span>
                             ) : !calculatedItem ? (
-                              <span className="text-slate-400 text-xs italic">نیازمند پردازش</span>
+                              <span className="text-slate-400 text-xs italic whitespace-nowrap">نیازمند پردازش</span>
                             ) : (
                               <div className="flex flex-col">
-                                <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                                <span className="font-mono font-black text-sm text-slate-900 dark:text-white whitespace-nowrap">
                                   {formatToman(calculatedItem.net_payable)} تومان
                                 </span>
                                 {calculatedItem.raw_net_payable !== undefined &&
                                   calculatedItem.raw_net_payable < 0 && (
                                     <span
-                                      className="inline-flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-0.5"
+                                      className="inline-flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-0.5 whitespace-nowrap"
                                       title={`جمع کسورات بیشتر از دریافتی است (خالص واقعی: ${formatToman(calculatedItem.raw_net_payable)} تومان)`}
                                     >
                                       <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -1167,7 +1390,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           </td>
 
                           {/* Actions - Individual Calculation & Issuing */}
-                          <td className="p-3.5 text-center">
+                          <td className="p-3.5 text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5">
                               {!hasConfig ? (
                                 <button
@@ -1175,9 +1398,9 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                     setEditingPersonnel(p);
                                     setIsConfigModalOpen(true);
                                   }}
-                                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-xs font-bold transition-colors cursor-pointer"
+                                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                                 >
-                                  <Plus className="w-3.5 h-3.5" />
+                                  <Plus className="w-3.5 h-3.5 shrink-0" />
                                   <span>تعریف حکم</span>
                                 </button>
                               ) : (
@@ -1186,14 +1409,14 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                   <button
                                     onClick={() => handleCalculateSingle(p.id)}
                                     disabled={isCalculatingThis}
-                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                                       calculatedItem
                                         ? 'bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] dark:hover:bg-[#282828] text-slate-700 dark:text-[#CCC]'
                                         : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-[#1DB954]/15 dark:text-[#1DB954] border border-emerald-500/30'
                                     }`}
                                     title="محاسبه انفرادی حقوق این همکار"
                                   >
-                                    <Play className={`w-3 h-3 ${isCalculatingThis ? 'animate-spin' : ''}`} />
+                                    <Play className={`w-3 h-3 shrink-0 ${isCalculatingThis ? 'animate-spin' : ''}`} />
                                     <span>{isCalculatingThis ? 'در حال محاسبه...' : calculatedItem ? 'محاسبه مجدد' : 'محاسبه حقوق'}</span>
                                   </button>
 
@@ -1205,7 +1428,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                                           setSelectedBreakdownItem(calculatedItem);
                                           setIsBreakdownModalOpen(true);
                                         }}
-                                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#252525] transition-colors cursor-pointer"
+                                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#252525] transition-colors cursor-pointer shrink-0"
                                         title="ریز محاسبات و قراردادها"
                                       >
                                         <Eye className="w-4 h-4" />
@@ -1213,7 +1436,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
 
                                       <button
                                         onClick={() => handleIssueSlip(calculatedItem)}
-                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black font-bold text-xs shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                                         title="صدور فیش رسمی برای این همکار"
                                       >
                                         صدور فیش
@@ -1269,19 +1492,151 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#161616] rounded-2xl border border-slate-200 dark:border-[#262626] overflow-hidden shadow-xs">
+          {/* Personnel Configs - Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {activePersonnelList.map((p) => {
+              const cfg = salaryConfigs.find((c) => String(c.personnel_id) === String(p.id));
+              const hasConfig = Boolean(cfg);
+
+              return (
+                <div
+                  key={p.id}
+                  className="p-3.5 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626] shadow-xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PersonnelAvatar
+                        name={p.name}
+                        personnelId={p.id}
+                        avatar={p.profile_image || p.avatar}
+                        personnelList={personnelList}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <span className="font-bold text-xs text-slate-900 dark:text-white block truncate">{p.name}</span>
+                        <span className="text-[10px] text-slate-400 block truncate">{p.email}</span>
+                      </div>
+                    </div>
+
+                    {!cfg ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
+                        تعریف نشده
+                      </span>
+                    ) : (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${
+                          cfg.is_active !== false
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954]'
+                            : 'bg-slate-100 text-slate-600 dark:bg-[#282828] dark:text-[#888]'
+                        }`}
+                      >
+                        {cfg.is_active !== false ? 'فعال' : 'غیرفعال'}
+                      </span>
+                    )}
+                  </div>
+
+                  {cfg && (
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200/80 dark:border-[#242424] space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">نوع حقوق:</span>
+                        <span className="font-bold text-slate-800 dark:text-white whitespace-nowrap">
+                          {cfg.salary_type === 'fixed'
+                            ? 'فقط حقوق ثابت'
+                            : cfg.salary_type === 'commission'
+                            ? 'فقط پورسانت'
+                            : 'ثابت + پورسانت'}
+                        </span>
+                      </div>
+
+                      {cfg.salary_type !== 'commission' && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">حقوق پایه ثابت:</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {formatToman(cfg.base_salary)} تومان
+                          </span>
+                        </div>
+                      )}
+
+                      {cfg.salary_type !== 'fixed' && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">مدل پورسانت:</span>
+                          <span className="font-mono font-bold text-emerald-600 dark:text-[#1DB954] whitespace-nowrap">
+                            {cfg.commission_model === 'flat'
+                              ? `درصد ثابت (${toPersianDigits(cfg.flat_rate_percent)}٪)`
+                              : `پله‌ای (${toPersianDigits(cfg.commission_tiers?.length || 0)} پله)`}
+                          </span>
+                        </div>
+                      )}
+
+                      {cfg.salary_type !== 'fixed' && cfg.commission_model !== 'flat' && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">رفتار پله‌ای:</span>
+                          <span
+                            className={`font-bold whitespace-nowrap ${
+                              cfg.tiered_calculation_mode === 'retroactive'
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : 'text-emerald-600 dark:text-[#1DB954]'
+                            }`}
+                          >
+                            {cfg.tiered_calculation_mode === 'retroactive' ? 'عطف‌به‌ماسبق' : 'پله‌ای مازاد'}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-[#888] whitespace-nowrap">کف فروش:</span>
+                        <span className="font-mono text-slate-700 dark:text-[#CCC] whitespace-nowrap">
+                          {cfg.min_sales_target && cfg.min_sales_target > 0 ? `${formatToman(cfg.min_sales_target)} ت` : 'از ریال اول'}
+                        </span>
+                      </div>
+
+                      {cfg.require_min_sales_for_base_salary && cfg.salary_type !== 'commission' && (
+                        <div className="pt-1">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold whitespace-nowrap">
+                            کف حقوق ثابت فعال
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => {
+                      setEditingPersonnel(p);
+                      setIsConfigModalOpen(true);
+                    }}
+                    className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      !hasConfig
+                        ? 'bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] dark:hover:bg-[#282828] text-slate-700 dark:text-white'
+                    }`}
+                  >
+                    {!hasConfig ? (
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Edit2 className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954] shrink-0" />
+                    )}
+                    <span>{!hasConfig ? 'تعریف قرارداد حقوقی' : 'ویرایش قرارداد'}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Personnel Configs Table - Desktop & Tablet Single-line */}
+          <div className="hidden md:block bg-white dark:bg-[#161616] rounded-2xl border border-slate-200 dark:border-[#262626] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
+              <table className="w-full min-w-max text-xs text-right">
                 <thead className="bg-slate-50 dark:bg-[#1a1a1a] text-slate-500 dark:text-[#888] font-bold border-b border-slate-200 dark:border-[#282828]">
                   <tr>
-                    <th className="p-3.5">همکار</th>
-                    <th className="p-3.5">نوع حقوق</th>
-                    <th className="p-3.5">حقوق پایه ثابت</th>
-                    <th className="p-3.5">مدل پورسانت</th>
-                    <th className="p-3.5">رفتار پله‌ای</th>
-                    <th className="p-3.5">کف فروش</th>
-                    <th className="p-3.5">وضعیت</th>
-                    <th className="p-3.5 text-center">عملیات</th>
+                    <th className="p-3.5 whitespace-nowrap">همکار</th>
+                    <th className="p-3.5 whitespace-nowrap">نوع حقوق</th>
+                    <th className="p-3.5 whitespace-nowrap">حقوق پایه ثابت</th>
+                    <th className="p-3.5 whitespace-nowrap">مدل پورسانت</th>
+                    <th className="p-3.5 whitespace-nowrap">رفتار پله‌ای</th>
+                    <th className="p-3.5 whitespace-nowrap">کف فروش</th>
+                    <th className="p-3.5 whitespace-nowrap">وضعیت</th>
+                    <th className="p-3.5 text-center whitespace-nowrap">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#222]">
@@ -1291,7 +1646,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1c] transition-colors">
-                        <td className="p-3.5">
+                        <td className="p-3.5 whitespace-nowrap">
                           <div className="flex items-center gap-2.5">
                             <PersonnelAvatar
                               name={p.name}
@@ -1301,19 +1656,19 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                               size="md"
                             />
                             <div>
-                              <span className="font-bold text-slate-900 dark:text-white block">{p.name}</span>
-                              <span className="text-[10px] text-slate-400">{p.email}</span>
+                              <span className="font-bold text-slate-900 dark:text-white block whitespace-nowrap">{p.name}</span>
+                              <span className="text-[10px] text-slate-400 whitespace-nowrap">{p.email}</span>
                             </div>
                           </div>
                         </td>
 
-                        <td className="p-3.5">
+                        <td className="p-3.5 whitespace-nowrap">
                           {!cfg ? (
-                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-500/30">
+                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap">
                               تعریف نشده
                             </span>
                           ) : (
-                            <span className="font-bold text-slate-700 dark:text-[#CCC]">
+                            <span className="font-bold text-slate-700 dark:text-[#CCC] whitespace-nowrap">
                               {cfg.salary_type === 'fixed'
                                 ? 'فقط حقوق ثابت'
                                 : cfg.salary_type === 'commission'
@@ -1323,48 +1678,48 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           )}
                         </td>
 
-                        <td className="p-3.5 font-mono font-bold text-slate-900 dark:text-white">
+                        <td className="p-3.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                           {!cfg || cfg.salary_type === 'commission' ? '-' : `${formatToman(cfg.base_salary)} تومان`}
                         </td>
 
-                        <td className="p-3.5">
+                        <td className="p-3.5 whitespace-nowrap">
                           {!cfg ? (
                             <span className="text-slate-400">-</span>
                           ) : cfg.salary_type === 'fixed' ? (
-                            <span className="text-slate-400">فاقد پورسانت</span>
+                            <span className="text-slate-400 whitespace-nowrap">فاقد پورسانت</span>
                           ) : cfg.commission_model === 'flat' ? (
-                            <span className="font-mono text-emerald-600 dark:text-[#1DB954] font-bold">
+                            <span className="font-mono text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap">
                               درصد ثابت ({toPersianDigits(cfg.flat_rate_percent)}٪)
                             </span>
                           ) : (
-                            <span className="font-mono text-emerald-600 dark:text-[#1DB954] font-bold">
+                            <span className="font-mono text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap">
                               پله‌ای ({toPersianDigits(cfg.commission_tiers?.length || 0)} پله)
                             </span>
                           )}
                         </td>
 
-                        <td className="p-3.5">
+                        <td className="p-3.5 whitespace-nowrap">
                           {!cfg || cfg.salary_type === 'fixed' || cfg.commission_model === 'flat' ? (
                             <span className="text-slate-400">-</span>
                           ) : cfg.tiered_calculation_mode === 'retroactive' ? (
-                            <span className="text-blue-600 dark:text-blue-400 font-bold">عطف‌به‌ماسبق (کل فروش)</span>
+                            <span className="text-blue-600 dark:text-blue-400 font-bold whitespace-nowrap">عطف‌به‌ماسبق (کل فروش)</span>
                           ) : (
-                            <span className="text-emerald-600 dark:text-[#1DB954] font-bold">پله‌ای مازاد (براکت)</span>
+                            <span className="text-emerald-600 dark:text-[#1DB954] font-bold whitespace-nowrap">پله‌ای مازاد (براکت)</span>
                           )}
                         </td>
 
-                        <td className="p-3.5 font-mono text-slate-600 dark:text-[#AAA]">
+                        <td className="p-3.5 font-mono text-slate-600 dark:text-[#AAA] whitespace-nowrap">
                           {!cfg ? (
                             <span className="text-slate-400">-</span>
                           ) : (
                             <div className="flex flex-col gap-1">
-                              <span>
+                              <span className="whitespace-nowrap">
                                 {cfg.min_sales_target && cfg.min_sales_target > 0
                                   ? `${formatToman(cfg.min_sales_target)} ت`
                                   : 'از ریال اول'}
                               </span>
                               {cfg.require_min_sales_for_base_salary && cfg.salary_type !== 'commission' && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-sans font-bold w-fit">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-sans font-bold w-fit whitespace-nowrap">
                                   کف حقوق ثابت فعال
                                 </span>
                               )}
@@ -1372,12 +1727,12 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           )}
                         </td>
 
-                        <td className="p-3.5">
+                        <td className="p-3.5 whitespace-nowrap">
                           {!cfg ? (
-                            <span className="text-slate-400 text-xs">فاقد قرارداد</span>
+                            <span className="text-slate-400 text-xs whitespace-nowrap">فاقد قرارداد</span>
                           ) : (
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                                 cfg.is_active !== false
                                   ? 'bg-emerald-100 text-emerald-800 dark:bg-[#1DB954]/20 dark:text-[#1DB954]'
                                   : 'bg-slate-100 text-slate-600 dark:bg-[#282828] dark:text-[#888]'
@@ -1388,19 +1743,19 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                           )}
                         </td>
 
-                        <td className="p-3.5 text-center">
+                        <td className="p-3.5 text-center whitespace-nowrap">
                           <button
                             onClick={() => {
                               setEditingPersonnel(p);
                               setIsConfigModalOpen(true);
                             }}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors mx-auto cursor-pointer ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors mx-auto cursor-pointer whitespace-nowrap ${
                               !hasConfig
                                 ? 'bg-emerald-600 hover:bg-emerald-700 dark:bg-[#1DB954] dark:hover:bg-[#1ed760] text-white dark:text-black shadow-xs'
                                 : 'bg-slate-100 hover:bg-slate-200 dark:bg-[#202020] dark:hover:bg-[#282828] text-slate-700 dark:text-white'
                             }`}
                           >
-                            {!hasConfig ? <Plus className="w-3.5 h-3.5" /> : <Edit2 className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />}
+                            {!hasConfig ? <Plus className="w-3.5 h-3.5 shrink-0" /> : <Edit2 className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954] shrink-0" />}
                             <span>{!hasConfig ? 'تعریف قرارداد حقوقی' : 'ویرایش قرارداد'}</span>
                           </button>
                         </td>
@@ -1446,16 +1801,16 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
         return (
         <div className="space-y-4">
           {/* Filter Bar: Status + Jalali Month/Year Date Filter */}
-          <div className="flex flex-col gap-3 p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-[#262626]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
               {/* Status Filter */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-slate-600 dark:text-[#AAA]">وضعیت:</span>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-[#AAA] whitespace-nowrap">وضعیت:</span>
                 {(['all', 'draft', 'approved', 'paid'] as const).map((st) => (
                   <button
                     key={st}
                     onClick={() => setStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                       statusFilter === st
                         ? 'bg-emerald-600 text-white dark:bg-[#1DB954] dark:text-black'
                         : 'bg-slate-100 dark:bg-[#202020] text-slate-600 dark:text-[#888] hover:text-slate-900 dark:hover:text-white'
@@ -1474,9 +1829,9 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
 
               <button
                 onClick={loadSlips}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-xs font-bold text-slate-700 dark:text-[#CCC] cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#222] dark:hover:bg-[#2a2a2a] text-xs font-bold text-slate-700 dark:text-[#CCC] cursor-pointer whitespace-nowrap shrink-0"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                 <span>بروزرسانی آرشیو</span>
               </button>
             </div>
@@ -1484,8 +1839,8 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
             {/* Jalali Month & Year Filter Row */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-[#242424]">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-[#AAA]">
-                  <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954]" />
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-[#AAA] whitespace-nowrap">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-[#1DB954] shrink-0" />
                   <span>فیلتر ماه:</span>
                 </div>
 
@@ -1532,7 +1887,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                     setArchiveYearFilter(todayJalali.jy);
                     setArchiveMonthFilter(todayJalali.jm);
                   }}
-                  className={`text-[11px] px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer ${
+                  className={`text-[11px] px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                     archiveYearFilter === todayJalali.jy && archiveMonthFilter === todayJalali.jm
                       ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-[#1DB954] dark:text-black dark:border-[#1DB954]'
                       : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-500/30 dark:bg-[#1DB954]/10 dark:text-[#1DB954] dark:hover:bg-[#1DB954]/20'
@@ -1548,7 +1903,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                       setArchiveYearFilter('all');
                       setArchiveMonthFilter('all');
                     }}
-                    className="text-[11px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#242424] dark:hover:bg-[#2e2e2e] text-slate-600 dark:text-[#BBB] font-bold transition-colors cursor-pointer"
+                    className="text-[11px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#242424] dark:hover:bg-[#2e2e2e] text-slate-600 dark:text-[#BBB] font-bold transition-colors cursor-pointer whitespace-nowrap"
                   >
                     نمایش همه دوره‌ها
                   </button>
@@ -1556,12 +1911,12 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
               </div>
 
               {/* Filtered Summary */}
-              <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-[#999]">
-                <span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-[#999]">
+                <span className="whitespace-nowrap">
                   تعداد: <strong className="font-mono text-slate-900 dark:text-white">{toPersianDigits(filteredSlips.length)} فیش</strong>
                 </span>
-                <span className="text-slate-300 dark:text-[#333]">|</span>
-                <span>
+                <span className="text-slate-300 dark:text-[#333] hidden sm:inline">|</span>
+                <span className="whitespace-nowrap">
                   جمع خالص:{' '}
                   <strong className="font-mono text-emerald-600 dark:text-[#1DB954]">
                     {formatToman(filteredTotalNet)} تومان
